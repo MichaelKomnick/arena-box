@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { persist, PersistStorage } from 'zustand/middleware';
 import { sameQuotaDay } from '../api/quota';
 import { normalizeNumber, shortNumber } from '../scan/parse';
-import type { Binder, BinderQty, Card, CardSet, CollectionEntry, Deck, QueueItem, ScanLogEntry, SetSync } from '../types';
+import type { Binder, BinderQty, Card, CardSet, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
 
 /** Oldest scans drop off past this many, to keep saved data small. */
 const SCAN_HISTORY_LIMIT = 2000;
@@ -138,7 +138,7 @@ interface State {
   setScanAutoAdd: (on: boolean) => void;
 
   /** Add one scanned copy to the review list (merges with a matching row). */
-  queueCard: (cardId: string, optionIds: string[], unsure?: boolean) => void;
+  queueCard: (cardId: string, optionIds: string[], unsure?: Doubt) => void;
   updateQueueItem: (key: string, patch: Partial<Omit<QueueItem, 'key'>>) => void;
   removeQueueItem: (key: string) => void;
   clearQueue: () => void;
@@ -279,7 +279,7 @@ export const useStore = create<State>()(
           const i = s.scanQueue.findIndex((q) => q.cardId === cardId && !q.foil);
           if (i >= 0) {
             const item = s.scanQueue[i];
-            const merged = { ...item, count: item.count + 1, optionIds: [...new Set([...item.optionIds, ...optionIds])] };
+            const merged = { ...item, count: item.count + 1, optionIds: [...new Set([...item.optionIds, ...optionIds])], unsure: item.unsure || unsure };
             return { scanQueue: [merged, ...s.scanQueue.filter((_, j) => j !== i)] };
           }
           return { scanQueue: [{ key: uid(), cardId, count: 1, foil: false, optionIds, unsure }, ...s.scanQueue] };

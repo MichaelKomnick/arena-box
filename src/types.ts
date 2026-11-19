@@ -63,6 +63,8 @@ export interface CardSet {
   cardCount?: number;
 }
 
+export type Doubt = 'name' | 'printing';
+
 /** A scanned card waiting in the review list (Auto-add off). */
 export interface QueueItem {
   key: string;
@@ -71,8 +73,12 @@ export interface QueueItem {
   foil: boolean;
   /** Other cards the scan could have been (printings, same-name versions). */
   optionIds: string[];
-  /** Matched by name only, so the user should double-check which card it is. */
-  unsure?: boolean;
+  /**
+   * Why the user should double-check this scan: 'name' = matched by name only (could be a
+   * different card), 'printing' = several printings share the number (regular vs box topper…).
+   * true is the older form of 'name'.
+   */
+  unsure?: Doubt | boolean;
 }
 
 /** One scan, kept in the scan history. */
