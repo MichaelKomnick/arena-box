@@ -55,9 +55,32 @@ export function CardImage({ card, width }: { card?: Card; width: number }) {
   return <Image source={card.imageUrl} style={{ width, height, borderRadius: 6 }} contentFit="cover" transition={150} />;
 }
 
-export function CardRow({ card, right, onPress, badge }: { card: Card; right?: React.ReactNode; onPress?: () => void; badge?: string }) {
+export function CardRow({
+  card,
+  right,
+  left,
+  onPress,
+  onLongPress,
+  badge,
+  selected,
+}: {
+  card: Card;
+  right?: React.ReactNode;
+  /** Shown before the image, e.g. a selection check. */
+  left?: React.ReactNode;
+  onPress?: () => void;
+  onLongPress?: () => void;
+  badge?: string;
+  selected?: boolean;
+}) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface2 }]}>
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={350}
+      style={({ pressed }) => [styles.row, selected && { backgroundColor: 'rgba(255,90,54,0.12)' }, pressed && { backgroundColor: colors.surface2 }]}
+    >
+      {left}
       <CardImage card={card} width={46} />
       <View style={{ flex: 1, marginLeft: 12 }}>
         <Text style={styles.name}>

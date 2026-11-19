@@ -129,6 +129,12 @@ interface State {
   setBinderQty: (cardId: string, binderId: string, qty: number, foilQty: number) => void;
   /** Move every copy of a card from one binder to another. */
   moveCard: (cardId: string, fromBinderId: string, toBinderId: string) => void;
+  /** Move cards into a binder: from one binder, or (no fromBinderId) from every binder they're in. */
+  moveCards: (cardIds: string[], toBinderId: string, fromBinderId?: string) => void;
+  /** Remove cards from one binder, or (no binderId) from the whole collection. */
+  removeCards: (cardIds: string[], binderId?: string) => void;
+  /** +1 / −1 copy of a card in a binder (−1 takes older foil copies last). */
+  adjustCopies: (cardId: string, binderId: string, delta: 1 | -1) => void;
 
   createBinder: (name: string) => string;
   renameBinder: (id: string, name: string) => void;
@@ -246,6 +252,52 @@ export const useStore = create<State>()(
           delete binders[fromBinderId];
           binders[toBinderId] = { qty: (to?.qty ?? 0) + from.qty, foilQty: (to?.foilQty ?? 0) + from.foilQty, addedAt: to?.addedAt ?? from.addedAt };
           return { collection: putEntry(s.collection, cardId, withTotals(cardId, binders, prev.addedAt)) };
+        }),
+
+      moveCards: (cardIds, toBinderId, fromBinderId) =>
+        set((s) => {
+          let collection = s.collection;
+          for (const cardId of cardIds) {
+            const e = collection[cardId];
+            if (!e) continue;
+            const binders = { ...e.binders };
+            const sources = fromBinderId ? [fromBinderId] : Object.keys(binders).filter((b) => b !== toBinderId);
+            for (const from of sources) {
+              const q = binders[from];
+              if (!q || from === toBinderId) continue;
+              const to = binders[toBinderId];
+              binders[toBinderId] = { qty: (to?.qty ?? 0) + q.qty, foilQty: (to?.foilQty ?? 0) + q.foilQty, addedAt: to?.addedAt ?? q.addedAt };
+              delete binders[from];
+            }
+            collection = putEntry(collection, cardId, withTotals(cardId, binders, e.addedAt));
+          }
+          return { collection };
+        }),
+      removeCards: (cardIds, binderId) =>
+        set((s) => {
+          let collection = s.collection;
+          for (const cardId of cardIds) {
+            const e = collection[cardId];
+            if (!e) continue;
+            if (!binderId) {
+              collection = putEntry(collection, cardId, null);
+              continue;
+            }
+            const binders = { ...e.binders };
+            delete binders[binderId];
+            collection = putEntry(collection, cardId, withTotals(cardId, binders, e.addedAt));
+          }
+          return { collection };
+        }),
+      adjustCopies: (cardId, binderId, delta) =>
+        set((s) => {
+          const e = s.collection[cardId];
+          const now = Date.now();
+          const b = e?.binders[binderId] ?? { qty: 0, foilQty: 0, addedAt: now };
+          const next =
+            delta > 0 ? { ...b, qty: b.qty + 1 } : b.qty > 0 ? { ...b, qty: b.qty - 1 } : { ...b, foilQty: Math.max(0, b.foilQty - 1) };
+          const entry = withTotals(cardId, { ...e?.binders, [binderId]: next }, e?.addedAt ?? now);
+          return { collection: putEntry(s.collection, cardId, entry) };
         }),
 
       createBinder: (name) => {
