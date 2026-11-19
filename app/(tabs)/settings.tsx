@@ -56,9 +56,9 @@ export default function SettingsScreen() {
   }
 
   async function exportBackup() {
-    const { collection, decks, cardCache } = useStore.getState();
+    const { collection, binders, decks, cardCache } = useStore.getState();
     const path = `${FileSystem.cacheDirectory}arenabox-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    await FileSystem.writeAsStringAsync(path, JSON.stringify({ version: 1, collection, decks, cardCache }));
+    await FileSystem.writeAsStringAsync(path, JSON.stringify({ version: 2, collection, binders, decks, cardCache }));
     await Sharing.shareAsync(path, { mimeType: 'application/json' });
   }
 
@@ -67,7 +67,7 @@ export default function SettingsScreen() {
     if (res.canceled) return;
     try {
       importData(await FileSystem.readAsStringAsync(res.assets[0].uri));
-      Alert.alert('Imported', 'Collection and decks restored from backup.');
+      Alert.alert('Imported', 'Collection, binders and decks restored from backup.');
     } catch (e) {
       Alert.alert('Import failed', String(e));
     }
