@@ -116,7 +116,7 @@ export default function CardDetail() {
             </View>
           </View>
         ))}
-        <Button title={held.length ? 'Add to another binder' : 'Add to a binder'} kind="ghost" onPress={() => setPicker({ mode: 'add' })} />
+        <Button title={held.length ? 'Add To Another Binder' : 'Add To a Binder'} kind="ghost" onPress={() => setPicker({ mode: 'add' })} />
       </View>
       <BinderPicker
         visible={!!picker}
@@ -126,8 +126,8 @@ export default function CardDetail() {
         onClose={() => setPicker(null)}
       />
 
-      <Button title="Add to deck" kind="ghost" onPress={pickDeck} style={{ marginTop: 12 }} />
-      {card.tcgplayerUrl ? <Button title="View on TCGplayer" kind="ghost" onPress={() => Linking.openURL(card.tcgplayerUrl!)} style={{ marginTop: 8 }} /> : null}
+      <Button title="Add To Deck" kind="ghost" onPress={pickDeck} style={{ marginTop: 12 }} />
+      {card.tcgplayerUrl ? <Button title="View On TCGplayer" kind="ghost" onPress={() => Linking.openURL(card.tcgplayerUrl!)} style={{ marginTop: 8 }} /> : null}
 
       {attrs.length ? (
         <View style={{ marginTop: 20, gap: 6 }}>

@@ -75,7 +75,7 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card) => vo
       <View style={{ padding: 12 }}>
         <Input value={q} onChangeText={setQ} placeholder="Card name or number (e.g. Gojo, CGH-1-001)" returnKeyType="search" onSubmitEditing={() => run(1)} autoCorrect={false} autoCapitalize="none" />
         {error ? <Text style={[styles.muted, { color: colors.warn, marginTop: 8 }]}>{error}</Text> : null}
-        {!apiKey ? <Button title="Set up free key (2 min)" onPress={openTutorial} style={{ marginTop: 10 }} /> : null}
+        {!apiKey ? <Button title="Set Up Free Key (2 Min)" onPress={openTutorial} style={{ marginTop: 10 }} /> : null}
       </View>
       <FlatList
         data={results}

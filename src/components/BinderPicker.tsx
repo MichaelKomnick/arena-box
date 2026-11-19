@@ -89,7 +89,7 @@ export function BinderPicker({
             )}
             ListFooterComponent={
               <Pressable onPress={() => setNaming(true)} style={({ pressed }) => [styles.row, { paddingVertical: 14 }, pressed && { backgroundColor: colors.surface2 }]}>
-                <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 16 }}>＋  New binder</Text>
+                <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 16 }}>＋  New Binder</Text>
               </Pressable>
             }
           />

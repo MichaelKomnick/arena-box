@@ -122,7 +122,7 @@ export function CardEditor({
           ListEmptyComponent={<Text style={ui.empty}>No other versions saved on this device.</Text>}
         />
         <Button
-          title={!changed ? 'Looks right' : many ? `Change ${n} of ${count} copies` : 'Save change'}
+          title={!changed ? 'Looks Right' : many ? `Change ${n} Of ${count} Copies` : 'Save Change'}
           onPress={() => {
             if (selected) onApply({ cardId: selected, foil, n: changed ? n : count });
             onClose();
@@ -179,7 +179,7 @@ export function ScanReview({
       onClose={() => setChoosing(null)}
     />
   );
-  const addLabel = `Add ${total} card${total === 1 ? '' : 's'} to binder…`;
+  const addLabel = `Add ${total} Card${total === 1 ? '' : 's'} To Binder`;
 
   function confirmClear() {
     Alert.alert('Clear scanned cards?', `${total} scanned card${total === 1 ? '' : 's'} will be discarded. Nothing in your collection changes.`, [
@@ -241,7 +241,7 @@ export function ScanReview({
           </Text>
         </Pressable>
         {extra}
-        <Button title="Add to binder" onPress={() => setPicking(true)} disabled={!total} />
+        <Button title="Add To Binder" onPress={() => setPicking(true)} disabled={!total} />
       </View>
 
       {/* Pickers opened from the Scan tab. The full-screen list has its own copies,

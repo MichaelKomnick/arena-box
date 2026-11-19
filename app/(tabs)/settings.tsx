@@ -45,10 +45,10 @@ export default function SettingsScreen() {
         Card data and prices come from tcgapi.dev. Create a free key there (100 requests/day) and paste it below. Your key is stored only on this device.
       </Text>
       <Pressable onPress={openTutorial}>
-        <Text style={{ color: colors.accent, fontWeight: '700' }}>{apiKey ? 'Show the API key setup guide →' : 'How do I get a free key? →'}</Text>
+        <Text style={{ color: colors.accent, fontWeight: '700' }}>{apiKey ? 'Show the API Key Setup Guide →' : 'How Do I Get a Free Key? →'}</Text>
       </Pressable>
       <Input value={key} onChangeText={setKey} placeholder="tcg_live_…" autoCapitalize="none" autoCorrect={false} secureTextEntry />
-      <Button title="Save key" onPress={() => (setApiKey(key), Alert.alert('Saved'))} />
+      <Button title="Save Key" onPress={() => (setApiKey(key), Alert.alert('Saved'))} />
       <Text style={[styles.h2, { marginTop: 16 }]}>Card catalog</Text>
       <Text style={styles.muted}>
         ArenaBox keeps the whole Union Arena catalog on this phone, so scanning and search don't use requests. Each time you open the app it checks for new cards
@@ -75,7 +75,7 @@ export default function SettingsScreen() {
         </Text>
       </View>
       <Button
-        title={syncStatus.running ? 'Syncing…' : 'Check for new cards now'}
+        title={syncStatus.running ? 'Syncing…' : 'Check For New Cards Now'}
         kind="ghost"
         disabled={!apiKey || syncStatus.running}
         onPress={() => void syncCatalog(true)}

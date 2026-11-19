@@ -100,7 +100,7 @@ export function ApiKeyTutorial() {
             )}
             {step !== 'done' && (
               <Pressable onPress={close} hitSlop={12}>
-                <Text style={[ui.muted, { fontWeight: '600' }]}>Skip for now</Text>
+                <Text style={[ui.muted, { fontWeight: '600' }]}>Skip For Now</Text>
               </Pressable>
             )}
           </View>
@@ -126,7 +126,7 @@ export function ApiKeyTutorial() {
                 <Text style={s.title}>Create a free tcgapi.dev account</Text>
                 <Text style={s.body}>Tap the button below to open the tcgapi.dev sign-up page. Enter your email and a password, then tap <Text style={s.bold}>Create account</Text>.</Text>
                 <Text style={s.body}>The free plan doesn't ask for payment details. When you're signed up, tap <Text style={s.bold}>Done</Text> at the top of the page to come back here.</Text>
-                <Button title="Open tcgapi.dev sign-up" onPress={() => browse(SIGNUP_URL)} />
+                <Button title="Open tcgapi.dev Sign-Up" onPress={() => browse(SIGNUP_URL)} />
                 <Text style={[ui.muted, { textAlign: 'center' }]}>Already have an account? Skip ahead.</Text>
               </>
             )}
@@ -143,7 +143,7 @@ export function ApiKeyTutorial() {
                 <Text style={s.body}>
                   The key starts with <Text style={s.mono}>{KEY_PREFIX}</Text>. Copy the whole thing, then tap <Text style={s.bold}>Done</Text> to come back.
                 </Text>
-                <Button title="Open my dashboard" onPress={() => browse(DASHBOARD_URL)} />
+                <Button title="Open My Dashboard" onPress={() => browse(DASHBOARD_URL)} />
               </>
             )}
 
@@ -159,7 +159,7 @@ export function ApiKeyTutorial() {
                   autoCorrect={false}
                   style={s.mono}
                 />
-                <Button title="Paste from clipboard" kind="ghost" onPress={pasteFromClipboard} />
+                <Button title="Paste From Clipboard" kind="ghost" onPress={pasteFromClipboard} />
                 {error ? <Text style={[ui.muted, { color: colors.bad }]}>{error}</Text> : null}
               </>
             )}
@@ -182,18 +182,18 @@ export function ApiKeyTutorial() {
             {step !== 'welcome' && step !== 'done' && (
               <Button title="Back" kind="ghost" style={{ flex: 1 }} onPress={() => setStep(step === 'paste' ? 'key' : step === 'key' ? 'signup' : 'welcome')} />
             )}
-            {step === 'welcome' && <Button title="Get started" style={{ flex: 1 }} onPress={() => setStep('signup')} />}
-            {step === 'signup' && <Button title="I have an account" style={{ flex: 2 }} onPress={() => setStep('key')} />}
-            {step === 'key' && <Button title="I copied my key" style={{ flex: 2 }} onPress={() => setStep('paste')} />}
+            {step === 'welcome' && <Button title="Get Started" style={{ flex: 1 }} onPress={() => setStep('signup')} />}
+            {step === 'signup' && <Button title="I Have an Account" style={{ flex: 2 }} onPress={() => setStep('key')} />}
+            {step === 'key' && <Button title="I Copied My Key" style={{ flex: 2 }} onPress={() => setStep('paste')} />}
             {step === 'paste' &&
               (checking ? (
                 <View style={{ flex: 2, alignItems: 'center', justifyContent: 'center' }}>
                   <ActivityIndicator color={colors.accent} />
                 </View>
               ) : (
-                <Button title="Check & save key" style={{ flex: 2 }} onPress={verifyAndSave} disabled={!key.trim()} />
+                <Button title="Check & Save Key" style={{ flex: 2 }} onPress={verifyAndSave} disabled={!key.trim()} />
               ))}
-            {step === 'done' && <Button title="Start using ArenaBox" style={{ flex: 1 }} onPress={close} />}
+            {step === 'done' && <Button title="Start Using ArenaBox" style={{ flex: 1 }} onPress={close} />}
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>

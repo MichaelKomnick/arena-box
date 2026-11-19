@@ -346,7 +346,7 @@ export default function ScanScreen() {
     return (
       <SafeAreaView style={[ui.screen, { justifyContent: 'center', padding: 24, gap: 16 }]}>
         <Text style={[ui.h2, { textAlign: 'center' }]}>Camera access is needed to scan cards.</Text>
-        <Button title="Allow camera" onPress={requestPermission} />
+        <Button title="Allow Camera" onPress={requestPermission} />
       </SafeAreaView>
     );
 
@@ -435,7 +435,7 @@ export default function ScanScreen() {
             accessibilityLabel="Auto-add scanned cards"
           >
             <Text style={s.toggleTxt}>
-              Auto-add <Text style={{ color: auto ? colors.good : colors.muted }}>{auto ? 'On' : 'Off'}</Text>
+              Auto-Add <Text style={{ color: auto ? colors.good : colors.muted }}>{auto ? 'On' : 'Off'}</Text>
             </Text>
           </Pressable>
         </View>
@@ -496,7 +496,7 @@ export default function ScanScreen() {
                 )}
               />
               <Button
-                title="None of these"
+                title="None Of These"
                 kind="ghost"
                 onPress={() => {
                   held.current = holdFor(pending.matches, pending.number); // don't ask again for this card
@@ -508,7 +508,7 @@ export default function ScanScreen() {
               />
             </View>
           ) : !auto ? (
-            <ScanReview onAdded={setStatus} onMenuChange={setReviewMenu} extra={!scanning ? <Button title="Scan now" kind="ghost" onPress={() => scanOnce(true)} /> : null} />
+            <ScanReview onAdded={setStatus} onMenuChange={setReviewMenu} extra={!scanning ? <Button title="Scan Now" kind="ghost" onPress={() => scanOnce(true)} /> : null} />
           ) : (
             <>
               {/* One fixed-height row, so the panel (and the card outline above it) never changes size. */}
@@ -521,7 +521,7 @@ export default function ScanScreen() {
                     {sessionCount} card{sessionCount === 1 ? '' : 's'} · <Text style={{ color: colors.good }}>{formatPrice(sessionValue)}</Text>
                   </Text>
                 </Pressable>
-                {!scanning ? <Button title="Scan now" onPress={() => scanOnce(true)} /> : null}
+                {!scanning ? <Button title="Scan Now" onPress={() => scanOnce(true)} /> : null}
               </View>
             </>
           )}
