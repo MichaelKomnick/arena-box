@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BinderPicker } from './BinderPicker';
 import { useStore } from '../store/useStore';
 import { colors, formatPrice } from '../theme';
 import type { Card } from '../types';
 import { PriceStatus } from './PriceStatus';
-import { CardRow, Input, styles } from './ui';
+import { Button, CardRow, Input, styles } from './ui';
 
 type Sort = 'name' | 'value' | 'recent' | 'number';
 
@@ -67,6 +68,75 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
     return out;
   }, [rows, filter, sort, series]);
 
+  const binders = useStore((s) => s.binders);
+  const collection = useStore((s) => s.collection);
+  const adjustCopies = useStore((s) => s.adjustCopies);
+  const moveCards = useStore((s) => s.moveCards);
+  const removeCards = useStore((s) => s.removeCards);
+  const binderName = (id: string) => binders.find((b) => b.id === id)?.name ?? 'Binder';
+
+  /** Selected card ids while selecting (long-press a card to start); null when not selecting. */
+  const [selected, setSelected] = useState<Set<string> | null>(null);
+  const [moving, setMoving] = useState(false);
+  const toggle = (id: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev ?? []);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const selectedRows = selected ? rows.filter((r) => selected.has(r.card.id)) : [];
+  const selectedCopies = selectedRows.reduce((a, r) => a + r.qty + r.foilQty, 0);
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+  function confirmDelete() {
+    if (!selected?.size) return;
+    const what = `${plural(selected.size, 'card')} (${plural(selectedCopies, 'copy').replace('copys', 'copies')})`;
+    Alert.alert(
+      binderId ? `Remove from ${binderName(binderId)}?` : 'Delete from your collection?',
+      binderId
+        ? `${what} will be removed from this binder and your collection.`
+        : `${what} will be removed from every binder. This can't be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: binderId ? 'Remove' : 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            removeCards([...selected], binderId);
+            setSelected(null);
+          },
+        },
+      ]
+    );
+  }
+
+  function moveTo(toId: string) {
+    if (selected?.size) moveCards([...selected], toId, binderId);
+    setMoving(false);
+    setSelected(null);
+  }
+
+  /** − / + on a row. In All cards, a card in several binders asks which binder. */
+  function change(row: Row, delta: 1 | -1) {
+    const apply = (bid: string) => {
+      const left = (collection[row.card.id]?.binders[bid]?.qty ?? 0) + (collection[row.card.id]?.binders[bid]?.foilQty ?? 0);
+      if (delta < 0 && left <= 1) {
+        Alert.alert(`Remove ${row.card.name}?`, `That was the last copy in ${binderName(bid)}.`, [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Remove', style: 'destructive', onPress: () => adjustCopies(row.card.id, bid, -1) },
+        ]);
+      } else adjustCopies(row.card.id, bid, delta);
+    };
+    if (binderId) return apply(binderId);
+    const holding = Object.keys(collection[row.card.id]?.binders ?? {});
+    if (holding.length === 1) return apply(holding[0]);
+    Alert.alert(delta > 0 ? 'Add a copy to which binder?' : 'Remove a copy from which binder?', row.card.name, [
+      ...holding.map((bid) => ({ text: `${binderName(bid)} (${(collection[row.card.id]?.binders[bid]?.qty ?? 0) + (collection[row.card.id]?.binders[bid]?.foilQty ?? 0)})`, onPress: () => apply(bid) })),
+      { text: 'Cancel', style: 'cancel' as const },
+    ]);
+  }
+
   const totals = useMemo(() => totalsOf(rows), [rows]);
   const cardIds = useMemo(() => rows.map((r) => r.card.id), [rows]);
 
@@ -77,46 +147,113 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
   );
 
   return (
-    <FlatList
-      style={styles.screen}
-      data={shown}
-      keyExtractor={(r) => r.card.id}
-      keyboardShouldPersistTaps="handled"
-      ListHeaderComponent={
-        <View style={{ padding: 12, gap: 10 }}>
-          {header}
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={styles.text}>
-              <Text style={{ fontWeight: '800' }}>{totals.count}</Text> cards · {totals.unique} unique
-            </Text>
-            <Text style={[styles.text, { color: colors.good, fontWeight: '700' }]}>{formatPrice(totals.value)}</Text>
-          </View>
-          <PriceStatus cardIds={cardIds} />
-          <Input value={filter} onChangeText={setFilter} placeholder="Filter cards" autoCorrect={false} />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>
-            {(['recent', 'name', 'number', 'value'] as Sort[]).map((s) => (
-              <Chip key={s} label={s[0].toUpperCase() + s.slice(1)} active={sort === s} onPress={() => setSort(s)} />
-            ))}
-          </View>
-          {allSeries.length > 1 ? (
+    <View style={styles.screen}>
+      {selected ? (
+        <View style={cs.selectBar}>
+          <Text style={[styles.text, { flex: 1, fontWeight: '700' }]}>{selected.size} selected</Text>
+          <Pressable
+            onPress={() => setSelected(selected.size === shown.length ? new Set() : new Set(shown.map((r) => r.card.id)))}
+            hitSlop={8}
+          >
+            <Text style={cs.barLink}>{selected.size === shown.length ? 'Select none' : 'Select all'}</Text>
+          </Pressable>
+          <Pressable onPress={() => setSelected(null)} hitSlop={8}>
+            <Text style={[cs.barLink, { color: colors.muted }]}>Cancel</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <FlatList
+        style={{ flex: 1 }}
+        data={shown}
+        keyExtractor={(r) => r.card.id}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          <View style={{ padding: 12, gap: 10 }}>
+            {header}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text style={styles.text}>
+                <Text style={{ fontWeight: '800' }}>{totals.count}</Text> cards · {totals.unique} unique
+              </Text>
+              <Text style={[styles.text, { color: colors.good, fontWeight: '700' }]}>{formatPrice(totals.value)}</Text>
+            </View>
+            <PriceStatus cardIds={cardIds} />
+            <Input value={filter} onChangeText={setFilter} placeholder="Filter cards" autoCorrect={false} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>
-              <Chip label="All series" active={!series} onPress={() => setSeries(null)} />
-              {allSeries.map((s) => (
-                <Chip key={s} label={s} active={series === s} onPress={() => setSeries(series === s ? null : s)} />
+              {(['recent', 'name', 'number', 'value'] as Sort[]).map((s) => (
+                <Chip key={s} label={s[0].toUpperCase() + s.slice(1)} active={sort === s} onPress={() => setSort(s)} />
               ))}
             </View>
-          ) : null}
+            {allSeries.length > 1 ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>
+                <Chip label="All series" active={!series} onPress={() => setSeries(null)} />
+                {allSeries.map((s) => (
+                  <Chip key={s} label={s} active={series === s} onPress={() => setSeries(series === s ? null : s)} />
+                ))}
+              </View>
+            ) : null}
+          </View>
+        }
+        renderItem={({ item }) => {
+          const isSel = !!selected?.has(item.card.id);
+          const n = item.qty + item.foilQty;
+          return (
+            <CardRow
+              card={item.card}
+              selected={isSel}
+              onPress={() => (selected ? toggle(item.card.id) : router.push(`/card/${item.card.id}`))}
+              onLongPress={() => (selected ? toggle(item.card.id) : setSelected(new Set([item.card.id])))}
+              left={
+                selected ? (
+                  <View style={[cs.bubble, isSel && cs.bubbleOn]} accessibilityRole="checkbox" accessibilityState={{ checked: isSel }}>
+                    {isSel ? <Text style={cs.bubbleTick}>✓</Text> : null}
+                  </View>
+                ) : null
+              }
+              right={
+                selected ? (
+                  <Text style={[styles.text, { fontWeight: '700', marginLeft: 8 }]}>×{n}</Text>
+                ) : (
+                  <View style={cs.stepper}>
+                    <Pressable onPress={() => change(item, -1)} hitSlop={8} accessibilityLabel={`Remove a copy of ${item.card.name}`}>
+                      <Text style={[cs.step, { color: colors.bad }]}>−</Text>
+                    </Pressable>
+                    <Text style={cs.count}>{n}</Text>
+                    <Pressable onPress={() => change(item, 1)} hitSlop={8} accessibilityLabel={`Add a copy of ${item.card.name}`}>
+                      <Text style={[cs.step, { color: colors.good }]}>+</Text>
+                    </Pressable>
+                  </View>
+                )
+              }
+            />
+          );
+        }}
+        ListEmptyComponent={<Text style={styles.empty}>{emptyText}</Text>}
+      />
+      {selected ? (
+        <View style={cs.actionBar}>
+          <Button title="Move to binder…" kind="ghost" disabled={!selected.size} onPress={() => setMoving(true)} style={{ flex: 1 }} />
+          <Button title={binderId ? 'Remove' : 'Delete'} kind="danger" disabled={!selected.size} onPress={confirmDelete} style={{ flex: 1 }} />
         </View>
-      }
-      renderItem={({ item }) => (
-        <CardRow
-          card={item.card}
-          onPress={() => router.push(`/card/${item.card.id}`)}
-          badge={`×${item.qty + item.foilQty}`}
-          right={item.foilQty ? <Text style={[styles.muted, { marginLeft: 6 }]}>★{item.foilQty}</Text> : null}
-        />
-      )}
-      ListEmptyComponent={<Text style={styles.empty}>{emptyText}</Text>}
-    />
+      ) : null}
+      <BinderPicker
+        visible={moving}
+        title={`Move ${plural(selected?.size ?? 0, 'card')} to…`}
+        excludeId={binderId}
+        onPick={moveTo}
+        onClose={() => setMoving(false)}
+      />
+    </View>
   );
 }
+
+const cs = StyleSheet.create({
+  selectBar: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
+  barLink: { color: colors.accent, fontWeight: '700' },
+  actionBar: { flexDirection: 'row', gap: 10, padding: 12, paddingBottom: 28, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
+  bubble: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: colors.muted, marginRight: 10, alignItems: 'center', justifyContent: 'center' },
+  bubbleOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  bubbleTick: { color: '#fff', fontWeight: '900', fontSize: 13 },
+  stepper: { flexDirection: 'row', alignItems: 'center', marginLeft: 6 },
+  step: { fontWeight: '800', fontSize: 22, paddingHorizontal: 8 },
+  count: { color: colors.text, fontWeight: '700', fontSize: 16, minWidth: 22, textAlign: 'center' },
+});
