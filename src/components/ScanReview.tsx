@@ -87,7 +87,7 @@ function CardChooser({ item, onClose }: { item: QueueItem | null; onClose: () =>
 }
 
 /** Review list shown on the Scan tab when Auto-add is off. */
-export function ScanReview({ onAdded }: { onAdded: (message: string) => void }) {
+export function ScanReview({ onAdded, extra }: { onAdded: (message: string) => void; extra?: React.ReactNode }) {
   const queue = useStore((s) => s.scanQueue);
   const cardCache = useStore((s) => s.cardCache);
   const binders = useStore((s) => s.binders);
@@ -106,7 +106,7 @@ export function ScanReview({ onAdded }: { onAdded: (message: string) => void }) 
   const addLabel = `Add ${total} card${total === 1 ? '' : 's'} to binder…`;
 
   function confirmClear() {
-    Alert.alert('Clear the review list?', `${total} scanned card${total === 1 ? '' : 's'} will be discarded. Nothing in your collection changes.`, [
+    Alert.alert('Clear scanned cards?', `${total} scanned card${total === 1 ? '' : 's'} will be discarded. Nothing in your collection changes.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', style: 'destructive', onPress: () => (clearQueue(), setOpen(false)) },
     ]);
@@ -165,32 +165,21 @@ export function ScanReview({ onAdded }: { onAdded: (message: string) => void }) 
 
   return (
     <View>
-      <View style={s.head}>
-        <Text style={s.small}>
-          Review list: {total} cards · <Text style={{ color: colors.good }}>{formatPrice(value)}</Text>
-          {unsure ? <Text style={{ color: colors.warn }}> · ⚠ {unsure}</Text> : null}
-        </Text>
-        {queue.length ? (
-          <Pressable onPress={() => setOpen(true)} hitSlop={10}>
-            <Text style={s.viewAll}>View all ›</Text>
-          </Pressable>
-        ) : null}
+      {/* One fixed-height row, so the panel (and the card outline above it) never changes size. */}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Pressable onPress={() => setOpen(true)} style={({ pressed }) => [s.listBtn, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+          <Text style={s.listBtnTxt} numberOfLines={1}>
+            📋 Scanned Cards{unsure ? <Text style={{ color: colors.warn }}> ⚠</Text> : null}
+          </Text>
+          <Text style={[s.small, { color: colors.muted }]} numberOfLines={1}>
+            {total} card{total === 1 ? '' : 's'} · <Text style={{ color: colors.good }}>{formatPrice(value)}</Text>
+          </Text>
+        </Pressable>
+        {extra}
+        <Button title="Add to binder" onPress={() => setPicking(true)} disabled={!total} />
       </View>
-      <FlatList
-        data={queue}
-        style={{ maxHeight: 96 }}
-        keyExtractor={(q) => q.key}
-        renderItem={renderRow}
-        ListEmptyComponent={<Text style={[s.small, { color: colors.muted, paddingVertical: 8 }]}>Scanned cards will collect here for you to review.</Text>}
-      />
-      {queue.length ? (
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-          <Button title="Clear" kind="ghost" onPress={confirmClear} />
-          <Button title={addLabel} onPress={() => setPicking(true)} style={{ flex: 1 }} />
-        </View>
-      ) : null}
 
-      {/* Pickers opened from the compact list. The full-screen list has its own copies,
+      {/* Pickers opened from the Scan tab. The full-screen list has its own copies,
           because iOS can only show a modal on top of another from inside it. */}
       {!open && <CardChooser item={choosingItem} onClose={() => setChoosing(null)} />}
       {!open && <BinderPicker visible={picking} title={`Add ${total} card${total === 1 ? '' : 's'} to…`} onPick={addTo} onClose={() => setPicking(false)} />}
@@ -198,15 +187,21 @@ export function ScanReview({ onAdded }: { onAdded: (message: string) => void }) 
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
         <SafeAreaView style={[ui.screen, { padding: 16, gap: 8 }]} edges={['top', 'bottom']}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={[ui.h2, { flex: 1 }]}>Review list</Text>
+            <Text style={[ui.h2, { flex: 1 }]}>Scanned Cards</Text>
             <Pressable onPress={() => setOpen(false)} hitSlop={10}>
               <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 16 }}>Done</Text>
             </Pressable>
           </View>
           <Text style={ui.muted}>
-            {total} cards · {formatPrice(value)} · tap a card to change which card or printing it is
+            {total} cards · {formatPrice(value)} · not in your collection until you add them. Tap a card to change which card or printing it is.
           </Text>
-          <FlatList data={queue} keyExtractor={(q) => q.key} renderItem={renderRow} style={{ flex: 1 }} />
+          <FlatList
+            data={queue}
+            keyExtractor={(q) => q.key}
+            renderItem={renderRow}
+            style={{ flex: 1 }}
+            ListEmptyComponent={<Text style={ui.empty}>Cards you scan will collect here for you to check before adding them.</Text>}
+          />
           {unsureNote}
           {queue.length ? (
             <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -224,8 +219,8 @@ export function ScanReview({ onAdded }: { onAdded: (message: string) => void }) 
 
 const s = StyleSheet.create({
   small: { color: colors.text, fontSize: 12 },
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  viewAll: { color: colors.accent, fontWeight: '700', fontSize: 13 },
+  listBtn: { flex: 1, backgroundColor: colors.surface2, borderRadius: 10, paddingHorizontal: 12, justifyContent: 'center', height: 46 },
+  listBtnTxt: { color: colors.text, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 5, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   name: { color: colors.text, fontWeight: '600' },

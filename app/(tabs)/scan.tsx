@@ -12,17 +12,17 @@ import { BinderPicker } from '../../src/components/BinderPicker';
 import { ScanReview } from '../../src/components/ScanReview';
 import { Button, CardImage, styles as ui } from '../../src/components/ui';
 import { identifyFromText, ScanResult } from '../../src/scan/identify';
-import { readCardNumbers, shortNumber } from '../../src/scan/parse';
+import { candidateNameLines, readCardNumbers, shortNumber } from '../../src/scan/parse';
 import { requestsLeft, useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 import type { Card } from '../../src/types';
 
 const SCAN_INTERVAL_MS = 1200;
 const SCAN_PICTURE_SIZE = '1920x1080';
+/** How long the over-camera notice stays up. */
+const NOTICE_MS = 6000;
 /** Width / height of a Union Arena card. */
 const CARD_RATIO = 0.716;
-/** The lists under the camera show about this much, newest first; "View all" shows the rest. */
-const COMPACT_LIST_HEIGHT = 90;
 /**
  * After a card is added (or dismissed), the scanner "holds" it: it won't add it
  * again until a different card number is read, or no card is read for this many
@@ -75,6 +75,14 @@ export default function ScanScreen() {
   const [pending, setPending] = useState<ScanResult | null>(null);
   const [session, setSession] = useState<Scanned[]>([]);
   const [sessionOpen, setSessionOpen] = useState(false);
+  /** Pop-up shown over the camera, e.g. a card that can't be looked up right now. */
+  const [notice, setNotice] = useState<{ title: string; body: string } | null>(null);
+  const lastNotice = useRef<{ key: string; at: number } | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [notice]);
   const [guideArea, setGuideArea] = useState<{ width: number; height: number } | null>(null);
   const guideSize = guideArea
     ? (() => {
@@ -165,6 +173,19 @@ export default function ScanScreen() {
         }
       }
 
+      if (!result.matches.length && offline) {
+        // A card is in view (number or name read) but isn't saved and can't be looked up:
+        // say so plainly, once per card, so it doesn't look like the scanner can't see it.
+        const key = result.number ? shortNumber(result.number) : candidateNameLines(ocr.text)[0];
+        const recent = lastNotice.current;
+        if (key && !(recent && recent.key === key && Date.now() - recent.at < 60_000)) {
+          lastNotice.current = { key, at: Date.now() };
+          setNotice({
+            title: "Sorry, this card isn't saved on your phone yet",
+            body: `Online lookups are used up for today. Try this card again ${resetLabel()}, when they refresh.`,
+          });
+        }
+      }
       if (!result.matches.length) {
         setStatus(
           !result.number
@@ -319,6 +340,16 @@ export default function ScanScreen() {
           </Pressable>
         </View>
 
+        {notice ? (
+          // Centered over the camera so it's easy to read while scanning.
+          <View pointerEvents="box-none" style={s.noticeWrap}>
+            <Pressable onPress={() => setNotice(null)} style={s.notice} accessibilityRole="alert" accessibilityLiveRegion="polite">
+              <Text style={s.noticeTitle}>{notice.title}</Text>
+              <Text style={s.noticeBody}>{notice.body}</Text>
+              <Text style={[s.noticeBody, { opacity: 0.6, marginTop: 4 }]}>Tap to dismiss</Text>
+            </Pressable>
+          </View>
+        ) : null}
         {/* Card-shaped guide, sized to fit the space left between the controls and the panel. */}
         <View pointerEvents="none" style={s.guideArea} onLayout={(e) => setGuideArea(e.nativeEvent.layout)}>
           {guideSize ? <View style={[s.guide, guideSize]} /> : null}
@@ -332,7 +363,7 @@ export default function ScanScreen() {
               </Text>
             </View>
           ) : null}
-          <Text style={s.status} numberOfLines={2}>
+          <Text style={s.status} numberOfLines={2} /* fixed 2 lines so the panel height stays put */>
             {status}
           </Text>
 
@@ -367,29 +398,21 @@ export default function ScanScreen() {
               />
             </View>
           ) : !auto ? (
-            <>
-              <ScanReview onAdded={setStatus} />
-              {!scanning && <Button title="Scan now" onPress={() => scanOnce(true)} style={{ marginTop: 8 }} />}
-            </>
+            <ScanReview onAdded={setStatus} extra={!scanning ? <Button title="Scan now" kind="ghost" onPress={() => scanOnce(true)} /> : null} />
           ) : (
             <>
-              <View style={s.listHead}>
-                <Text style={s.small}>
-                  This session: {sessionCount} cards · <Text style={{ color: colors.good }}>{formatPrice(sessionValue)}</Text>
-                </Text>
-                {session.length ? (
-                  <Pressable onPress={() => setSessionOpen(true)} hitSlop={10}>
-                    <Text style={s.viewAll}>View all ›</Text>
-                  </Pressable>
-                ) : null}
+              {/* One fixed-height row, so the panel (and the card outline above it) never changes size. */}
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Pressable onPress={() => setSessionOpen(true)} style={({ pressed }) => [s.listBtn, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+                  <Text style={s.listBtnTxt} numberOfLines={1}>
+                    📋 Scanned Cards
+                  </Text>
+                  <Text style={[s.small, { color: colors.muted }]} numberOfLines={1}>
+                    {sessionCount} card{sessionCount === 1 ? '' : 's'} · <Text style={{ color: colors.good }}>{formatPrice(sessionValue)}</Text>
+                  </Text>
+                </Pressable>
+                {!scanning ? <Button title="Scan now" onPress={() => scanOnce(true)} /> : null}
               </View>
-              <FlatList
-                data={session}
-                style={{ maxHeight: COMPACT_LIST_HEIGHT }}
-                keyExtractor={sessionKey}
-                renderItem={renderSessionRow}
-              />
-              {!scanning && <Button title="Scan now" onPress={() => scanOnce(true)} style={{ marginTop: 8 }} />}
             </>
           )}
         </View>
@@ -397,15 +420,20 @@ export default function ScanScreen() {
       <Modal visible={sessionOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSessionOpen(false)}>
         <SafeAreaView style={[ui.screen, { padding: 16 }]} edges={['top', 'bottom']}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-            <Text style={[ui.h2, { flex: 1 }]}>This session</Text>
+            <Text style={[ui.h2, { flex: 1 }]}>Scanned Cards</Text>
             <Pressable onPress={() => setSessionOpen(false)} hitSlop={10}>
               <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 16 }}>Done</Text>
             </Pressable>
           </View>
           <Text style={[ui.muted, { marginBottom: 10 }]}>
-            {sessionCount} cards · {formatPrice(sessionValue)} · added as you scanned
+            {sessionCount} cards · {formatPrice(sessionValue)} · added to your collection as you scanned. This list clears when you leave the Scan tab; past scans are in History.
           </Text>
-          <FlatList data={session} keyExtractor={sessionKey} renderItem={renderSessionRow} />
+          <FlatList
+            data={session}
+            keyExtractor={sessionKey}
+            renderItem={renderSessionRow}
+            ListEmptyComponent={<Text style={ui.empty}>Nothing scanned yet this time.</Text>}
+          />
         </SafeAreaView>
       </Modal>
       <BinderPicker
@@ -425,8 +453,6 @@ export default function ScanScreen() {
 const s = StyleSheet.create({
   guideArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   guide: { borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', borderRadius: 14 },
-  listHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  viewAll: { color: colors.accent, fontWeight: '700', fontSize: 13 },
   step: { fontWeight: '800', fontSize: 18, paddingHorizontal: 8 },
   topBar: { flexDirection: 'row', gap: 8, padding: 12, flexWrap: 'wrap' },
   toggle: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 20, paddingHorizontal: 14, height: 40 },
@@ -435,7 +461,19 @@ const s = StyleSheet.create({
   foilTxt: { color: colors.muted, fontSize: 12, fontWeight: '700' },
   toggleTxt: { color: '#fff', fontWeight: '600' },
   panel: { backgroundColor: 'rgba(15,17,21,0.94)', padding: 14, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
-  status: { color: colors.text, fontWeight: '600', marginBottom: 10 },
+  status: { color: colors.text, fontWeight: '600', marginBottom: 10, height: 40 },
+  listBtn: { flex: 1, backgroundColor: colors.surface2, borderRadius: 10, paddingHorizontal: 12, justifyContent: 'center', height: 46 },
+  listBtnTxt: { color: colors.text, fontWeight: '700' },
+  noticeWrap: { ...StyleSheet.absoluteFillObject, zIndex: 10, justifyContent: 'center', paddingHorizontal: 24 },
+  notice: {
+    backgroundColor: 'rgba(20,22,28,0.96)',
+    borderColor: colors.warn,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+  },
+  noticeTitle: { color: colors.warn, fontWeight: '800', fontSize: 15, marginBottom: 4 },
+  noticeBody: { color: colors.text, fontSize: 13, lineHeight: 18 },
   offline: { backgroundColor: 'rgba(244,183,64,0.15)', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 8 },
   offlineTxt: { color: colors.warn, fontSize: 12, fontWeight: '600' },
   small: { color: colors.text, fontSize: 12 },
