@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BinderPicker } from '../../src/components/BinderPicker';
+import { ScanReview } from '../../src/components/ScanReview';
 import { Button, CardImage, styles as ui } from '../../src/components/ui';
 import { identifyFromText, ScanResult } from '../../src/scan/identify';
 import { readCardNumbers, shortNumber } from '../../src/scan/parse';
@@ -56,7 +57,9 @@ export default function ScanScreen() {
   const setScanBinder = useStore((s) => s.setScanBinder);
   const binderName = binders.find((b) => b.id === binderId)?.name ?? 'Unsorted';
   const [pickingBinder, setPickingBinder] = useState(false);
-  const [auto, setAuto] = useState(true);
+  const auto = useStore((s) => s.scanAutoAdd);
+  const setAuto = useStore((s) => s.setScanAutoAdd);
+  const queueCard = useStore((s) => s.queueCard);
   const [scanning, setScanning] = useState(true);
   const [status, setStatus] = useState('Point the camera at a card. Keep the card number (bottom left) in view.');
   const [pending, setPending] = useState<ScanResult | null>(null);
@@ -147,7 +150,14 @@ export default function ScanScreen() {
         setStatus(result.number ? `Read ${result.number} but no card matched. Try again or search manually.` : 'Looking for a card number…');
         return;
       }
-      if (result.matches.length === 1 && auto) {
+      if (!auto) {
+        // Review mode: collect the scan in the review list instead of a binder.
+        const [first] = result.matches;
+        const unsure = result.source === 'name' && result.matches.length > 1;
+        queueCard(first.id, result.matches.map((c) => c.id), unsure);
+        held.current = holdFor(unsure ? result.matches : [first], result.number);
+        setStatus(unsure ? `Queued ${first.name}. Several cards share this name; confirm it in the list.` : `Queued ${first.name}. Waiting for the next card…`);
+      } else if (result.matches.length === 1) {
         commit(result.matches[0], result.number);
       } else {
         setPending(result);
@@ -160,7 +170,7 @@ export default function ScanScreen() {
       if (uri) FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
       busy.current = false;
     }
-  }, [auto, commit]);
+  }, [auto, commit, queueCard]);
 
   useEffect(() => {
     if (!focused || !scanning || !permission?.granted) return;
@@ -203,7 +213,11 @@ export default function ScanScreen() {
             <Text style={[s.toggleTxt, { color: scanning ? colors.good : colors.warn }]}>{scanning ? '● Scanning' : '❚❚ Paused'}</Text>
           </Pressable>
           <Pressable
-            onPress={() => setAuto((v) => !v)}
+            onPress={() => {
+              setAuto(!auto);
+              setPending(null);
+              setStatus(auto ? 'Auto-add off: scans go to a review list first.' : `Auto-add on: scans go straight into ${binderName}.`);
+            }}
             style={s.toggle}
             accessibilityRole="switch"
             accessibilityState={{ checked: auto }}
@@ -250,6 +264,11 @@ export default function ScanScreen() {
                 }}
               />
             </View>
+          ) : !auto ? (
+            <>
+              <ScanReview onAdded={setStatus} />
+              {!scanning && <Button title="Scan now" onPress={() => scanOnce(true)} style={{ marginTop: 8 }} />}
+            </>
           ) : (
             <>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>

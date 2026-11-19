@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import type { Binder, BinderQty, Card, CollectionEntry, Deck } from '../types';
+import type { Binder, BinderQty, Card, CollectionEntry, Deck, QueueItem } from '../types';
 import { normalizeNumber, shortNumber } from '../scan/parse';
 
 /** Every card lives in a binder; this one always exists and can't be deleted. */
@@ -54,6 +54,10 @@ interface State {
   binders: Binder[];
   /** Binder the scanner adds cards to. */
   scanBinderId: string;
+  /** Scanner adds straight to the binder (on) or to the review list (off). */
+  scanAutoAdd: boolean;
+  /** Review list of scanned cards, saved so closing the app doesn't lose it. */
+  scanQueue: QueueItem[];
   decks: Deck[];
   dailyRemaining?: number;
   /** The first-launch API key tutorial was finished or skipped. */
@@ -79,6 +83,15 @@ interface State {
   /** Delete a binder; its cards move to Unsorted. */
   deleteBinder: (id: string) => void;
   setScanBinder: (id: string) => void;
+  setScanAutoAdd: (on: boolean) => void;
+
+  /** Add one scanned copy to the review list (merges with a matching row). */
+  queueCard: (cardId: string, optionIds: string[], unsure?: boolean) => void;
+  updateQueueItem: (key: string, patch: Partial<Omit<QueueItem, 'key'>>) => void;
+  removeQueueItem: (key: string) => void;
+  clearQueue: () => void;
+  /** Add every queued card to a binder and empty the list. */
+  commitQueue: (binderId: string) => void;
 
   createDeck: (name: string) => string;
   renameDeck: (id: string, name: string) => void;
@@ -99,6 +112,8 @@ export const useStore = create<State>()(
       collection: {},
       binders: [defaultBinder()],
       scanBinderId: DEFAULT_BINDER_ID,
+      scanAutoAdd: true,
+      scanQueue: [],
       decks: [],
       onboardingDone: false,
       tutorialOpen: false,
@@ -184,6 +199,31 @@ export const useStore = create<State>()(
           };
         }),
       setScanBinder: (scanBinderId) => set({ scanBinderId }),
+      setScanAutoAdd: (scanAutoAdd) => set({ scanAutoAdd }),
+
+      queueCard: (cardId, optionIds, unsure) =>
+        set((s) => {
+          const i = s.scanQueue.findIndex((q) => q.cardId === cardId && !q.foil);
+          if (i >= 0) {
+            const item = s.scanQueue[i];
+            const merged = { ...item, count: item.count + 1, optionIds: [...new Set([...item.optionIds, ...optionIds])] };
+            return { scanQueue: [merged, ...s.scanQueue.filter((_, j) => j !== i)] };
+          }
+          return { scanQueue: [{ key: uid(), cardId, count: 1, foil: false, optionIds, unsure }, ...s.scanQueue] };
+        }),
+      updateQueueItem: (key, patch) =>
+        set((s) => ({
+          scanQueue: s.scanQueue
+            .map((q) => (q.key === key ? { ...q, ...patch } : q))
+            .filter((q) => q.count > 0),
+        })),
+      removeQueueItem: (key) => set((s) => ({ scanQueue: s.scanQueue.filter((q) => q.key !== key) })),
+      clearQueue: () => set({ scanQueue: [] }),
+      commitQueue: (binderId) => {
+        const { scanQueue, addToCollection } = get();
+        for (const q of scanQueue) addToCollection(q.cardId, q.count, q.foil, binderId);
+        set({ scanQueue: [] });
+      },
 
       createDeck: (name) => {
         const id = uid();
