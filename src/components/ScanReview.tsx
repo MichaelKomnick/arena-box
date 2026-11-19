@@ -1,15 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { shortNumber } from '../scan/parse';
+import { baseName, shortNumber } from '../scan/parse';
 import { useStore } from '../store/useStore';
 import { colors, formatPrice } from '../theme';
 import type { Card, QueueItem } from '../types';
 import { BinderPicker } from './BinderPicker';
 import { Button, CardImage, styles as ui } from './ui';
 
-/** "Rem (012)" -> "rem": the database appends the number to names. */
-const baseName = (n: string) => n.replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
 
 /** Cards a queued scan could be: the scan's own matches, other printings, and same-name versions. */
 function useAlternatives(item: QueueItem | null): Card[] {

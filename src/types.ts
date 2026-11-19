@@ -13,6 +13,8 @@ export interface Card {
   printing?: string;
   tcgplayerUrl?: string;
   attributes?: Record<string, unknown>;
+  /** When marketPrice was last fetched (ms). */
+  priceAt?: number;
 }
 
 /** Copies of one card in one binder. */
@@ -82,4 +84,19 @@ export interface ScanLogEntry {
   binderId?: string;
   /** Went to the review list instead (Auto-add off). */
   queued?: boolean;
+}
+
+/** Sync state of one set in the on-device catalog. */
+export interface SetSync {
+  id: string;
+  name: string;
+  abbreviation?: string;
+  releaseDate?: string;
+  /** card_count from the latest sets list. */
+  cardCount?: number;
+  /** card_count when this set was last fully downloaded; differs from cardCount when cards were added. */
+  knownCount?: number;
+  syncedAt?: number;
+  /** Last time this set's prices were refreshed. */
+  pricesAt?: number;
 }

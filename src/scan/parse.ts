@@ -97,3 +97,6 @@ export function candidateNameLines(text: string): string[] {
     )
     .slice(0, 4);
 }
+
+/** "Rem (012)" -> "rem": the database appends the number to names. */
+export const baseName = (n: string) => n.replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();

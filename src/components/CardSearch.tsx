@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
-import { ApiError, searchCards } from '../api/tcgapi';
+import { apiErrorMessage } from '../api/quota';
+import { searchCards } from '../api/tcgapi';
+import { catalogComplete } from '../catalog/sync';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 import type { Card } from '../types';
@@ -21,17 +23,29 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card) => vo
   const [searched, setSearched] = useState(false);
 
   const localMatches = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    if (t.length < 2) return [];
+    // Every word must appear in the name or number, e.g. "rem 048" or "gojo cgh".
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (q.trim().length < 2) return [];
     return Object.values(cardCache)
-      .filter((c) => c.name.toLowerCase().includes(t) || c.number.toLowerCase().includes(t))
-      .slice(0, 100);
+      .filter((c) => {
+        const hay = `${c.name} ${c.number} ${c.setName ?? ''}`.toLowerCase();
+        return words.every((w) => hay.includes(w));
+      })
+      .sort((a, b) => a.name.localeCompare(b.name) || a.number.localeCompare(b.number))
+      .slice(0, 300);
   }, [q, cardCache]);
 
   async function run(p = 1) {
     const term = q.trim();
     if (term.length < 2) return;
     setSearched(true);
+    // With the full catalog saved, search it on the phone: instant and free.
+    if (catalogComplete()) {
+      setError(null);
+      setResults(localMatches);
+      setHasMore(false);
+      return;
+    }
     if (!apiKey) {
       setError('Online search needs a free tcgapi.dev key. Showing cards saved on this device.');
       setResults(localMatches);
@@ -48,8 +62,7 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card) => vo
       setHasMore(res.hasMore);
       setPage(p);
     } catch (e) {
-      const msg = e instanceof ApiError ? e.message : 'Network error.';
-      setError(`${msg} Showing cards saved on this device.`);
+      setError(apiErrorMessage(e, 'Showing cards saved on your phone.'));
       setResults(localMatches);
       setHasMore(false);
     } finally {

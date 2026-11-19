@@ -1,7 +1,8 @@
 import { searchCards } from '../api/tcgapi';
 import { useStore } from '../store/useStore';
 import type { Card } from '../types';
-import { candidateNameLines, normalizeNumber, readCardNumbers, shortNumber, textShowsNumber } from './parse';
+import { catalogComplete } from '../catalog/sync';
+import { baseName, candidateNameLines, normalizeNumber, readCardNumbers, shortNumber, textShowsNumber } from './parse';
 
 export interface ScanResult {
   number?: string;
@@ -25,7 +26,20 @@ export async function identifyFromText(text: string): Promise<ScanResult> {
     const cached = findCachedByNumber(num);
     if (cached.length) return { number: num, matches: cached, source: 'cache' };
   }
-  if (!apiKey) return { number: numbers[0], matches: [], source: 'none' };
+  // Name fallback from saved cards first (free), narrowed by any part of the number OCR caught.
+  if (!numbers.length) {
+    const { cardCache } = useStore.getState();
+    for (const line of candidateNameLines(text).slice(0, 2)) {
+      const want = baseName(line);
+      const found = Object.values(cardCache).filter((c) => baseName(c.name) === want);
+      if (!found.length) continue;
+      const hinted = found.filter((c) => textShowsNumber(text, c.number));
+      if (hinted.length) return { matches: hinted, source: 'hint' };
+      if (catalogComplete()) return { matches: found.slice(0, 24), source: 'name' };
+    }
+  }
+  // With the whole catalog saved, a card that isn't in it won't be online either.
+  if (!apiKey || catalogComplete()) return { number: numbers[0], matches: [], source: 'none' };
 
   for (const num of numbers) {
     const key = shortNumber(num);

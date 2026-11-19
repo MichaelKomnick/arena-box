@@ -4,6 +4,7 @@ import { FlatList, Pressable, Text, View } from 'react-native';
 import { useStore } from '../store/useStore';
 import { colors, formatPrice } from '../theme';
 import type { Card } from '../types';
+import { PriceStatus } from './PriceStatus';
 import { CardRow, Input, styles } from './ui';
 
 type Sort = 'name' | 'value' | 'recent' | 'number';
@@ -67,6 +68,7 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
   }, [rows, filter, sort, series]);
 
   const totals = useMemo(() => totalsOf(rows), [rows]);
+  const cardIds = useMemo(() => rows.map((r) => r.card.id), [rows]);
 
   const Chip = ({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) => (
     <Pressable onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: active ? colors.accent : colors.surface2, marginRight: 6 }}>
@@ -89,6 +91,7 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
             </Text>
             <Text style={[styles.text, { color: colors.good, fontWeight: '700' }]}>{formatPrice(totals.value)}</Text>
           </View>
+          <PriceStatus cardIds={cardIds} />
           <Input value={filter} onChangeText={setFilter} placeholder="Filter cards" autoCorrect={false} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>
             {(['recent', 'name', 'number', 'value'] as Sort[]).map((s) => (

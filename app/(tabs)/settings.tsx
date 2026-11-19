@@ -3,57 +3,22 @@ import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { ApiError, listSetCards, listSets } from '../../src/api/tcgapi';
+import { catalogProgress, syncCatalog } from '../../src/catalog/sync';
 import { Button, Input, styles } from '../../src/components/ui';
-import { useStore } from '../../src/store/useStore';
+import { timeAgo } from '../../src/time';
+import { requestsLeft, useStore } from '../../src/store/useStore';
 import { colors } from '../../src/theme';
-import type { CardSet } from '../../src/types';
 
 export default function SettingsScreen() {
-  const { apiKey, setApiKey, dailyRemaining, cardCache, cacheCards, setDailyRemaining, importData, openTutorial } = useStore();
+  const { apiKey, setApiKey, cardCache, importData, openTutorial } = useStore();
+  const dailyRemaining = useStore((s) => requestsLeft(s));
   const [key, setKey] = useState(apiKey);
   // Keep the field in sync when the tutorial saves a key.
   useEffect(() => setKey(apiKey), [apiKey]);
-  const [sets, setSets] = useState<CardSet[] | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-
-  async function loadSets() {
-    setBusy('sets');
-    try {
-      const all: CardSet[] = [];
-      for (let p = 1; p < 10; p++) {
-        const res = await listSets(apiKey, p);
-        all.push(...res.items);
-        if (!res.hasMore) break;
-      }
-      all.sort((a, b) => (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''));
-      setSets(all);
-    } catch (e) {
-      Alert.alert('Could not load sets', e instanceof ApiError ? e.message : String(e));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function downloadSet(set: CardSet) {
-    if (!apiKey) return Alert.alert('API key required', 'Add your tcgapi.dev key first.');
-    setBusy(set.id);
-    try {
-      let n = 0;
-      for (let p = 1; p < 20; p++) {
-        const res = await listSetCards(apiKey, set.id, p);
-        cacheCards(res.items.map((c) => ({ ...c, setId: c.setId ?? set.id, setName: c.setName ?? set.name })));
-        setDailyRemaining(res.dailyRemaining);
-        n += res.items.length;
-        if (!res.hasMore) break;
-      }
-      Alert.alert('Downloaded', `${n} cards from ${set.name} saved for offline search and scanning.`);
-    } catch (e) {
-      Alert.alert('Download failed', e instanceof ApiError ? e.message : String(e));
-    } finally {
-      setBusy(null);
-    }
-  }
+  const syncStatus = useStore((s) => s.syncStatus);
+  const catalogCheckedAt = useStore((s) => s.catalogCheckedAt);
+  useStore((s) => s.catalogSets); // re-render as sets finish downloading
+  const progress = catalogProgress();
 
   async function exportBackup() {
     const { collection, binders, decks, cardCache } = useStore.getState();
@@ -84,27 +49,37 @@ export default function SettingsScreen() {
       </Pressable>
       <Input value={key} onChangeText={setKey} placeholder="tcg_live_…" autoCapitalize="none" autoCorrect={false} secureTextEntry />
       <Button title="Save key" onPress={() => (setApiKey(key), Alert.alert('Saved'))} />
+      <Text style={[styles.h2, { marginTop: 16 }]}>Card catalog</Text>
       <Text style={styles.muted}>
-        {Object.keys(cardCache).length} cards saved offline{dailyRemaining != null ? ` · ${dailyRemaining} API requests left today` : ''}
+        ArenaBox keeps the whole Union Arena catalog on this phone, so scanning and search don't use requests. Each time you open the app it checks for new cards
+        (1 request) and refreshes prices for one set you own.
       </Text>
-
-      <Text style={[styles.h2, { marginTop: 16 }]}>Download sets for offline scanning</Text>
-      <Text style={styles.muted}>Downloading a set lets the scanner match cards instantly without using API requests.</Text>
-      {sets === null ? (
-        <Button title={busy === 'sets' ? 'Loading…' : 'Show sets'} kind="ghost" onPress={loadSets} disabled={busy === 'sets'} />
-      ) : (
-        sets.map((set) => (
-          <View key={set.id} style={[styles.row, { paddingHorizontal: 0 }]}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.text}>{set.name}</Text>
-              <Text style={styles.muted}>
-                {set.abbreviation ?? ''} {set.releaseDate ? `· ${set.releaseDate.slice(0, 10)}` : ''} {set.cardCount ? `· ${set.cardCount} items` : ''}
-              </Text>
-            </View>
-            {busy === set.id ? <ActivityIndicator color={colors.accent} /> : <Button title="Download" kind="ghost" onPress={() => downloadSet(set)} disabled={!!busy} />}
-          </View>
-        ))
-      )}
+      <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 14, gap: 6 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {syncStatus.running ? <ActivityIndicator color={colors.accent} /> : null}
+          <Text style={[styles.text, { flex: 1, fontWeight: '600' }]}>
+            {!apiKey
+              ? 'Add a key above to download the catalog.'
+              : progress.total
+                ? progress.complete
+                  ? `All ${progress.total} sets downloaded`
+                  : `${progress.done} of ${progress.total} sets downloaded`
+                : 'Not downloaded yet'}
+          </Text>
+        </View>
+        {syncStatus.message ? <Text style={styles.muted}>{syncStatus.message}</Text> : null}
+        <Text style={styles.muted}>
+          {Object.keys(cardCache).length} cards saved
+          {catalogCheckedAt ? ` · checked ${timeAgo(catalogCheckedAt)}` : ''}
+          {dailyRemaining != null ? ` · ${dailyRemaining} requests left today` : ''}
+        </Text>
+      </View>
+      <Button
+        title={syncStatus.running ? 'Syncing…' : 'Check for new cards now'}
+        kind="ghost"
+        disabled={!apiKey || syncStatus.running}
+        onPress={() => void syncCatalog(true)}
+      />
 
       <Text style={[styles.h2, { marginTop: 16 }]}>Backup</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>

@@ -6,6 +6,10 @@ import { BinderPicker } from '../../src/components/BinderPicker';
 import { Button, CardImage, Stepper, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
+import { timeAgo } from '../../src/time';
+
+/** Saved prices younger than this are shown without a new lookup. */
+const PRICE_FRESH_MS = 12 * 60 * 60 * 1000;
 
 export default function CardDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -17,9 +21,10 @@ export default function CardDetail() {
   /** Binder picker: add a copy to a binder, or move all copies out of one. */
   const [picker, setPicker] = useState<{ mode: 'add' } | { mode: 'move'; from: string } | null>(null);
 
-  // Refresh details + price once per visit (cheap: 1–2 requests).
+  // Refresh details + price on visit (2 requests), unless the saved price is recent.
   useEffect(() => {
     if (!apiKey) return setLoading(false);
+    if (card?.priceAt && Date.now() - card.priceAt < PRICE_FRESH_MS) return setLoading(false);
     let cancelled = false;
     (async () => {
       try {
@@ -84,6 +89,7 @@ export default function CardDetail() {
       </Text>
       <Text style={styles.muted}>{card.setName}</Text>
       <Text style={[styles.h2, { color: colors.good, marginTop: 8 }]}>Market {formatPrice(card.marketPrice)}</Text>
+      {card.priceAt ? <Text style={styles.muted}>Price updated {timeAgo(card.priceAt)}</Text> : null}
 
       <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 16, marginTop: 16, gap: 12 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
