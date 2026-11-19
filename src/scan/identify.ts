@@ -18,7 +18,7 @@ const sessionLookups = new Map<string, Card[]>();
  * Turn OCR text into card candidates. Order: local cache by number (free) →
  * API search by number → API search by name-like lines.
  */
-export async function identifyFromText(text: string): Promise<ScanResult> {
+export async function identifyFromText(text: string, opts: { onOnline?: () => void } = {}): Promise<ScanResult> {
   const { findCachedByNumber, apiKey, cacheCards, setDailyRemaining } = useStore.getState();
   const numbers = readCardNumbers(text);
 
@@ -46,6 +46,7 @@ export async function identifyFromText(text: string): Promise<ScanResult> {
     const key = shortNumber(num);
     let found = sessionLookups.get(key);
     if (!found) {
+      opts.onOnline?.();
       const res = await searchCards(apiKey, num);
       setDailyRemaining(res.dailyRemaining);
       cacheCards(res.items);
@@ -66,6 +67,7 @@ export async function identifyFromText(text: string): Promise<ScanResult> {
       const key = `name:${line.toLowerCase()}`;
       let found = sessionLookups.get(key);
       if (!found) {
+        opts.onOnline?.();
         const res = await searchCards(apiKey, line);
         setDailyRemaining(res.dailyRemaining);
         cacheCards(res.items);
