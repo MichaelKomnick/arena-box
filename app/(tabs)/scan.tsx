@@ -8,12 +8,31 @@ import { FlatList, Pressable, StyleSheet, Switch, Text, View } from 'react-nativ
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, CardImage, styles as ui } from '../../src/components/ui';
 import { identifyFromText, ScanResult } from '../../src/scan/identify';
+import { extractCardNumbers, shortNumber } from '../../src/scan/parse';
 import { useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 import type { Card } from '../../src/types';
 
 const SCAN_INTERVAL_MS = 1200;
-const SAME_CARD_COOLDOWN_MS = 4000;
+/**
+ * After a card is added (or dismissed), the scanner "holds" it: it won't add it
+ * again until a different card number is read, or no card is read for this many
+ * scans in a row (the card was taken away). Keeps a card left under the camera
+ * from being added over and over.
+ */
+const RELEASE_AFTER_EMPTY_SCANS = 2;
+
+interface Held {
+  numbers: Set<string>; // short numbers, e.g. "CGH-1-001"
+  ids: Set<string>;
+  emptyScans: number;
+}
+
+function holdFor(cards: Card[], number?: string): Held {
+  const numbers = new Set(cards.map((c) => shortNumber(c.number)).filter(Boolean));
+  if (number) numbers.add(shortNumber(number));
+  return { numbers, ids: new Set(cards.map((c) => c.id)), emptyScans: 0 };
+}
 
 interface Scanned {
   card: Card;
@@ -27,7 +46,7 @@ export default function ScanScreen() {
   const focused = useIsFocused();
   const camera = useRef<CameraView>(null);
   const busy = useRef(false);
-  const lastAdded = useRef<{ id: string; at: number } | null>(null);
+  const held = useRef<Held | null>(null);
 
   const addToCollection = useStore((s) => s.addToCollection);
   const [auto, setAuto] = useState(true);
@@ -38,9 +57,9 @@ export default function ScanScreen() {
   const [session, setSession] = useState<Scanned[]>([]);
 
   const commit = useCallback(
-    (card: Card) => {
+    (card: Card, number?: string) => {
       addToCollection(card.id, 1, foil);
-      lastAdded.current = { id: card.id, at: Date.now() };
+      held.current = holdFor([card], number);
       setSession((prev) => {
         const i = prev.findIndex((s) => s.card.id === card.id && s.foil === foil);
         if (i >= 0) {
@@ -51,13 +70,15 @@ export default function ScanScreen() {
         return [{ card, count: 1, foil, at: Date.now() }, ...prev];
       });
       setPending(null);
-      setStatus(`Added ${card.name}${foil ? ' (foil)' : ''}`);
+      setStatus(`Added ${card.name}${foil ? ' (foil)' : ''}. Waiting for the next card…`);
     },
     [addToCollection, foil]
   );
 
-  const scanOnce = useCallback(async () => {
+  /** force: the user tapped "Scan now", so scan even if the same card is still held. */
+  const scanOnce = useCallback(async (force = false) => {
     if (busy.current || !camera.current) return;
+    if (force) held.current = null;
     busy.current = true;
     let uri: string | undefined;
     try {
@@ -65,17 +86,41 @@ export default function ScanScreen() {
       uri = photo?.uri;
       if (!uri) return;
       const ocr = await TextRecognition.recognize(uri);
+      const numbers = extractCardNumbers(ocr.text).map(shortNumber);
+      const h = held.current;
+      if (h) {
+        // Same card still in front of the camera: skip it without any lookup.
+        if (numbers.some((n) => h.numbers.has(n))) {
+          h.emptyScans = 0;
+          return;
+        }
+        // A different card number: the user moved on.
+        if (numbers.length) held.current = null;
+      }
+
       const result = await identifyFromText(ocr.text);
+
+      if (h && held.current) {
+        // No number read this time. Still the held card (matched by name)?
+        if (result.matches.some((c) => h.ids.has(c.id))) {
+          h.emptyScans = 0;
+          return;
+        }
+        // Wait for a couple of empty scans so glare on one frame doesn't re-add the card.
+        if (++h.emptyScans < RELEASE_AFTER_EMPTY_SCANS) return;
+        held.current = null;
+        if (!result.matches.length) {
+          setStatus('Ready for the next card.');
+          return;
+        }
+      }
 
       if (!result.matches.length) {
         setStatus(result.number ? `Read ${result.number} but no card matched. Try again or search manually.` : 'Looking for a card number…');
         return;
       }
-      const recent = lastAdded.current;
       if (result.matches.length === 1 && auto) {
-        const card = result.matches[0];
-        if (recent && recent.id === card.id && Date.now() - recent.at < SAME_CARD_COOLDOWN_MS) return; // same card still in frame
-        commit(card);
+        commit(result.matches[0], result.number);
       } else {
         setPending(result);
         setScanning(false); // pause until user picks the right printing
@@ -91,7 +136,7 @@ export default function ScanScreen() {
 
   useEffect(() => {
     if (!focused || !scanning || !permission?.granted) return;
-    const t = setInterval(scanOnce, SCAN_INTERVAL_MS);
+    const t = setInterval(() => scanOnce(), SCAN_INTERVAL_MS);
     return () => clearInterval(t);
   }, [focused, scanning, permission?.granted, scanOnce]);
 
@@ -143,7 +188,7 @@ export default function ScanScreen() {
                 keyExtractor={(c) => c.id}
                 contentContainerStyle={{ gap: 10 }}
                 renderItem={({ item }) => (
-                  <Pressable onPress={() => (commit(item), setScanning(true))} style={{ width: 92 }}>
+                  <Pressable onPress={() => (commit(item, pending.number), setScanning(true))} style={{ width: 92 }}>
                     <CardImage card={item} width={92} />
                     <Text style={s.small} numberOfLines={2}>
                       {item.name}
@@ -154,7 +199,16 @@ export default function ScanScreen() {
                   </Pressable>
                 )}
               />
-              <Button title="None of these" kind="ghost" onPress={() => (setPending(null), setScanning(true))} />
+              <Button
+                title="None of these"
+                kind="ghost"
+                onPress={() => {
+                  held.current = holdFor(pending.matches, pending.number); // don't ask again for this card
+                  setPending(null);
+                  setStatus('Skipped. Waiting for the next card…');
+                  setScanning(true);
+                }}
+              />
             </View>
           ) : (
             <>
@@ -176,6 +230,17 @@ export default function ScanScreen() {
                     </Pressable>
                     <Pressable
                       hitSlop={10}
+                      accessibilityLabel={`Add another ${item.card.name}`}
+                      onPress={() => {
+                        addToCollection(item.card.id, 1, item.foil);
+                        setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count + 1 } : x)));
+                      }}
+                    >
+                      <Text style={{ color: colors.good, fontWeight: '800', fontSize: 18, paddingHorizontal: 8 }}>+</Text>
+                    </Pressable>
+                    <Pressable
+                      hitSlop={10}
+                      accessibilityLabel={`Remove one ${item.card.name}`}
                       onPress={() => {
                         addToCollection(item.card.id, -1, item.foil);
                         setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count - 1 } : x)).filter((x) => x.count > 0));
@@ -186,7 +251,7 @@ export default function ScanScreen() {
                   </View>
                 )}
               />
-              {!scanning && <Button title="Scan now" onPress={scanOnce} style={{ marginTop: 8 }} />}
+              {!scanning && <Button title="Scan now" onPress={() => scanOnce(true)} style={{ marginTop: 8 }} />}
             </>
           )}
         </View>
