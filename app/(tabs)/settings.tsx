@@ -1,8 +1,8 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { ApiError, listSetCards, listSets } from '../../src/api/tcgapi';
 import { Button, Input, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
@@ -10,8 +10,10 @@ import { colors } from '../../src/theme';
 import type { CardSet } from '../../src/types';
 
 export default function SettingsScreen() {
-  const { apiKey, setApiKey, dailyRemaining, cardCache, cacheCards, setDailyRemaining, importData } = useStore();
+  const { apiKey, setApiKey, dailyRemaining, cardCache, cacheCards, setDailyRemaining, importData, openTutorial } = useStore();
   const [key, setKey] = useState(apiKey);
+  // Keep the field in sync when the tutorial saves a key.
+  useEffect(() => setKey(apiKey), [apiKey]);
   const [sets, setSets] = useState<CardSet[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -77,8 +79,8 @@ export default function SettingsScreen() {
       <Text style={styles.muted}>
         Card data and prices come from tcgapi.dev. Create a free key there (100 requests/day) and paste it below. Your key is stored only on this device.
       </Text>
-      <Pressable onPress={() => Linking.openURL('https://tcgapi-site.pages.dev/games/union-arena')}>
-        <Text style={{ color: colors.accent, fontWeight: '700' }}>Get an API key →</Text>
+      <Pressable onPress={openTutorial}>
+        <Text style={{ color: colors.accent, fontWeight: '700' }}>{apiKey ? 'Show the API key setup guide →' : 'How do I get a free key? →'}</Text>
       </Pressable>
       <Input value={key} onChangeText={setKey} placeholder="tcg_live_…" autoCapitalize="none" autoCorrect={false} secureTextEntry />
       <Button title="Save key" onPress={() => (setApiKey(key), Alert.alert('Saved'))} />

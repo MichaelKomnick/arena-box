@@ -122,3 +122,20 @@ export async function listSetCards(apiKey: string | undefined, setId: string, pa
     dailyRemaining: body?.rate_limit?.daily_remaining,
   };
 }
+
+export type KeyCheck = { ok: true; dailyRemaining?: number } | { ok: false; reason: 'invalid' | 'network' | 'other'; message: string };
+
+/** Check a key with one small search request (uses 1 of the day's requests). */
+export async function verifyApiKey(apiKey: string): Promise<KeyCheck> {
+  try {
+    // The search endpoint requires q to be at least 2 characters.
+    const res = await searchCards(apiKey, 'gojo', 1);
+    return { ok: true, dailyRemaining: res.dailyRemaining };
+  } catch (e) {
+    if (e instanceof ApiError) {
+      if (e.status === 401) return { ok: false, reason: 'invalid', message: e.message };
+      return { ok: false, reason: 'other', message: e.message };
+    }
+    return { ok: false, reason: 'network', message: 'Could not reach tcgapi.dev. Check your internet connection.' };
+  }
+}

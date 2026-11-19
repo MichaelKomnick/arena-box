@@ -4,14 +4,14 @@ import { ApiError, searchCards } from '../api/tcgapi';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 import type { Card } from '../types';
-import { CardRow, Input, styles } from './ui';
+import { Button, CardRow, Input, styles } from './ui';
 
 /**
  * Search the online Union Arena catalog. Searches run on submit (not per keystroke)
  * to respect the API's daily quota; offline, it falls back to the local card cache.
  */
 export function CardSearch({ onPick, renderRight }: { onPick: (card: Card) => void; renderRight?: (card: Card) => React.ReactNode }) {
-  const { apiKey, cacheCards, cardCache, collection, setDailyRemaining } = useStore();
+  const { apiKey, cacheCards, cardCache, collection, setDailyRemaining, openTutorial } = useStore();
   const [q, setQ] = useState('');
   const [results, setResults] = useState<Card[]>([]);
   const [page, setPage] = useState(1);
@@ -33,7 +33,7 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card) => vo
     if (term.length < 2) return;
     setSearched(true);
     if (!apiKey) {
-      setError('Add a tcgapi.dev API key in Settings to search the online database. Showing cards saved on this device.');
+      setError('Online search needs a free tcgapi.dev key. Showing cards saved on this device.');
       setResults(localMatches);
       setHasMore(false);
       return;
@@ -62,6 +62,7 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card) => vo
       <View style={{ padding: 12 }}>
         <Input value={q} onChangeText={setQ} placeholder="Card name or number (e.g. Gojo, CGH-1-001)" returnKeyType="search" onSubmitEditing={() => run(1)} autoCorrect={false} autoCapitalize="none" />
         {error ? <Text style={[styles.muted, { color: colors.warn, marginTop: 8 }]}>{error}</Text> : null}
+        {!apiKey ? <Button title="Set up free key (2 min)" onPress={openTutorial} style={{ marginTop: 10 }} /> : null}
       </View>
       <FlatList
         data={results}
