@@ -1,7 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import type { Binder, BinderQty, Card, CollectionEntry, Deck, QueueItem } from '../types';
+import type { Binder, BinderQty, Card, CollectionEntry, Deck, QueueItem, ScanLogEntry } from '../types';
+
+/** Oldest scans drop off past this many, to keep saved data small. */
+const SCAN_HISTORY_LIMIT = 2000;
 import { normalizeNumber, shortNumber } from '../scan/parse';
 
 /** Every card lives in a binder; this one always exists and can't be deleted. */
@@ -58,6 +61,8 @@ interface State {
   scanAutoAdd: boolean;
   /** Review list of scanned cards, saved so closing the app doesn't lose it. */
   scanQueue: QueueItem[];
+  /** Every scan, newest first. */
+  scanHistory: ScanLogEntry[];
   decks: Deck[];
   dailyRemaining?: number;
   /** The first-launch API key tutorial was finished or skipped. */
@@ -90,6 +95,8 @@ interface State {
   updateQueueItem: (key: string, patch: Partial<Omit<QueueItem, 'key'>>) => void;
   removeQueueItem: (key: string) => void;
   clearQueue: () => void;
+  logScan: (entry: Omit<ScanLogEntry, 'id' | 'at'>) => void;
+  clearScanHistory: () => void;
   /** Add every queued card to a binder and empty the list. */
   commitQueue: (binderId: string) => void;
 
@@ -114,6 +121,7 @@ export const useStore = create<State>()(
       scanBinderId: DEFAULT_BINDER_ID,
       scanAutoAdd: true,
       scanQueue: [],
+      scanHistory: [],
       decks: [],
       onboardingDone: false,
       tutorialOpen: false,
@@ -219,6 +227,9 @@ export const useStore = create<State>()(
         })),
       removeQueueItem: (key) => set((s) => ({ scanQueue: s.scanQueue.filter((q) => q.key !== key) })),
       clearQueue: () => set({ scanQueue: [] }),
+      logScan: (entry) =>
+        set((s) => ({ scanHistory: [{ ...entry, id: uid(), at: Date.now() }, ...s.scanHistory].slice(0, SCAN_HISTORY_LIMIT) })),
+      clearScanHistory: () => set({ scanHistory: [] }),
       commitQueue: (binderId) => {
         const { scanQueue, addToCollection } = get();
         for (const q of scanQueue) addToCollection(q.cardId, q.count, q.foil, binderId);

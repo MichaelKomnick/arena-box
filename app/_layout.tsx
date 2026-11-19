@@ -32,6 +32,7 @@ export default function RootLayout() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="card/[id]" options={{ title: 'Card' }} />
         <Stack.Screen name="binder/[id]" options={{ title: 'Binder' }} />
+        <Stack.Screen name="scan-history" options={{ title: 'Scan history' }} />
         <Stack.Screen name="deck/[id]" options={{ title: 'Deck' }} />
         <Stack.Screen name="deck/add" options={{ title: 'Add cards', presentation: 'modal' }} />
       </Stack>

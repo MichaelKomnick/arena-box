@@ -72,3 +72,14 @@ export interface QueueItem {
   /** Matched by name only, so the user should double-check which card it is. */
   unsure?: boolean;
 }
+
+/** One scan, kept in the scan history. */
+export interface ScanLogEntry {
+  id: string;
+  cardId: string;
+  at: number;
+  /** Binder it went into (Auto-add on). */
+  binderId?: string;
+  /** Went to the review list instead (Auto-add off). */
+  queued?: boolean;
+}

@@ -60,6 +60,7 @@ export default function ScanScreen() {
   const auto = useStore((s) => s.scanAutoAdd);
   const setAuto = useStore((s) => s.setScanAutoAdd);
   const queueCard = useStore((s) => s.queueCard);
+  const logScan = useStore((s) => s.logScan);
   const [scanning, setScanning] = useState(true);
   const [status, setStatus] = useState('Point the camera at a card. Keep the card number (bottom left) in view.');
   const [pending, setPending] = useState<ScanResult | null>(null);
@@ -69,6 +70,7 @@ export default function ScanScreen() {
     (card: Card, number?: string) => {
       // Scans are added as normal copies; mark the rare special foil on its row below.
       addToCollection(card.id, 1, false, binderId);
+      logScan({ cardId: card.id, binderId });
       held.current = holdFor([card], number);
       setSession((prev) => {
         const i = prev.findIndex((s) => s.card.id === card.id && !s.foil && s.binderId === binderId);
@@ -82,7 +84,7 @@ export default function ScanScreen() {
       setPending(null);
       setStatus(`Added ${card.name} to ${binderName}. Waiting for the next card…`);
     },
-    [addToCollection, binderId, binderName]
+    [addToCollection, logScan, binderId, binderName]
   );
 
   /** Switch a scanned row between normal and foil, moving its copies in the collection. */
@@ -155,6 +157,7 @@ export default function ScanScreen() {
         const [first] = result.matches;
         const unsure = result.source === 'name' && result.matches.length > 1;
         queueCard(first.id, result.matches.map((c) => c.id), unsure);
+        logScan({ cardId: first.id, queued: true });
         held.current = holdFor(unsure ? result.matches : [first], result.number);
         setStatus(unsure ? `Queued ${first.name}. Several cards share this name; confirm it in the list.` : `Queued ${first.name}. Waiting for the next card…`);
       } else if (result.matches.length === 1) {
@@ -170,7 +173,15 @@ export default function ScanScreen() {
       if (uri) FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
       busy.current = false;
     }
-  }, [auto, commit, queueCard]);
+  }, [auto, commit, queueCard, logScan]);
+
+  // Leaving the Scan tab ends the session; past scans stay in Scan history.
+  useEffect(() => {
+    if (focused) return;
+    setSession([]);
+    held.current = null;
+    setStatus('Point the camera at a card. Keep the card number (bottom left) in view.');
+  }, [focused]);
 
   useEffect(() => {
     if (!focused || !scanning || !permission?.granted) return;
@@ -208,6 +219,9 @@ export default function ScanScreen() {
             <Text style={s.toggleTxt} numberOfLines={1}>
               📁 {binderName} ▾
             </Text>
+          </Pressable>
+          <Pressable onPress={() => router.push('/scan-history')} style={s.toggle} accessibilityLabel="Scan history">
+            <Text style={s.toggleTxt}>🕘 History</Text>
           </Pressable>
           <Pressable onPress={() => setScanning((v) => !v)} style={s.toggle}>
             <Text style={[s.toggleTxt, { color: scanning ? colors.good : colors.warn }]}>{scanning ? '● Scanning' : '❚❚ Paused'}</Text>
