@@ -11,7 +11,14 @@ interface State {
   collection: Record<string, CollectionEntry>;
   decks: Deck[];
   dailyRemaining?: number;
+  /** The first-launch API key tutorial was finished or skipped. */
+  onboardingDone: boolean;
+  /** Whether the API key tutorial is showing (not persisted). */
+  tutorialOpen: boolean;
 
+  openTutorial: () => void;
+  /** Close the tutorial and remember that the user has seen it. */
+  closeTutorial: () => void;
   setApiKey: (k: string) => void;
   setDailyRemaining: (n?: number) => void;
   cacheCards: (cards: Card[]) => void;
@@ -38,7 +45,11 @@ export const useStore = create<State>()(
       cardCache: {},
       collection: {},
       decks: [],
+      onboardingDone: false,
+      tutorialOpen: false,
 
+      openTutorial: () => set({ tutorialOpen: true }),
+      closeTutorial: () => set({ tutorialOpen: false, onboardingDone: true }),
       setApiKey: (apiKey) => set({ apiKey: apiKey.trim() }),
       setDailyRemaining: (dailyRemaining) => dailyRemaining !== undefined && set({ dailyRemaining }),
 
@@ -113,6 +124,7 @@ export const useStore = create<State>()(
       name: 'arenabox-store',
       version: 1,
       storage: createJSONStorage(() => AsyncStorage),
+      partialize: ({ tutorialOpen, ...rest }) => rest,
     }
   )
 );
