@@ -4,8 +4,9 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as FileSystem from 'expo-file-system';
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BinderPicker } from '../../src/components/BinderPicker';
 import { Button, CardImage, styles as ui } from '../../src/components/ui';
 import { identifyFromText, ScanResult } from '../../src/scan/identify';
 import { extractCardNumbers, shortNumber } from '../../src/scan/parse';
@@ -38,6 +39,7 @@ interface Scanned {
   card: Card;
   count: number;
   foil: boolean;
+  binderId: string;
   at: number;
 }
 
@@ -49,8 +51,12 @@ export default function ScanScreen() {
   const held = useRef<Held | null>(null);
 
   const addToCollection = useStore((s) => s.addToCollection);
+  const binderId = useStore((s) => s.scanBinderId);
+  const binders = useStore((s) => s.binders);
+  const setScanBinder = useStore((s) => s.setScanBinder);
+  const binderName = binders.find((b) => b.id === binderId)?.name ?? 'Unsorted';
+  const [pickingBinder, setPickingBinder] = useState(false);
   const [auto, setAuto] = useState(true);
-  const [foil, setFoil] = useState(false);
   const [scanning, setScanning] = useState(true);
   const [status, setStatus] = useState('Point the camera at a card. Keep the card number (bottom left) in view.');
   const [pending, setPending] = useState<ScanResult | null>(null);
@@ -58,21 +64,37 @@ export default function ScanScreen() {
 
   const commit = useCallback(
     (card: Card, number?: string) => {
-      addToCollection(card.id, 1, foil);
+      // Scans are added as normal copies; mark the rare special foil on its row below.
+      addToCollection(card.id, 1, false, binderId);
       held.current = holdFor([card], number);
       setSession((prev) => {
-        const i = prev.findIndex((s) => s.card.id === card.id && s.foil === foil);
+        const i = prev.findIndex((s) => s.card.id === card.id && !s.foil && s.binderId === binderId);
         if (i >= 0) {
           const copy = [...prev];
           copy[i] = { ...copy[i], count: copy[i].count + 1, at: Date.now() };
           return [copy[i], ...copy.filter((_, j) => j !== i)];
         }
-        return [{ card, count: 1, foil, at: Date.now() }, ...prev];
+        return [{ card, count: 1, foil: false, binderId, at: Date.now() }, ...prev];
       });
       setPending(null);
-      setStatus(`Added ${card.name}${foil ? ' (foil)' : ''}. Waiting for the next card…`);
+      setStatus(`Added ${card.name} to ${binderName}. Waiting for the next card…`);
     },
-    [addToCollection, foil]
+    [addToCollection, binderId, binderName]
+  );
+
+  /** Switch a scanned row between normal and foil, moving its copies in the collection. */
+  const toggleFoil = useCallback(
+    (item: Scanned) => {
+      const toFoil = !item.foil;
+      addToCollection(item.card.id, -item.count, item.foil, item.binderId);
+      addToCollection(item.card.id, item.count, toFoil, item.binderId);
+      setSession((prev) => {
+        const twin = prev.find((x) => x !== item && x.card.id === item.card.id && x.binderId === item.binderId && x.foil === toFoil);
+        if (twin) return prev.filter((x) => x !== item).map((x) => (x === twin ? { ...x, count: x.count + item.count } : x));
+        return prev.map((x) => (x === item ? { ...x, foil: toFoil } : x));
+      });
+    },
+    [addToCollection]
   );
 
   /** force: the user tapped "Scan now", so scan even if the same card is still held. */
@@ -162,16 +184,28 @@ export default function ScanScreen() {
         </View>
 
         <View style={s.topBar}>
-          <View style={s.toggle}>
-            <Text style={s.toggleTxt}>Auto-add</Text>
-            <Switch value={auto} onValueChange={setAuto} />
-          </View>
-          <View style={s.toggle}>
-            <Text style={s.toggleTxt}>Foil</Text>
-            <Switch value={foil} onValueChange={setFoil} />
-          </View>
-          <Pressable onPress={() => setScanning((v) => !v)} style={[s.toggle, { paddingHorizontal: 14 }]}>
+          <Pressable
+            onPress={() => setPickingBinder(true)}
+            style={[s.toggle, { maxWidth: 200 }]}
+            accessibilityLabel={`Scanning into ${binderName}. Change binder`}
+          >
+            <Text style={s.toggleTxt} numberOfLines={1}>
+              📁 {binderName} ▾
+            </Text>
+          </Pressable>
+          <Pressable onPress={() => setScanning((v) => !v)} style={s.toggle}>
             <Text style={[s.toggleTxt, { color: scanning ? colors.good : colors.warn }]}>{scanning ? '● Scanning' : '❚❚ Paused'}</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setAuto((v) => !v)}
+            style={s.toggle}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: auto }}
+            accessibilityLabel="Auto-add scanned cards"
+          >
+            <Text style={s.toggleTxt}>
+              Auto-add <Text style={{ color: auto ? colors.good : colors.muted }}>{auto ? 'On' : 'Off'}</Text>
+            </Text>
           </Pressable>
         </View>
 
@@ -219,20 +253,33 @@ export default function ScanScreen() {
               <FlatList
                 data={session}
                 style={{ maxHeight: 170 }}
-                keyExtractor={(x) => x.card.id + (x.foil ? 'f' : '')}
+                keyExtractor={(x) => `${x.binderId}:${x.card.id}${x.foil ? 'f' : ''}`}
                 renderItem={({ item }) => (
                   <View style={s.sessRow}>
                     <Pressable style={{ flex: 1 }} onPress={() => router.push(`/card/${item.card.id}`)}>
                       <Text style={s.sessName} numberOfLines={1}>
-                        {item.count}× {item.card.name} {item.foil ? '★' : ''}
+                        {item.count}× {item.card.name}
                       </Text>
-                      <Text style={[s.small, { color: colors.muted }]}>{item.card.number}</Text>
+                      <Text style={[s.small, { color: colors.muted }]} numberOfLines={1}>
+                        {item.card.number}
+                        {item.binderId !== binderId ? ` · ${binders.find((b) => b.id === item.binderId)?.name ?? ''}` : ''}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => toggleFoil(item)}
+                      hitSlop={6}
+                      accessibilityRole="switch"
+                      accessibilityState={{ checked: item.foil }}
+                      accessibilityLabel={`${item.card.name} is foil`}
+                      style={[s.foilPill, item.foil && s.foilPillOn]}
+                    >
+                      <Text style={[s.foilTxt, item.foil && { color: '#1a1300' }]}>★ Foil</Text>
                     </Pressable>
                     <Pressable
                       hitSlop={10}
                       accessibilityLabel={`Add another ${item.card.name}`}
                       onPress={() => {
-                        addToCollection(item.card.id, 1, item.foil);
+                        addToCollection(item.card.id, 1, item.foil, item.binderId);
                         setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count + 1 } : x)));
                       }}
                     >
@@ -242,7 +289,7 @@ export default function ScanScreen() {
                       hitSlop={10}
                       accessibilityLabel={`Remove one ${item.card.name}`}
                       onPress={() => {
-                        addToCollection(item.card.id, -1, item.foil);
+                        addToCollection(item.card.id, -1, item.foil, item.binderId);
                         setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count - 1 } : x)).filter((x) => x.count > 0));
                       }}
                     >
@@ -256,6 +303,16 @@ export default function ScanScreen() {
           )}
         </View>
       </SafeAreaView>
+      <BinderPicker
+        visible={pickingBinder}
+        title="Scan cards into…"
+        selectedId={binderId}
+        onPick={(id) => {
+          setScanBinder(id);
+          setPickingBinder(false);
+        }}
+        onClose={() => setPickingBinder(false)}
+      />
     </View>
   );
 }
@@ -264,7 +321,10 @@ const s = StyleSheet.create({
   guideWrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', marginBottom: 160 },
   guide: { width: '68%', aspectRatio: 0.716, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', borderRadius: 14 },
   topBar: { flexDirection: 'row', gap: 8, padding: 12, flexWrap: 'wrap' },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 20, paddingLeft: 12, paddingRight: 4, height: 40 },
+  toggle: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 20, paddingHorizontal: 14, height: 40 },
+  foilPill: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3, marginLeft: 8 },
+  foilPillOn: { backgroundColor: colors.warn, borderColor: colors.warn },
+  foilTxt: { color: colors.muted, fontSize: 12, fontWeight: '700' },
   toggleTxt: { color: '#fff', fontWeight: '600' },
   panel: { backgroundColor: 'rgba(15,17,21,0.94)', padding: 14, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
   status: { color: colors.text, fontWeight: '600', marginBottom: 10 },

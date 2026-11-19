@@ -1,14 +1,59 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import type { Card, CollectionEntry, Deck } from '../types';
+import type { Binder, BinderQty, Card, CollectionEntry, Deck } from '../types';
 import { normalizeNumber, shortNumber } from '../scan/parse';
+
+/** Every card lives in a binder; this one always exists and can't be deleted. */
+export const DEFAULT_BINDER_ID = 'unsorted';
+const defaultBinder = (): Binder => ({ id: DEFAULT_BINDER_ID, name: 'Unsorted', createdAt: 0 });
+
+/** Recompute an entry's totals from its binders; returns null when it holds no copies. */
+function withTotals(cardId: string, binders: Record<string, BinderQty>, addedAt: number): CollectionEntry | null {
+  const clean: Record<string, BinderQty> = {};
+  let qty = 0;
+  let foilQty = 0;
+  for (const [id, b] of Object.entries(binders)) {
+    if (b.qty + b.foilQty <= 0) continue;
+    clean[id] = b;
+    qty += b.qty;
+    foilQty += b.foilQty;
+  }
+  return qty + foilQty > 0 ? { cardId, qty, foilQty, addedAt, binders: clean } : null;
+}
+
+function putEntry(collection: Record<string, CollectionEntry>, cardId: string, entry: CollectionEntry | null) {
+  const next = { ...collection };
+  if (entry) next[cardId] = entry;
+  else delete next[cardId];
+  return next;
+}
+
+/** Older data (and backups) have entries without binders: put those copies in Unsorted. */
+function upgradeCollection(collection: Record<string, any>): Record<string, CollectionEntry> {
+  const out: Record<string, CollectionEntry> = {};
+  for (const [cardId, e] of Object.entries(collection ?? {})) {
+    const binders: Record<string, BinderQty> =
+      e.binders ?? { [DEFAULT_BINDER_ID]: { qty: e.qty ?? 0, foilQty: e.foilQty ?? 0, addedAt: e.addedAt ?? Date.now() } };
+    const entry = withTotals(cardId, binders, e.addedAt ?? Date.now());
+    if (entry) out[cardId] = entry;
+  }
+  return out;
+}
+
+function ensureDefaultBinder(binders: Binder[] | undefined): Binder[] {
+  const list = binders ?? [];
+  return list.some((b) => b.id === DEFAULT_BINDER_ID) ? list : [defaultBinder(), ...list];
+}
 
 interface State {
   apiKey: string;
   /** Every card we've ever fetched, so browsing/scanning works offline and saves API quota. */
   cardCache: Record<string, Card>;
   collection: Record<string, CollectionEntry>;
+  binders: Binder[];
+  /** Binder the scanner adds cards to. */
+  scanBinderId: string;
   decks: Deck[];
   dailyRemaining?: number;
   /** The first-launch API key tutorial was finished or skipped. */
@@ -24,8 +69,16 @@ interface State {
   cacheCards: (cards: Card[]) => void;
   findCachedByNumber: (number: string) => Card[];
 
-  addToCollection: (cardId: string, delta?: number, foil?: boolean) => void;
-  setCollectionQty: (cardId: string, qty: number, foilQty: number) => void;
+  addToCollection: (cardId: string, delta?: number, foil?: boolean, binderId?: string) => void;
+  setBinderQty: (cardId: string, binderId: string, qty: number, foilQty: number) => void;
+  /** Move every copy of a card from one binder to another. */
+  moveCard: (cardId: string, fromBinderId: string, toBinderId: string) => void;
+
+  createBinder: (name: string) => string;
+  renameBinder: (id: string, name: string) => void;
+  /** Delete a binder; its cards move to Unsorted. */
+  deleteBinder: (id: string) => void;
+  setScanBinder: (id: string) => void;
 
   createDeck: (name: string) => string;
   renameDeck: (id: string, name: string) => void;
@@ -44,6 +97,8 @@ export const useStore = create<State>()(
       apiKey: '',
       cardCache: {},
       collection: {},
+      binders: [defaultBinder()],
+      scanBinderId: DEFAULT_BINDER_ID,
       decks: [],
       onboardingDone: false,
       tutorialOpen: false,
@@ -68,27 +123,67 @@ export const useStore = create<State>()(
         return exact.length ? exact : all.filter((c) => shortNumber(c.number) === short);
       },
 
-      addToCollection: (cardId, delta = 1, foil = false) =>
+      addToCollection: (cardId, delta = 1, foil = false, binderId = DEFAULT_BINDER_ID) =>
         set((s) => {
-          const prev = s.collection[cardId] ?? { cardId, qty: 0, foilQty: 0, addedAt: Date.now() };
-          const next = {
-            ...prev,
-            qty: foil ? prev.qty : Math.max(0, prev.qty + delta),
-            foilQty: foil ? Math.max(0, prev.foilQty + delta) : prev.foilQty,
+          const prev = s.collection[cardId];
+          const now = Date.now();
+          const b = prev?.binders[binderId] ?? { qty: 0, foilQty: 0, addedAt: now };
+          const nextB = {
+            ...b,
+            qty: foil ? b.qty : Math.max(0, b.qty + delta),
+            foilQty: foil ? Math.max(0, b.foilQty + delta) : b.foilQty,
           };
-          const collection = { ...s.collection };
-          if (next.qty + next.foilQty === 0) delete collection[cardId];
-          else collection[cardId] = next;
-          return { collection };
+          const entry = withTotals(cardId, { ...prev?.binders, [binderId]: nextB }, prev?.addedAt ?? now);
+          return { collection: putEntry(s.collection, cardId, entry) };
         }),
 
-      setCollectionQty: (cardId, qty, foilQty) =>
+      setBinderQty: (cardId, binderId, qty, foilQty) =>
         set((s) => {
-          const collection = { ...s.collection };
-          if (qty + foilQty <= 0) delete collection[cardId];
-          else collection[cardId] = { cardId, qty, foilQty, addedAt: s.collection[cardId]?.addedAt ?? Date.now() };
-          return { collection };
+          const prev = s.collection[cardId];
+          const now = Date.now();
+          const addedAt = prev?.binders[binderId]?.addedAt ?? now;
+          const entry = withTotals(cardId, { ...prev?.binders, [binderId]: { qty: Math.max(0, qty), foilQty: Math.max(0, foilQty), addedAt } }, prev?.addedAt ?? now);
+          return { collection: putEntry(s.collection, cardId, entry) };
         }),
+
+      moveCard: (cardId, fromBinderId, toBinderId) =>
+        set((s) => {
+          const prev = s.collection[cardId];
+          const from = prev?.binders[fromBinderId];
+          if (!prev || !from || fromBinderId === toBinderId) return {};
+          const to = prev.binders[toBinderId];
+          const binders = { ...prev.binders };
+          delete binders[fromBinderId];
+          binders[toBinderId] = { qty: (to?.qty ?? 0) + from.qty, foilQty: (to?.foilQty ?? 0) + from.foilQty, addedAt: to?.addedAt ?? from.addedAt };
+          return { collection: putEntry(s.collection, cardId, withTotals(cardId, binders, prev.addedAt)) };
+        }),
+
+      createBinder: (name) => {
+        const id = uid();
+        set((s) => ({ binders: [...s.binders, { id, name, createdAt: Date.now() }] }));
+        return id;
+      },
+      renameBinder: (id, name) => set((s) => ({ binders: s.binders.map((b) => (b.id === id ? { ...b, name } : b)) })),
+      deleteBinder: (id) =>
+        set((s) => {
+          if (id === DEFAULT_BINDER_ID) return {};
+          let collection = s.collection;
+          for (const [cardId, e] of Object.entries(s.collection)) {
+            const from = e.binders[id];
+            if (!from) continue;
+            const to = e.binders[DEFAULT_BINDER_ID];
+            const binders = { ...e.binders };
+            delete binders[id];
+            binders[DEFAULT_BINDER_ID] = { qty: (to?.qty ?? 0) + from.qty, foilQty: (to?.foilQty ?? 0) + from.foilQty, addedAt: to?.addedAt ?? from.addedAt };
+            collection = putEntry(collection, cardId, withTotals(cardId, binders, e.addedAt));
+          }
+          return {
+            collection,
+            binders: s.binders.filter((b) => b.id !== id),
+            scanBinderId: s.scanBinderId === id ? DEFAULT_BINDER_ID : s.scanBinderId,
+          };
+        }),
+      setScanBinder: (scanBinderId) => set({ scanBinderId }),
 
       createDeck: (name) => {
         const id = uid();
@@ -115,15 +210,25 @@ export const useStore = create<State>()(
         const data = JSON.parse(json);
         set((s) => ({
           cardCache: { ...s.cardCache, ...(data.cardCache ?? {}) },
-          collection: data.collection ?? s.collection,
+          collection: data.collection ? upgradeCollection(data.collection) : s.collection,
+          binders: data.binders ? ensureDefaultBinder(data.binders) : s.binders,
           decks: data.decks ?? s.decks,
         }));
       },
     }),
     {
       name: 'arenabox-store',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => AsyncStorage),
+      migrate: (persisted: any, version) => {
+        // v1 -> v2: binders. Existing cards go into Unsorted.
+        if (version < 2 && persisted) {
+          persisted.collection = upgradeCollection(persisted.collection);
+          persisted.binders = ensureDefaultBinder(persisted.binders);
+          persisted.scanBinderId = DEFAULT_BINDER_ID;
+        }
+        return persisted;
+      },
       partialize: ({ tutorialOpen, ...rest }) => rest,
     }
   )
