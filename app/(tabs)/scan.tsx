@@ -9,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { Button, CardImage, styles as ui } from '../../src/components/ui';
 import { identifyFromText, ScanResult } from '../../src/scan/identify';
-import { extractCardNumbers, shortNumber } from '../../src/scan/parse';
+import { readCardNumbers, shortNumber } from '../../src/scan/parse';
 import { useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 import type { Card } from '../../src/types';
@@ -108,7 +108,7 @@ export default function ScanScreen() {
       uri = photo?.uri;
       if (!uri) return;
       const ocr = await TextRecognition.recognize(uri);
-      const numbers = extractCardNumbers(ocr.text).map(shortNumber);
+      const numbers = readCardNumbers(ocr.text).map(shortNumber);
       const h = held.current;
       if (h) {
         // Same card still in front of the camera: skip it without any lookup.
@@ -123,17 +123,23 @@ export default function ScanScreen() {
       const result = await identifyFromText(ocr.text);
 
       if (h && held.current) {
-        // No number read this time. Still the held card (matched by name)?
-        if (result.matches.some((c) => h.ids.has(c.id))) {
+        // No clean number read this time. A partly-read number pointing at a
+        // different card means the user moved on (same name, different card).
+        const otherCard = result.source === 'hint' && !result.matches.some((c) => h.ids.has(c.id));
+        if (otherCard) {
+          held.current = null;
+        } else if (result.matches.some((c) => h.ids.has(c.id))) {
+          // A name match that includes the held card: assume it's still there.
           h.emptyScans = 0;
           return;
-        }
-        // Wait for a couple of empty scans so glare on one frame doesn't re-add the card.
-        if (++h.emptyScans < RELEASE_AFTER_EMPTY_SCANS) return;
-        held.current = null;
-        if (!result.matches.length) {
-          setStatus('Ready for the next card.');
-          return;
+        } else {
+          // Wait for a couple of empty scans so glare on one frame doesn't re-add the card.
+          if (++h.emptyScans < RELEASE_AFTER_EMPTY_SCANS) return;
+          held.current = null;
+          if (!result.matches.length) {
+            setStatus('Ready for the next card.');
+            return;
+          }
         }
       }
 

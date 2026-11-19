@@ -1,12 +1,13 @@
 import { searchCards } from '../api/tcgapi';
 import { useStore } from '../store/useStore';
 import type { Card } from '../types';
-import { candidateNameLines, extractCardNumbers, normalizeNumber, shortNumber } from './parse';
+import { candidateNameLines, normalizeNumber, readCardNumbers, shortNumber, textShowsNumber } from './parse';
 
 export interface ScanResult {
   number?: string;
   matches: Card[];
-  source: 'cache' | 'api' | 'name' | 'none';
+  /** hint: matched by name, then narrowed by a partly-read card number. */
+  source: 'cache' | 'api' | 'name' | 'hint' | 'none';
 }
 
 /** Cache of API lookups during this app session, so a card held under the camera costs one request at most. */
@@ -18,7 +19,7 @@ const sessionLookups = new Map<string, Card[]>();
  */
 export async function identifyFromText(text: string): Promise<ScanResult> {
   const { findCachedByNumber, apiKey, cacheCards, setDailyRemaining } = useStore.getState();
-  const numbers = extractCardNumbers(text);
+  const numbers = readCardNumbers(text);
 
   for (const num of numbers) {
     const cached = findCachedByNumber(num);
@@ -46,17 +47,22 @@ export async function identifyFromText(text: string): Promise<ScanResult> {
   }
 
   if (!numbers.length) {
-    for (const line of candidateNameLines(text).slice(0, 1)) {
+    for (const line of candidateNameLines(text).slice(0, 2)) {
       const key = `name:${line.toLowerCase()}`;
       let found = sessionLookups.get(key);
       if (!found) {
         const res = await searchCards(apiKey, line);
         setDailyRemaining(res.dailyRemaining);
         cacheCards(res.items);
-        found = res.items.slice(0, 8);
+        found = res.items;
         sessionLookups.set(key, found);
       }
-      if (found.length) return { matches: found, source: 'name' };
+      if (!found.length) continue;
+      // Many cards share a name (e.g. Rem in each energy color) and differ only
+      // by number. Use whatever part of the number OCR caught to pick the card.
+      const hinted = found.filter((c) => textShowsNumber(text, c.number));
+      if (hinted.length) return { matches: hinted, source: 'hint' };
+      return { matches: found.slice(0, 24), source: 'name' };
     }
   }
   return { number: numbers[0], matches: [], source: 'none' };
