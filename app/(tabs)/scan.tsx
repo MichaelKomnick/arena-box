@@ -18,6 +18,7 @@ import { colors, formatPrice } from '../../src/theme';
 import type { Card } from '../../src/types';
 
 const SCAN_INTERVAL_MS = 1200;
+const SCAN_PICTURE_SIZE = '1920x1080';
 /** Width / height of a Union Arena card. */
 const CARD_RATIO = 0.716;
 /** The lists under the camera show about this much, newest first; "View all" shows the rest. */
@@ -125,7 +126,7 @@ export default function ScanScreen() {
     busy.current = true;
     let uri: string | undefined;
     try {
-      const photo = await camera.current.takePictureAsync({ quality: 0.5, skipProcessing: true, shutterSound: false });
+      const photo = await camera.current.takePictureAsync({ quality: 0.7, skipProcessing: true, shutterSound: false });
       uri = photo?.uri;
       if (!uri) return;
       const ocr = await TextRecognition.recognize(uri);
@@ -271,7 +272,19 @@ export default function ScanScreen() {
 
   return (
     <View style={ui.screen}>
-      {focused && <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" autofocus="on" />}
+      {/* animateShutter off: the default fades the preview to black on every capture,
+          which flashes the screen each scan interval. */}
+      {focused && (
+        <CameraView
+          ref={camera}
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          autofocus="on"
+          animateShutter={false}
+          // Full 12 MP photos every scan stall the preview; 1080p is plenty to read the card number.
+          pictureSize={SCAN_PICTURE_SIZE}
+        />
+      )}
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
         <View style={s.topBar}>
           <Pressable
