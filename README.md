@@ -39,7 +39,7 @@ A cross-platform (Android + iOS) app for Union Arena players, built with Expo / 
    ```
 3. Clone and install:
    ```bash
-   git clone https://github.com/<you>/arena-box.git && cd arena-box
+   git clone https://github.com/MichaelKomnick/arena-box.git && cd arena-box
    npm install
    ```
 4. In Xcode, go to **Settings → Accounts** and sign in with your Apple ID.
