@@ -4,7 +4,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as FileSystem from 'expo-file-system';
 import { router } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { ScanReview } from '../../src/components/ScanReview';
@@ -16,6 +16,10 @@ import { colors, formatPrice } from '../../src/theme';
 import type { Card } from '../../src/types';
 
 const SCAN_INTERVAL_MS = 1200;
+/** Width / height of a Union Arena card. */
+const CARD_RATIO = 0.716;
+/** The lists under the camera show about this much, newest first; "View all" shows the rest. */
+const COMPACT_LIST_HEIGHT = 90;
 /**
  * After a card is added (or dismissed), the scanner "holds" it: it won't add it
  * again until a different card number is read, or no card is read for this many
@@ -65,6 +69,14 @@ export default function ScanScreen() {
   const [status, setStatus] = useState('Point the camera at a card. Keep the card number (bottom left) in view.');
   const [pending, setPending] = useState<ScanResult | null>(null);
   const [session, setSession] = useState<Scanned[]>([]);
+  const [sessionOpen, setSessionOpen] = useState(false);
+  const [guideArea, setGuideArea] = useState<{ width: number; height: number } | null>(null);
+  const guideSize = guideArea
+    ? (() => {
+        const width = Math.min(guideArea.width * 0.72, (guideArea.height - 16) * CARD_RATIO);
+        return width > 40 ? { width, height: width / CARD_RATIO } : null;
+      })()
+    : null;
 
   const commit = useCallback(
     (card: Card, number?: string) => {
@@ -198,6 +210,51 @@ export default function ScanScreen() {
       </SafeAreaView>
     );
 
+  const sessionKey = (x: Scanned) => `${x.binderId}:${x.card.id}${x.foil ? 'f' : ''}`;
+  const renderSessionRow = ({ item }: { item: Scanned }) => (
+    <View style={s.sessRow}>
+      <Pressable style={{ flex: 1 }} onPress={() => (setSessionOpen(false), router.push(`/card/${item.card.id}`))}>
+        <Text style={s.sessName} numberOfLines={1}>
+          {item.count}× {item.card.name}
+        </Text>
+        <Text style={[s.small, { color: colors.muted }]} numberOfLines={1}>
+          {item.card.number}
+          {item.binderId !== binderId ? ` · ${binders.find((b) => b.id === item.binderId)?.name ?? ''}` : ''}
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={() => toggleFoil(item)}
+        hitSlop={6}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: item.foil }}
+        accessibilityLabel={`${item.card.name} is foil`}
+        style={[s.foilPill, item.foil && s.foilPillOn]}
+      >
+        <Text style={[s.foilTxt, item.foil && { color: '#1a1300' }]}>★ Foil</Text>
+      </Pressable>
+      <Pressable
+        hitSlop={10}
+        accessibilityLabel={`Add another ${item.card.name}`}
+        onPress={() => {
+          addToCollection(item.card.id, 1, item.foil, item.binderId);
+          setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count + 1 } : x)));
+        }}
+      >
+        <Text style={[s.step, { color: colors.good }]}>+</Text>
+      </Pressable>
+      <Pressable
+        hitSlop={10}
+        accessibilityLabel={`Remove one ${item.card.name}`}
+        onPress={() => {
+          addToCollection(item.card.id, -1, item.foil, item.binderId);
+          setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count - 1 } : x)).filter((x) => x.count > 0));
+        }}
+      >
+        <Text style={[s.step, { color: colors.bad }]}>−</Text>
+      </Pressable>
+    </View>
+  );
+
   const sessionCount = session.reduce((a, s) => a + s.count, 0);
   const sessionValue = session.reduce((a, s) => a + s.count * (s.card.marketPrice ?? 0), 0);
 
@@ -205,11 +262,6 @@ export default function ScanScreen() {
     <View style={ui.screen}>
       {focused && <CameraView ref={camera} style={StyleSheet.absoluteFill} facing="back" autofocus="on" />}
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
-        {/* card-shaped guide */}
-        <View pointerEvents="none" style={s.guideWrap}>
-          <View style={s.guide} />
-        </View>
-
         <View style={s.topBar}>
           <Pressable
             onPress={() => setPickingBinder(true)}
@@ -243,10 +295,15 @@ export default function ScanScreen() {
           </Pressable>
         </View>
 
-        <View style={{ flex: 1 }} />
+        {/* Card-shaped guide, sized to fit the space left between the controls and the panel. */}
+        <View pointerEvents="none" style={s.guideArea} onLayout={(e) => setGuideArea(e.nativeEvent.layout)}>
+          {guideSize ? <View style={[s.guide, guideSize]} /> : null}
+        </View>
 
         <View style={s.panel}>
-          <Text style={s.status}>{status}</Text>
+          <Text style={s.status} numberOfLines={2}>
+            {status}
+          </Text>
 
           {pending ? (
             <View style={{ gap: 8 }}>
@@ -285,63 +342,41 @@ export default function ScanScreen() {
             </>
           ) : (
             <>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
-                <Text style={s.small}>This session: {sessionCount} cards</Text>
-                <Text style={[s.small, { color: colors.good }]}>{formatPrice(sessionValue)}</Text>
+              <View style={s.listHead}>
+                <Text style={s.small}>
+                  This session: {sessionCount} cards · <Text style={{ color: colors.good }}>{formatPrice(sessionValue)}</Text>
+                </Text>
+                {session.length ? (
+                  <Pressable onPress={() => setSessionOpen(true)} hitSlop={10}>
+                    <Text style={s.viewAll}>View all ›</Text>
+                  </Pressable>
+                ) : null}
               </View>
               <FlatList
                 data={session}
-                style={{ maxHeight: 170 }}
-                keyExtractor={(x) => `${x.binderId}:${x.card.id}${x.foil ? 'f' : ''}`}
-                renderItem={({ item }) => (
-                  <View style={s.sessRow}>
-                    <Pressable style={{ flex: 1 }} onPress={() => router.push(`/card/${item.card.id}`)}>
-                      <Text style={s.sessName} numberOfLines={1}>
-                        {item.count}× {item.card.name}
-                      </Text>
-                      <Text style={[s.small, { color: colors.muted }]} numberOfLines={1}>
-                        {item.card.number}
-                        {item.binderId !== binderId ? ` · ${binders.find((b) => b.id === item.binderId)?.name ?? ''}` : ''}
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => toggleFoil(item)}
-                      hitSlop={6}
-                      accessibilityRole="switch"
-                      accessibilityState={{ checked: item.foil }}
-                      accessibilityLabel={`${item.card.name} is foil`}
-                      style={[s.foilPill, item.foil && s.foilPillOn]}
-                    >
-                      <Text style={[s.foilTxt, item.foil && { color: '#1a1300' }]}>★ Foil</Text>
-                    </Pressable>
-                    <Pressable
-                      hitSlop={10}
-                      accessibilityLabel={`Add another ${item.card.name}`}
-                      onPress={() => {
-                        addToCollection(item.card.id, 1, item.foil, item.binderId);
-                        setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count + 1 } : x)));
-                      }}
-                    >
-                      <Text style={{ color: colors.good, fontWeight: '800', fontSize: 18, paddingHorizontal: 8 }}>+</Text>
-                    </Pressable>
-                    <Pressable
-                      hitSlop={10}
-                      accessibilityLabel={`Remove one ${item.card.name}`}
-                      onPress={() => {
-                        addToCollection(item.card.id, -1, item.foil, item.binderId);
-                        setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count - 1 } : x)).filter((x) => x.count > 0));
-                      }}
-                    >
-                      <Text style={{ color: colors.bad, fontWeight: '800', fontSize: 18, paddingHorizontal: 8 }}>−</Text>
-                    </Pressable>
-                  </View>
-                )}
+                style={{ maxHeight: COMPACT_LIST_HEIGHT }}
+                keyExtractor={sessionKey}
+                renderItem={renderSessionRow}
               />
               {!scanning && <Button title="Scan now" onPress={() => scanOnce(true)} style={{ marginTop: 8 }} />}
             </>
           )}
         </View>
       </SafeAreaView>
+      <Modal visible={sessionOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSessionOpen(false)}>
+        <SafeAreaView style={[ui.screen, { padding: 16 }]} edges={['top', 'bottom']}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+            <Text style={[ui.h2, { flex: 1 }]}>This session</Text>
+            <Pressable onPress={() => setSessionOpen(false)} hitSlop={10}>
+              <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 16 }}>Done</Text>
+            </Pressable>
+          </View>
+          <Text style={[ui.muted, { marginBottom: 10 }]}>
+            {sessionCount} cards · {formatPrice(sessionValue)} · added as you scanned
+          </Text>
+          <FlatList data={session} keyExtractor={sessionKey} renderItem={renderSessionRow} />
+        </SafeAreaView>
+      </Modal>
       <BinderPicker
         visible={pickingBinder}
         title="Scan cards into…"
@@ -357,8 +392,11 @@ export default function ScanScreen() {
 }
 
 const s = StyleSheet.create({
-  guideWrap: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', marginBottom: 160 },
-  guide: { width: '68%', aspectRatio: 0.716, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', borderRadius: 14 },
+  guideArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  guide: { borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', borderRadius: 14 },
+  listHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  viewAll: { color: colors.accent, fontWeight: '700', fontSize: 13 },
+  step: { fontWeight: '800', fontSize: 18, paddingHorizontal: 8 },
   topBar: { flexDirection: 'row', gap: 8, padding: 12, flexWrap: 'wrap' },
   toggle: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 20, paddingHorizontal: 14, height: 40 },
   foilPill: { borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3, marginLeft: 8 },
