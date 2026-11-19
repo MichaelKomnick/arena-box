@@ -1,6 +1,8 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
+import { syncCatalog } from '../src/catalog/sync';
 import { ApiKeyTutorial } from '../src/components/ApiKeyTutorial';
 import { useStore } from '../src/store/useStore';
 import { colors } from '../src/theme';
@@ -17,8 +19,26 @@ function useFirstLaunchTutorial() {
   }, []);
 }
 
+/** Sync the card catalog when the app opens or comes back to the foreground. */
+function useCatalogSync() {
+  useEffect(() => {
+    const run = () => void syncCatalog();
+    if (useStore.persist.hasHydrated()) run();
+    const unhydrate = useStore.persist.onFinishHydration(run);
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && useStore.persist.hasHydrated() && run());
+    // A key saved later (tutorial or Settings) starts the first sync right away.
+    const unkey = useStore.subscribe((s, prev) => s.apiKey && s.apiKey !== prev.apiKey && void syncCatalog(true));
+    return () => {
+      unhydrate();
+      sub.remove();
+      unkey();
+    };
+  }, []);
+}
+
 export default function RootLayout() {
   useFirstLaunchTutorial();
+  useCatalogSync();
   return (
     <>
       <StatusBar style="light" />

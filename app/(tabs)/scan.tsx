@@ -6,6 +6,8 @@ import { router } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { quotaMessage } from '../../src/api/quota';
+import { isQuotaError } from '../../src/api/tcgapi';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { ScanReview } from '../../src/components/ScanReview';
 import { Button, CardImage, styles as ui } from '../../src/components/ui';
@@ -180,7 +182,7 @@ export default function ScanScreen() {
         setStatus(result.source === 'name' ? 'Matched by name — pick the right card:' : `${result.number}: pick the printing`);
       }
     } catch (e: any) {
-      setStatus(`Scan error: ${e?.message ?? e}`);
+      setStatus(isQuotaError(e) ? quotaMessage('Cards saved on your phone still scan.') : `Scan error: ${e?.message ?? e}`);
     } finally {
       if (uri) FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
       busy.current = false;

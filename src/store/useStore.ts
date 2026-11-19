@@ -1,11 +1,47 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
-import type { Binder, BinderQty, Card, CollectionEntry, Deck, QueueItem, ScanLogEntry } from '../types';
+import { persist, PersistStorage } from 'zustand/middleware';
+import { sameQuotaDay } from '../api/quota';
+import { normalizeNumber, shortNumber } from '../scan/parse';
+import type { Binder, BinderQty, Card, CardSet, CollectionEntry, Deck, QueueItem, ScanLogEntry, SetSync } from '../types';
 
 /** Oldest scans drop off past this many, to keep saved data small. */
 const SCAN_HISTORY_LIMIT = 2000;
-import { normalizeNumber, shortNumber } from '../scan/parse';
+
+/**
+ * Saves the card catalog (thousands of cards) under its own key and rewrites it
+ * only when it changes, so a scan or count change doesn't rewrite megabytes.
+ * Older saves kept everything under one key; that still loads.
+ */
+function splitStorage(): PersistStorage<any> {
+  let lastCards: unknown;
+  return {
+    getItem: async (name) => {
+      const raw = await AsyncStorage.getItem(name);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      const cards = await AsyncStorage.getItem(`${name}:cards`);
+      if (cards && data?.state) {
+        data.state.cardCache = JSON.parse(cards);
+        lastCards = data.state.cardCache;
+      }
+      // Without a separate cards key (older save), lastCards stays unset so the
+      // first save writes the cards out before the main key drops them.
+      return data;
+    },
+    setItem: async (name, value) => {
+      const { cardCache, ...rest } = value.state;
+      if (cardCache !== lastCards) {
+        lastCards = cardCache;
+        await AsyncStorage.setItem(`${name}:cards`, JSON.stringify(cardCache ?? {}));
+      }
+      await AsyncStorage.setItem(name, JSON.stringify({ ...value, state: rest }));
+    },
+    removeItem: async (name) => {
+      await AsyncStorage.multiRemove([name, `${name}:cards`]);
+    },
+  };
+}
 
 /** Every card lives in a binder; this one always exists and can't be deleted. */
 export const DEFAULT_BINDER_ID = 'unsorted';
@@ -65,6 +101,14 @@ interface State {
   scanHistory: ScanLogEntry[];
   decks: Deck[];
   dailyRemaining?: number;
+  /** When dailyRemaining was reported; the count is stale after the next midnight UTC. */
+  dailyRemainingAt?: number;
+  /** On-device catalog: every set and how far it's downloaded. */
+  catalogSets: Record<string, SetSync>;
+  /** Last time the sets list was checked for new sets/cards. */
+  catalogCheckedAt?: number;
+  /** What the background catalog sync is doing (not saved). */
+  syncStatus: { running: boolean; message?: string };
   /** The first-launch API key tutorial was finished or skipped. */
   onboardingDone: boolean;
   /** Whether the API key tutorial is showing (not persisted). */
@@ -76,6 +120,9 @@ interface State {
   setApiKey: (k: string) => void;
   setDailyRemaining: (n?: number) => void;
   cacheCards: (cards: Card[]) => void;
+  setCatalogSets: (sets: CardSet[]) => void;
+  updateSetSync: (id: string, patch: Partial<SetSync>) => void;
+  setSyncStatus: (status: { running: boolean; message?: string }) => void;
   findCachedByNumber: (number: string) => Card[];
 
   addToCollection: (cardId: string, delta?: number, foil?: boolean, binderId?: string) => void;
@@ -116,6 +163,8 @@ export const useStore = create<State>()(
     (set, get) => ({
       apiKey: '',
       cardCache: {},
+      catalogSets: {},
+      syncStatus: { running: false },
       collection: {},
       binders: [defaultBinder()],
       scanBinderId: DEFAULT_BINDER_ID,
@@ -129,14 +178,30 @@ export const useStore = create<State>()(
       openTutorial: () => set({ tutorialOpen: true }),
       closeTutorial: () => set({ tutorialOpen: false, onboardingDone: true }),
       setApiKey: (apiKey) => set({ apiKey: apiKey.trim() }),
-      setDailyRemaining: (dailyRemaining) => dailyRemaining !== undefined && set({ dailyRemaining }),
+      setDailyRemaining: (dailyRemaining) => dailyRemaining !== undefined && set({ dailyRemaining, dailyRemainingAt: Date.now() }),
 
       cacheCards: (cards) =>
         set((s) => {
           const cardCache = { ...s.cardCache };
-          for (const c of cards) cardCache[c.id] = { ...cardCache[c.id], ...c };
+          const now = Date.now();
+          for (const c of cards) {
+            const stamped = c.marketPrice !== undefined && c.priceAt === undefined ? { ...c, priceAt: now } : c;
+            cardCache[c.id] = { ...cardCache[c.id], ...stamped };
+          }
           return { cardCache };
         }),
+
+      setCatalogSets: (sets) =>
+        set((s) => {
+          const catalogSets = { ...s.catalogSets };
+          for (const x of sets) {
+            catalogSets[x.id] = { ...catalogSets[x.id], id: x.id, name: x.name, abbreviation: x.abbreviation, releaseDate: x.releaseDate, cardCount: x.cardCount };
+          }
+          return { catalogSets, catalogCheckedAt: Date.now() };
+        }),
+      updateSetSync: (id, patch) =>
+        set((s) => (s.catalogSets[id] ? { catalogSets: { ...s.catalogSets, [id]: { ...s.catalogSets[id], ...patch } } } : {})),
+      setSyncStatus: (syncStatus) => set({ syncStatus }),
 
       findCachedByNumber: (number) => {
         const full = normalizeNumber(number);
@@ -270,7 +335,7 @@ export const useStore = create<State>()(
     {
       name: 'arenabox-store',
       version: 2,
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: splitStorage(),
       migrate: (persisted: any, version) => {
         // v1 -> v2: binders. Existing cards go into Unsorted.
         if (version < 2 && persisted) {
@@ -280,7 +345,12 @@ export const useStore = create<State>()(
         }
         return persisted;
       },
-      partialize: ({ tutorialOpen, ...rest }) => rest,
+      partialize: ({ tutorialOpen, syncStatus, ...rest }) => rest,
     }
   )
 );
+
+/** Requests left today, or undefined if unknown (never reported, or the limit has reset since). */
+export function requestsLeft(s: { dailyRemaining?: number; dailyRemainingAt?: number } = useStore.getState()) {
+  return sameQuotaDay(s.dailyRemainingAt) ? s.dailyRemaining : undefined;
+}

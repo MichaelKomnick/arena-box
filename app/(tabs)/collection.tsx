@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { NamePrompt } from '../../src/components/NamePrompt';
+import { PriceStatus } from '../../src/components/PriceStatus';
 import { Button, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
@@ -39,6 +40,8 @@ export default function CollectionScreen() {
     return { all, byBinder };
   }, [collection, cardCache]);
 
+  const allIds = useMemo(() => Object.keys(collection), [collection]);
+
   function create(name: string) {
     const id = createBinder(name);
     setNaming(false);
@@ -62,8 +65,9 @@ export default function CollectionScreen() {
 
   return (
     <View style={styles.screen}>
-      <View style={{ padding: 12 }}>
+      <View style={{ padding: 12, gap: 10 }}>
         <Button title="＋  New binder" onPress={() => setNaming(true)} />
+        <PriceStatus cardIds={allIds} />
       </View>
       <NamePrompt visible={naming} title="New binder" placeholder="e.g. Jujutsu Kaisen binder" onSubmit={create} onClose={() => setNaming(false)} />
       <FlatList
