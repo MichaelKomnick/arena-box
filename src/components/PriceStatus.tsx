@@ -60,7 +60,7 @@ export function PriceStatus({ cardIds }: { cardIds: string[] }) {
 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <Text style={[styles.muted, { flex: 1 }]} numberOfLines={1}>
+      <Text style={[styles.muted, { flex: 1 }]}>
         {label}
       </Text>
       {busy ? (

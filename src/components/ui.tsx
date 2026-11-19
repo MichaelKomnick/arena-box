@@ -60,13 +60,13 @@ export function CardRow({ card, right, onPress, badge }: { card: Card; right?: R
     <Pressable onPress={onPress} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface2 }]}>
       <CardImage card={card} width={46} />
       <View style={{ flex: 1, marginLeft: 12 }}>
-        <Text style={styles.name} numberOfLines={1}>
+        <Text style={styles.name}>
           {card.name}
         </Text>
-        <Text style={styles.muted} numberOfLines={1}>
+        <Text style={styles.muted}>
           {card.number} {card.rarity ? `· ${card.rarity}` : ''}
         </Text>
-        <Text style={styles.muted} numberOfLines={1}>
+        <Text style={styles.muted}>
           {card.setName ?? ''} {card.marketPrice != null ? `· ${formatPrice(card.marketPrice)}` : ''}
         </Text>
       </View>

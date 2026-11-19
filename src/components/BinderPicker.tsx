@@ -80,7 +80,7 @@ export function BinderPicker({
             keyExtractor={(b) => b.id}
             renderItem={({ item }) => (
               <Pressable onPress={() => onPick(item.id)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface2 }]}>
-                <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>
+                <Text style={[styles.name, { flex: 1 }]}>
                   {item.name}
                 </Text>
                 <Text style={styles.muted}>{counts[item.id] ?? 0}</Text>
