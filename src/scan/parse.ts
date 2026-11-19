@@ -24,6 +24,46 @@ export function extractCardNumbers(text: string): string[] {
   return [...found];
 }
 
+/**
+ * The short form "REZ-1-012" on its own, for when OCR garbles the set prefix
+ * ("JE248TREZ-1-012"). Uses the last three letters before the dash, since
+ * series codes are three letters.
+ */
+const SHORT_RE = /([A-Z]{3})\s*[-–—]\s*([0-9OIlS])\s*[-–—]\s*([0-9OIlS]{3})(?![0-9])/g;
+
+/** Extract candidate short numbers ("REZ-1-012") when the full number can't be read. */
+export function extractShortNumbers(text: string): string[] {
+  const found = new Set<string>();
+  for (const m of text.toUpperCase().matchAll(SHORT_RE)) {
+    const [, series, a, b] = m;
+    found.add(`${series}-${fixDigits(a)}-${fixDigits(b)}`);
+  }
+  return [...found];
+}
+
+const LOOKALIKE: Record<string, string> = { '0': '[0O]', '1': '[1IL]', '5': '[5S]' };
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Does a garbled OCR read still show this card's number? Needs the series code
+ * followed (within a few junk characters) by the last three digits, e.g.
+ * "UE249REZO48C" shows REZ-1-048. Used to tell apart same-name cards.
+ */
+export function textShowsNumber(text: string, cardNumber: string): boolean {
+  const m = /([A-Z0-9]+)-([0-9]+)-([0-9]{3})$/.exec(shortNumber(cardNumber));
+  if (!m) return false;
+  const [, series, , last3] = m;
+  const digits = [...last3].map((d) => LOOKALIKE[d] ?? d).join('');
+  return new RegExp(`${escapeRe(series)}(?:[^A-Z]|[IL]){0,4}?${digits}(?![0-9])`).test(text.toUpperCase());
+}
+
+/** Full numbers first, then short-form numbers whose prefix was unreadable. */
+export function readCardNumbers(text: string): string[] {
+  const full = extractCardNumbers(text);
+  const shorts = new Set(full.map(shortNumber));
+  return [...full, ...extractShortNumbers(text).filter((n) => !shorts.has(n))];
+}
+
 /** "UA01BT/CGH-1-001" -> "CGH" */
 export function seriesFromNumber(number: string): string | undefined {
   const m = /\/([A-Z0-9]+)-/.exec(number.toUpperCase());
@@ -37,11 +77,23 @@ export function shortNumber(number: string) {
   return i >= 0 ? n.slice(i + 1) : n;
 }
 
+/** Words printed on every card, which are never the card's name. */
+const NOT_NAMES = new Set(['character', 'event', 'field', 'site', 'trigger', 'action', 'raid', 'get', 'active', 'color', 'final', 'special', 'draw', 'impact', 'yellow', 'red', 'blue', 'green', 'purple']);
+
 /** Lines of OCR text that might be the card name (fallback when no number is read). */
 export function candidateNameLines(text: string): string[] {
   return text
     .split('\n')
     .map((l) => l.trim())
-    .filter((l) => l.length >= 3 && l.length <= 40 && /[A-Za-z]{3}/.test(l) && !/\d{3}/.test(l))
+    .filter(
+      (l) =>
+        l.length >= 3 &&
+        l.length <= 40 &&
+        /[A-Za-z]{3}/.test(l) &&
+        !/\d{3}/.test(l) &&
+        !NOT_NAMES.has(l.toLowerCase()) &&
+        // all-caps fragments like "CTON" are usually cut-off frame text, not names
+        !(l.length <= 5 && l === l.toUpperCase())
+    )
     .slice(0, 4);
 }
