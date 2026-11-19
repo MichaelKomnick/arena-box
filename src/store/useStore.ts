@@ -139,7 +139,11 @@ interface State {
   createBinder: (name: string) => string;
   renameBinder: (id: string, name: string) => void;
   /** Delete a binder; its cards move to Unsorted. */
-  deleteBinder: (id: string) => void;
+  /**
+   * Delete a binder. Its cards move to Unsorted unless told otherwise:
+   * { moveTo } puts them in another binder, { deleteCards: true } removes them from the collection.
+   */
+  deleteBinder: (id: string, cards?: { moveTo?: string; deleteCards?: boolean }) => void;
   setScanBinder: (id: string) => void;
   setScanAutoAdd: (on: boolean) => void;
 
@@ -306,17 +310,20 @@ export const useStore = create<State>()(
         return id;
       },
       renameBinder: (id, name) => set((s) => ({ binders: s.binders.map((b) => (b.id === id ? { ...b, name } : b)) })),
-      deleteBinder: (id) =>
+      deleteBinder: (id, cards = {}) =>
         set((s) => {
           if (id === DEFAULT_BINDER_ID) return {};
+          const target = cards.moveTo && cards.moveTo !== id ? cards.moveTo : DEFAULT_BINDER_ID;
           let collection = s.collection;
           for (const [cardId, e] of Object.entries(s.collection)) {
             const from = e.binders[id];
             if (!from) continue;
-            const to = e.binders[DEFAULT_BINDER_ID];
             const binders = { ...e.binders };
             delete binders[id];
-            binders[DEFAULT_BINDER_ID] = { qty: (to?.qty ?? 0) + from.qty, foilQty: (to?.foilQty ?? 0) + from.foilQty, addedAt: to?.addedAt ?? from.addedAt };
+            if (!cards.deleteCards) {
+              const to = e.binders[target];
+              binders[target] = { qty: (to?.qty ?? 0) + from.qty, foilQty: (to?.foilQty ?? 0) + from.foilQty, addedAt: to?.addedAt ?? from.addedAt };
+            }
             collection = putEntry(collection, cardId, withTotals(cardId, binders, e.addedAt));
           }
           return {
