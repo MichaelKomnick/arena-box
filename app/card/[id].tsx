@@ -100,7 +100,7 @@ export default function CardDetail() {
         {held.map(({ binder, q }) => (
           <View key={binder.id} style={{ gap: 8, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>
+              <Text style={[styles.name, { flex: 1 }]}>
                 📁 {binder.name}
               </Text>
               {binders.length > 1 ? (
@@ -110,8 +110,9 @@ export default function CardDetail() {
               ) : null}
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Stepper label="Normal" value={q.qty} onChange={(n) => setBinderQty(card.id, binder.id, n, q.foilQty)} />
-              <Stepper label="Foil" value={q.foilQty} onChange={(n) => setBinderQty(card.id, binder.id, q.qty, n)} />
+              <Stepper label="Copies" value={q.qty} onChange={(n) => setBinderQty(card.id, binder.id, n, q.foilQty)} />
+              {/* Foil is gone (special foils are their own printings); only shown to clear older foil counts. */}
+              {q.foilQty > 0 ? <Stepper label="Foil (older)" value={q.foilQty} onChange={(n) => setBinderQty(card.id, binder.id, q.qty, n)} /> : null}
             </View>
           </View>
         ))}

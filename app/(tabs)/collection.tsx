@@ -52,7 +52,7 @@ export default function CollectionScreen() {
     <Pressable onPress={onPress} style={({ pressed }) => [styles.row, { paddingVertical: 14 }, pressed && { backgroundColor: colors.surface2 }]}>
       <Text style={{ fontSize: 22, marginRight: 12 }}>{strong ? '▤' : '📁'}</Text>
       <View style={{ flex: 1 }}>
-        <Text style={[styles.name, strong && { fontWeight: '800' }]} numberOfLines={1}>
+        <Text style={[styles.name, strong && { fontWeight: '800' }]}>
           {title}
         </Text>
         <Text style={styles.muted}>

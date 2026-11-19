@@ -76,16 +76,16 @@ export default function ScanHistoryScreen() {
             >
               <CardImage card={card} width={34} />
               <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={styles.name} numberOfLines={1}>
+                <Text style={styles.name}>
                   {card?.name ?? 'Unknown card'}
                 </Text>
-                <Text style={styles.muted} numberOfLines={1}>
+                <Text style={styles.muted}>
                   {card?.number ?? ''} {card?.marketPrice != null ? `· ${formatPrice(card.marketPrice)}` : ''}
                 </Text>
               </View>
               <View style={{ alignItems: 'flex-end', marginLeft: 8, maxWidth: 130 }}>
                 <Text style={styles.text}>{timeLabel(item.at)}</Text>
-                <Text style={[styles.muted, item.queued && { color: colors.warn }]} numberOfLines={1}>
+                <Text style={[styles.muted, item.queued && { color: colors.warn }]}>
                   {item.queued ? '⧗ ' : '📁 '}
                   {where}
                 </Text>

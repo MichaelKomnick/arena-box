@@ -137,8 +137,10 @@ interface State {
   setScanBinder: (id: string) => void;
   setScanAutoAdd: (on: boolean) => void;
 
-  /** Add one scanned copy to the review list (merges with a matching row). */
+  /** Add one scanned copy to the review list (joins the newest row only if it's the same card, scanned back to back). */
   queueCard: (cardId: string, optionIds: string[], unsure?: Doubt) => void;
+  /** Change n copies of a row to another card/foil; if n < the row's count they become a new row below it. */
+  splitQueueItem: (key: string, n: number, patch: { cardId: string; foil: boolean }) => void;
   updateQueueItem: (key: string, patch: Partial<Omit<QueueItem, 'key'>>) => void;
   removeQueueItem: (key: string) => void;
   clearQueue: () => void;
@@ -276,11 +278,12 @@ export const useStore = create<State>()(
 
       queueCard: (cardId, optionIds, unsure) =>
         set((s) => {
-          const i = s.scanQueue.findIndex((q) => q.cardId === cardId && !q.foil);
-          if (i >= 0) {
-            const item = s.scanQueue[i];
-            const merged = { ...item, count: item.count + 1, optionIds: [...new Set([...item.optionIds, ...optionIds])], unsure: item.unsure || unsure };
-            return { scanQueue: [merged, ...s.scanQueue.filter((_, j) => j !== i)] };
+          // Only back-to-back scans of the same card share a row, so copies scanned apart can
+          // be set to different printings independently.
+          const top = s.scanQueue[0];
+          if (top && top.cardId === cardId && !top.foil) {
+            const merged = { ...top, count: top.count + 1, optionIds: [...new Set([...top.optionIds, ...optionIds])], unsure: top.unsure || unsure };
+            return { scanQueue: [merged, ...s.scanQueue.slice(1)] };
           }
           return { scanQueue: [{ key: uid(), cardId, count: 1, foil: false, optionIds, unsure }, ...s.scanQueue] };
         }),
@@ -290,6 +293,17 @@ export const useStore = create<State>()(
             .map((q) => (q.key === key ? { ...q, ...patch } : q))
             .filter((q) => q.count > 0),
         })),
+      splitQueueItem: (key, n, patch) =>
+        set((s) => {
+          const i = s.scanQueue.findIndex((q) => q.key === key);
+          if (i < 0) return {};
+          const item = s.scanQueue[i];
+          const changed = { ...item, ...patch, unsure: undefined };
+          if (n >= item.count) return { scanQueue: s.scanQueue.map((q, j) => (j === i ? changed : q)) };
+          const queue = [...s.scanQueue];
+          queue.splice(i, 1, { ...item, count: item.count - n }, { ...changed, key: uid(), count: n });
+          return { scanQueue: queue };
+        }),
       removeQueueItem: (key) => set((s) => ({ scanQueue: s.scanQueue.filter((q) => q.key !== key) })),
       clearQueue: () => set({ scanQueue: [] }),
       logScan: (entry) =>
