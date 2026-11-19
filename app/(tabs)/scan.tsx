@@ -15,7 +15,9 @@ import { identifyFromText, ScanResult } from '../../src/scan/identify';
 import { candidateNameLines, readCardNumbers, shortNumber } from '../../src/scan/parse';
 import { requestsLeft, useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
-import type { Card } from '../../src/types';
+import type { Card, Doubt } from '../../src/types';
+import { pickPrinting } from '../../src/scan/printings';
+import { CardChooser, doubtLabel } from '../../src/components/ScanReview';
 
 const SCAN_INTERVAL_MS = 1200;
 const SCAN_PICTURE_SIZE = '1920x1080';
@@ -69,6 +71,9 @@ interface Scanned {
   foil: boolean;
   binderId: string;
   at: number;
+  /** Other printings it could be, when the scan couldn't tell them apart. */
+  optionIds?: string[];
+  unsure?: Doubt;
 }
 
 export default function ScanScreen() {
@@ -95,6 +100,8 @@ export default function ScanScreen() {
   const [pending, setPending] = useState<ScanResult | null>(null);
   const [session, setSession] = useState<Scanned[]>([]);
   const [sessionOpen, setSessionOpen] = useState(false);
+  /** Session row whose card/printing is being changed. */
+  const [choosingRow, setChoosingRow] = useState<Scanned | null>(null);
   /** Pop-up shown over the camera, e.g. a card that can't be looked up right now. */
   const [notice, setNotice] = useState<{ title: string; body: string } | null>(null);
   const lastNotice = useRef<{ key: string; at: number } | null>(null);
@@ -125,7 +132,7 @@ export default function ScanScreen() {
     : null;
 
   const commit = useCallback(
-    (card: Card, number?: string) => {
+    (card: Card, number?: string, doubt?: { optionIds: string[]; unsure: Doubt }) => {
       // Scans are added as normal copies; mark the rare special foil on its row below.
       addToCollection(card.id, 1, false, binderId);
       logScan({ cardId: card.id, binderId });
@@ -134,16 +141,36 @@ export default function ScanScreen() {
         const i = prev.findIndex((s) => s.card.id === card.id && !s.foil && s.binderId === binderId);
         if (i >= 0) {
           const copy = [...prev];
-          copy[i] = { ...copy[i], count: copy[i].count + 1, at: Date.now() };
+          copy[i] = { ...copy[i], count: copy[i].count + 1, at: Date.now(), optionIds: doubt?.optionIds ?? copy[i].optionIds, unsure: copy[i].unsure ?? doubt?.unsure };
           return [copy[i], ...copy.filter((_, j) => j !== i)];
         }
-        return [{ card, count: 1, foil: false, binderId, at: Date.now() }, ...prev];
+        return [{ card, count: 1, foil: false, binderId, at: Date.now(), ...doubt }, ...prev];
       });
       setPending(null);
-      setStatus(`Added ${card.name} to ${binderName}. Waiting for the next card…`);
-      setGuide('found', `✓ Added ${card.name} · swap in the next card`);
+      setStatus(
+        doubt
+          ? `Added ${card.name} to ${binderName}. Other printings exist; check it in Scanned Cards.`
+          : `Added ${card.name} to ${binderName}. Waiting for the next card…`
+      );
+      setGuide('found', `✓ Added ${card.name}${doubt ? ' (check printing)' : ''} · swap in the next card`);
     },
     [addToCollection, logScan, binderId, binderName, setGuide]
+  );
+
+  /** Change which card/printing a scanned row is, moving its copies in the collection. */
+  const swapRow = useCallback(
+    (item: Scanned, cardId: string) => {
+      const card = useStore.getState().cardCache[cardId];
+      if (!card || cardId === item.card.id) return setSession((prev) => prev.map((x) => (x === item ? { ...x, unsure: undefined } : x)));
+      addToCollection(item.card.id, -item.count, item.foil, item.binderId);
+      addToCollection(cardId, item.count, item.foil, item.binderId);
+      setSession((prev) => {
+        const twin = prev.find((x) => x !== item && x.card.id === cardId && x.binderId === item.binderId && x.foil === item.foil);
+        if (twin) return prev.filter((x) => x !== item).map((x) => (x === twin ? { ...x, count: x.count + item.count } : x));
+        return prev.map((x) => (x === item ? { ...x, card, unsure: undefined } : x));
+      });
+    },
+    [addToCollection]
   );
 
   /** Switch a scanned row between normal and foil, moving its copies in the collection. */
@@ -247,22 +274,37 @@ export default function ScanScreen() {
         );
         return false;
       }
+      // Same number, several printings (regular, box topper, promo…): take the likely one
+      // and flag it when the scan can't rule the others out. A name-only match with several
+      // results is a different kind of doubt (they may be different cards).
+      const byName = result.source === 'name' && result.matches.length > 1;
+      const { ordered, unsure: printingDoubt } = byName ? { ordered: result.matches, unsure: false } : pickPrinting(result.matches, ocr.text);
+      const [first] = ordered;
+      const doubt: Doubt | undefined = byName ? 'name' : printingDoubt ? 'printing' : undefined;
+      const optionIds = result.matches.map((c) => c.id);
+
       if (!auto) {
         // Review mode: collect the scan in the review list instead of a binder.
-        const [first] = result.matches;
-        const unsure = result.source === 'name' && result.matches.length > 1;
-        queueCard(first.id, result.matches.map((c) => c.id), unsure);
+        queueCard(first.id, optionIds, doubt);
         logScan({ cardId: first.id, queued: true });
-        held.current = holdFor(unsure ? result.matches : [first], result.number);
-        setStatus(unsure ? `Queued ${first.name}. Several cards share this name; confirm it in the list.` : `Queued ${first.name}. Waiting for the next card…`);
-        setGuide('found', `✓ ${first.name}${unsure ? ' (check in Scanned Cards)' : ''} · swap in the next card`);
-      } else if (result.matches.length === 1) {
-        commit(result.matches[0], result.number);
+        held.current = holdFor(byName ? result.matches : printingDoubt ? ordered : [first], result.number);
+        setStatus(
+          doubt === 'name'
+            ? `Queued ${first.name}. Several cards share this name; confirm it in Scanned Cards.`
+            : doubt === 'printing'
+              ? `Queued ${first.name}. Other printings exist; check it in Scanned Cards.`
+              : `Queued ${first.name}. Waiting for the next card…`
+        );
+        setGuide('found', `✓ ${first.name}${doubt ? ' (check in Scanned Cards)' : ''} · swap in the next card`);
+      } else if (!byName) {
+        // Auto-add never stops for printings: add the likely one, flagged to check if needed.
+        commit(first, result.number, doubt ? { optionIds, unsure: doubt } : undefined);
+        if (printingDoubt) held.current = holdFor(ordered, result.number);
       } else {
         setPending(result);
         setGuide('pick', 'Pick the right card below');
-        setScanning(false); // pause until user picks the right printing
-        setStatus(result.source === 'name' ? 'Matched by name — pick the right card:' : `${result.number}: pick the printing`);
+        setScanning(false); // pause until user picks which card it is
+        setStatus('Matched by name: pick the right card');
       }
     } catch (e: any) {
       if (isQuotaError(e)) useStore.getState().setDailyRemaining(0);
@@ -314,12 +356,13 @@ export default function ScanScreen() {
   const sessionKey = (x: Scanned) => `${x.binderId}:${x.card.id}${x.foil ? 'f' : ''}`;
   const renderSessionRow = ({ item }: { item: Scanned }) => (
     <View style={s.sessRow}>
-      <Pressable style={{ flex: 1 }} onPress={() => (setSessionOpen(false), router.push(`/card/${item.card.id}`))}>
-        <Text style={s.sessName} numberOfLines={1}>
+      <Pressable style={{ flex: 1 }} onPress={() => setChoosingRow(item)} accessibilityHint="Choose a different card or printing">
+        {/* Name and details wrap onto more lines rather than being cut off. */}
+        <Text style={s.sessName}>
           {item.count}× {item.card.name}
         </Text>
-        <Text style={[s.small, { color: colors.muted }]} numberOfLines={1}>
-          {item.card.number}
+        <Text style={[s.small, { color: item.unsure ? colors.warn : colors.muted }]}>
+          {item.unsure ? doubtLabel(item.unsure) : `${item.card.number} · Change ›`}
           {item.binderId !== binderId ? ` · ${binders.find((b) => b.id === item.binderId)?.name ?? ''}` : ''}
         </Text>
       </Pressable>
@@ -515,6 +558,13 @@ export default function ScanScreen() {
             ListEmptyComponent={<Text style={ui.empty}>Nothing scanned yet this time.</Text>}
           />
         </SafeAreaView>
+        {/* Inside the session modal: iOS shows a modal over another only from within it. */}
+        <CardChooser
+          currentId={choosingRow?.card.id}
+          optionIds={choosingRow?.optionIds}
+          onPick={(id) => choosingRow && swapRow(choosingRow, id)}
+          onClose={() => setChoosingRow(null)}
+        />
       </Modal>
       <BinderPicker
         visible={pickingBinder}

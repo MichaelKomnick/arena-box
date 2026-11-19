@@ -2,21 +2,22 @@ import React, { useMemo, useState } from 'react';
 import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { baseName, shortNumber } from '../scan/parse';
+import { variantScore } from '../scan/printings';
 import { useStore } from '../store/useStore';
 import { colors, formatPrice } from '../theme';
-import type { Card, QueueItem } from '../types';
+import type { Card, Doubt, QueueItem } from '../types';
 import { BinderPicker } from './BinderPicker';
 import { Button, CardImage, styles as ui } from './ui';
 
 
-/** Cards a queued scan could be: the scan's own matches, other printings, and same-name versions. */
-function useAlternatives(item: QueueItem | null): Card[] {
+/** Cards a scan could be: the scan's own matches, other printings, and same-name versions. */
+function useAlternatives(currentId: string | undefined, optionIds: string[]): Card[] {
   const cardCache = useStore((s) => s.cardCache);
   return useMemo(() => {
-    if (!item) return [];
-    const card = cardCache[item.cardId];
-    const ids = new Set(item.optionIds);
-    ids.add(item.cardId);
+    if (!currentId) return [];
+    const card = cardCache[currentId];
+    const ids = new Set(optionIds);
+    ids.add(currentId);
     if (card) {
       const short = shortNumber(card.number);
       const name = baseName(card.name);
@@ -24,22 +25,37 @@ function useAlternatives(item: QueueItem | null): Card[] {
         if (shortNumber(c.number) === short || baseName(c.name) === name) ids.add(c.id);
       }
     }
+    // Same number as the current card first (its printings), then other same-name cards.
+    const short = card ? shortNumber(card.number) : '';
     return [...ids]
       .map((id) => cardCache[id])
       .filter((c): c is Card => !!c)
-      .sort((a, b) => a.number.localeCompare(b.number));
-  }, [item, cardCache]);
+      .sort((a, b) => Number(shortNumber(b.number) === short) - Number(shortNumber(a.number) === short) || variantScore(a) - variantScore(b) || a.number.localeCompare(b.number));
+  }, [currentId, optionIds, cardCache]);
 }
 
+/** Text for a row that needs checking. */
+export const doubtLabel = (d: Doubt | boolean | undefined) => (d === 'printing' ? '⚠ Check printing: tap to compare' : d ? '⚠ Tap to confirm which card' : '');
+
 /** Full-screen grid for picking which card / printing a scan really was. */
-function CardChooser({ item, onClose }: { item: QueueItem | null; onClose: () => void }) {
+export function CardChooser({
+  currentId,
+  optionIds = [],
+  onPick,
+  onClose,
+}: {
+  /** The card currently chosen; the chooser is open while this is set. */
+  currentId?: string;
+  optionIds?: string[];
+  onPick: (cardId: string) => void;
+  onClose: () => void;
+}) {
   const { width } = useWindowDimensions();
-  const updateQueueItem = useStore((s) => s.updateQueueItem);
-  const options = useAlternatives(item);
+  const options = useAlternatives(currentId, optionIds);
   const w = Math.floor((width - 16 * 2 - 10 * 2) / 3);
 
   return (
-    <Modal visible={!!item} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={!!currentId} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={[ui.screen, { padding: 16 }]} edges={['top', 'bottom']}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
           <Text style={[ui.h2, { flex: 1 }]}>Which card is it?</Text>
@@ -47,7 +63,9 @@ function CardChooser({ item, onClose }: { item: QueueItem | null; onClose: () =>
             <Text style={{ color: colors.muted, fontWeight: '600' }}>Done</Text>
           </Pressable>
         </View>
-        <Text style={[ui.muted, { marginBottom: 12 }]}>Same-name cards differ by color and the number in the bottom left.</Text>
+        <Text style={[ui.muted, { marginBottom: 12 }]}>
+          Printings of the same card (regular, box topper, promo) share a number; check the foil and any stamp. Same-name cards differ by color and number.
+        </Text>
         <FlatList
           data={options}
           numColumns={3}
@@ -55,11 +73,11 @@ function CardChooser({ item, onClose }: { item: QueueItem | null; onClose: () =>
           columnWrapperStyle={{ gap: 10 }}
           contentContainerStyle={{ gap: 14, paddingBottom: 24 }}
           renderItem={({ item: c }) => {
-            const selected = c.id === item?.cardId;
+            const selected = c.id === currentId;
             return (
               <Pressable
                 onPress={() => {
-                  if (item) updateQueueItem(item.key, { cardId: c.id, unsure: false });
+                  onPick(c.id);
                   onClose();
                 }}
                 style={{ width: w }}
@@ -67,11 +85,11 @@ function CardChooser({ item, onClose }: { item: QueueItem | null; onClose: () =>
                 <View style={[s.chooseImg, selected && { borderColor: colors.accent }]}>
                   <CardImage card={c} width={w - 6} />
                 </View>
-                <Text style={s.chooseName} numberOfLines={1}>
+                <Text style={s.chooseName} numberOfLines={2}>
                   {c.name}
                 </Text>
                 <Text style={ui.muted} numberOfLines={1}>
-                  {shortNumber(c.number)}
+                  {c.number}
                 </Text>
                 <Text style={ui.muted} numberOfLines={1}>
                   {c.rarity ?? ''} {formatPrice(c.marketPrice)}
@@ -103,6 +121,7 @@ export function ScanReview({ onAdded, extra }: { onAdded: (message: string) => v
   const value = queue.reduce((a, q) => a + q.count * (cardCache[q.cardId]?.marketPrice ?? 0), 0);
   const unsure = queue.filter((q) => q.unsure).length;
   const choosingItem = queue.find((q) => q.key === choosing) ?? null;
+  const pickFor = (cardId: string) => choosingItem && updateQueueItem(choosingItem.key, { cardId, unsure: undefined });
   const addLabel = `Add ${total} card${total === 1 ? '' : 's'} to binder…`;
 
   function confirmClear() {
@@ -128,11 +147,10 @@ export function ScanReview({ onAdded, extra }: { onAdded: (message: string) => v
         <Pressable style={s.rowMain} onPress={() => setChoosing(item.key)} accessibilityHint="Choose a different card or printing">
           <CardImage card={card} width={30} />
           <View style={{ flex: 1, marginLeft: 8 }}>
-            <Text style={s.name} numberOfLines={1}>
-              {card.name}
-            </Text>
-            <Text style={[s.small, { color: item.unsure ? colors.warn : colors.muted }]} numberOfLines={1}>
-              {item.unsure ? '⚠ Tap to confirm which card' : `${shortNumber(card.number)} · ${card.rarity ?? ''} · Change ›`}
+            {/* Name and details wrap onto more lines rather than being cut off. */}
+            <Text style={s.name}>{card.name}</Text>
+            <Text style={[s.small, { color: item.unsure ? colors.warn : colors.muted }]}>
+              {item.unsure ? doubtLabel(item.unsure) : `${shortNumber(card.number)} · ${card.rarity ?? ''} · Change ›`}
             </Text>
           </View>
         </Pressable>
@@ -159,7 +177,7 @@ export function ScanReview({ onAdded, extra }: { onAdded: (message: string) => v
 
   const unsureNote = unsure ? (
     <Text style={[s.small, { color: colors.warn }]}>
-      {unsure} card{unsure === 1 ? ' was' : 's were'} matched by name only. Tap {unsure === 1 ? 'it' : 'them'} to confirm.
+      {unsure} card{unsure === 1 ? ' needs' : 's need'} a quick check (⚠). Tap {unsure === 1 ? 'it' : 'them'} to confirm the card or printing.
     </Text>
   ) : null;
 
@@ -181,7 +199,7 @@ export function ScanReview({ onAdded, extra }: { onAdded: (message: string) => v
 
       {/* Pickers opened from the Scan tab. The full-screen list has its own copies,
           because iOS can only show a modal on top of another from inside it. */}
-      {!open && <CardChooser item={choosingItem} onClose={() => setChoosing(null)} />}
+      {!open && <CardChooser currentId={choosingItem?.cardId} optionIds={choosingItem?.optionIds} onPick={pickFor} onClose={() => setChoosing(null)} />}
       {!open && <BinderPicker visible={picking} title={`Add ${total} card${total === 1 ? '' : 's'} to…`} onPick={addTo} onClose={() => setPicking(false)} />}
 
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
@@ -210,7 +228,7 @@ export function ScanReview({ onAdded, extra }: { onAdded: (message: string) => v
             </View>
           ) : null}
         </SafeAreaView>
-        {open && <CardChooser item={choosingItem} onClose={() => setChoosing(null)} />}
+        {open && <CardChooser currentId={choosingItem?.cardId} optionIds={choosingItem?.optionIds} onPick={pickFor} onClose={() => setChoosing(null)} />}
         {open && <BinderPicker visible={picking} title={`Add ${total} card${total === 1 ? '' : 's'} to…`} onPick={addTo} onClose={() => setPicking(false)} />}
       </Modal>
     </View>
