@@ -47,9 +47,16 @@ export async function identifyFromText(text: string): Promise<ScanResult> {
 
   if (!numbers.length) {
     for (const line of candidateNameLines(text).slice(0, 1)) {
-      const res = await searchCards(apiKey, line);
-      cacheCards(res.items);
-      if (res.items.length) return { matches: res.items.slice(0, 8), source: 'name' };
+      const key = `name:${line.toLowerCase()}`;
+      let found = sessionLookups.get(key);
+      if (!found) {
+        const res = await searchCards(apiKey, line);
+        setDailyRemaining(res.dailyRemaining);
+        cacheCards(res.items);
+        found = res.items.slice(0, 8);
+        sessionLookups.set(key, found);
+      }
+      if (found.length) return { matches: found, source: 'name' };
     }
   }
   return { number: numbers[0], matches: [], source: 'none' };
