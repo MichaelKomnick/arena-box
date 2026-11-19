@@ -6,14 +6,14 @@ import { router } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { quotaMessage } from '../../src/api/quota';
+import { resetLabel } from '../../src/api/quota';
 import { isQuotaError } from '../../src/api/tcgapi';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { ScanReview } from '../../src/components/ScanReview';
 import { Button, CardImage, styles as ui } from '../../src/components/ui';
 import { identifyFromText, ScanResult } from '../../src/scan/identify';
 import { readCardNumbers, shortNumber } from '../../src/scan/parse';
-import { useStore } from '../../src/store/useStore';
+import { requestsLeft, useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 import type { Card } from '../../src/types';
 
@@ -66,6 +66,8 @@ export default function ScanScreen() {
   const auto = useStore((s) => s.scanAutoAdd);
   const setAuto = useStore((s) => s.setScanAutoAdd);
   const queueCard = useStore((s) => s.queueCard);
+  // Out of online lookups: scanning still works against the saved catalog.
+  const offline = useStore((s) => requestsLeft(s) === 0);
   const logScan = useStore((s) => s.logScan);
   const [scanning, setScanning] = useState(true);
   const [status, setStatus] = useState('Point the camera at a card. Keep the card number (bottom left) in view.');
@@ -163,7 +165,13 @@ export default function ScanScreen() {
       }
 
       if (!result.matches.length) {
-        setStatus(result.number ? `Read ${result.number} but no card matched. Try again or search manually.` : 'Looking for a card number…');
+        setStatus(
+          !result.number
+            ? 'Looking for a card number…'
+            : offline
+              ? `Read ${result.number}, but it isn't saved on your phone yet. It can be looked up once lookups return.`
+              : `Read ${result.number} but no card matched. Try again or search manually.`
+        );
         return;
       }
       if (!auto) {
@@ -182,12 +190,13 @@ export default function ScanScreen() {
         setStatus(result.source === 'name' ? 'Matched by name — pick the right card:' : `${result.number}: pick the printing`);
       }
     } catch (e: any) {
-      setStatus(isQuotaError(e) ? quotaMessage('Cards saved on your phone still scan.') : `Scan error: ${e?.message ?? e}`);
+      if (isQuotaError(e)) useStore.getState().setDailyRemaining(0);
+      setStatus(isQuotaError(e) ? 'No online match. Try another angle, or search for this card later.' : `Scan error: ${e?.message ?? e}`);
     } finally {
       if (uri) FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
       busy.current = false;
     }
-  }, [auto, commit, queueCard, logScan]);
+  }, [auto, commit, queueCard, logScan, offline]);
 
   // Leaving the Scan tab ends the session; past scans stay in Scan history.
   useEffect(() => {
@@ -303,6 +312,13 @@ export default function ScanScreen() {
         </View>
 
         <View style={s.panel}>
+          {offline ? (
+            <View style={s.offline}>
+              <Text style={s.offlineTxt}>
+                📴 Offline scanning: matching against cards saved on your phone. Online lookups return {resetLabel()}.
+              </Text>
+            </View>
+          ) : null}
           <Text style={s.status} numberOfLines={2}>
             {status}
           </Text>
@@ -407,6 +423,8 @@ const s = StyleSheet.create({
   toggleTxt: { color: '#fff', fontWeight: '600' },
   panel: { backgroundColor: 'rgba(15,17,21,0.94)', padding: 14, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
   status: { color: colors.text, fontWeight: '600', marginBottom: 10 },
+  offline: { backgroundColor: 'rgba(244,183,64,0.15)', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 8 },
+  offlineTxt: { color: colors.warn, fontSize: 12, fontWeight: '600' },
   small: { color: colors.text, fontSize: 12 },
   sessRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 5, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   sessName: { color: colors.text, fontWeight: '600' },

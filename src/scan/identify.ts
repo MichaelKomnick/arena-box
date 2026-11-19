@@ -1,5 +1,5 @@
 import { searchCards } from '../api/tcgapi';
-import { useStore } from '../store/useStore';
+import { requestsLeft, useStore } from '../store/useStore';
 import type { Card } from '../types';
 import { catalogComplete } from '../catalog/sync';
 import { baseName, candidateNameLines, normalizeNumber, readCardNumbers, shortNumber, textShowsNumber } from './parse';
@@ -39,7 +39,8 @@ export async function identifyFromText(text: string): Promise<ScanResult> {
     }
   }
   // With the whole catalog saved, a card that isn't in it won't be online either.
-  if (!apiKey || catalogComplete()) return { number: numbers[0], matches: [], source: 'none' };
+  // Out of lookups today: don't make requests that are sure to fail.
+  if (!apiKey || catalogComplete() || requestsLeft() === 0) return { number: numbers[0], matches: [], source: 'none' };
 
   for (const num of numbers) {
     const key = shortNumber(num);
