@@ -60,3 +60,15 @@ export interface CardSet {
   releaseDate?: string;
   cardCount?: number;
 }
+
+/** A scanned card waiting in the review list (Auto-add off). */
+export interface QueueItem {
+  key: string;
+  cardId: string;
+  count: number;
+  foil: boolean;
+  /** Other cards the scan could have been (printings, same-name versions). */
+  optionIds: string[];
+  /** Matched by name only, so the user should double-check which card it is. */
+  unsure?: boolean;
+}
