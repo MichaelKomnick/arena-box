@@ -61,7 +61,7 @@ export default function DeckDetail() {
               </Text>
             )}
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button title="+ Add cards" onPress={() => router.push(`/deck/add?deckId=${deck.id}`)} style={{ flex: 1 }} />
+              <Button title="+ Add Cards" onPress={() => router.push(`/deck/add?deckId=${deck.id}`)} style={{ flex: 1 }} />
               <Button title="Share" kind="ghost" onPress={() => Share.share({ message: deckToText(deck, cardCache) })} />
               <Button title="Delete" kind="danger" onPress={confirmDelete} />
             </View>

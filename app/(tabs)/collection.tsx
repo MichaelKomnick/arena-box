@@ -66,7 +66,7 @@ export default function CollectionScreen() {
   return (
     <View style={styles.screen}>
       <View style={{ padding: 12, gap: 10 }}>
-        <Button title="＋  New binder" onPress={() => setNaming(true)} />
+        <Button title="＋  New Binder" onPress={() => setNaming(true)} />
         <PriceStatus cardIds={allIds} />
       </View>
       <NamePrompt visible={naming} title="New binder" placeholder="e.g. Jujutsu Kaisen binder" onSubmit={create} onClose={() => setNaming(false)} />

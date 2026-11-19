@@ -100,7 +100,7 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: binderId ? 'Remove' : 'Delete',
+          text: 'Delete',
           style: 'destructive',
           onPress: () => {
             removeCards([...selected], binderId);
@@ -155,7 +155,7 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
             onPress={() => setSelected(selected.size === shown.length ? new Set() : new Set(shown.map((r) => r.card.id)))}
             hitSlop={8}
           >
-            <Text style={cs.barLink}>{selected.size === shown.length ? 'Select none' : 'Select all'}</Text>
+            <Text style={cs.barLink}>{selected.size === shown.length ? 'Select None' : 'Select All'}</Text>
           </Pressable>
           <Pressable onPress={() => setSelected(null)} hitSlop={8}>
             <Text style={[cs.barLink, { color: colors.muted }]}>Cancel</Text>
@@ -231,8 +231,8 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
       />
       {selected ? (
         <View style={cs.actionBar}>
-          <Button title="Move to binder…" kind="ghost" disabled={!selected.size} onPress={() => setMoving(true)} style={{ flex: 1 }} />
-          <Button title={binderId ? 'Remove' : 'Delete'} kind="danger" disabled={!selected.size} onPress={confirmDelete} style={{ flex: 1 }} />
+          <Button title="Move To Binder" kind="ghost" disabled={!selected.size} onPress={() => setMoving(true)} style={{ flex: 1 }} />
+          <Button title="Delete Selected Cards" kind="danger" disabled={!selected.size} onPress={confirmDelete} style={{ flex: 1 }} />
         </View>
       ) : null}
       <BinderPicker

@@ -67,7 +67,7 @@ export function PriceStatus({ cardIds }: { cardIds: string[] }) {
         <ActivityIndicator color={colors.accent} />
       ) : apiKey ? (
         <Pressable onPress={update} hitSlop={10} accessibilityRole="button">
-          <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 13 }}>Update prices</Text>
+          <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 13 }}>Update Prices</Text>
         </Pressable>
       ) : null}
     </View>

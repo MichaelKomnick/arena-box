@@ -27,7 +27,7 @@ export default function BinderScreen() {
   function confirmDelete() {
     Alert.alert(`Delete "${binder!.name}"?`, 'Its cards will move to Unsorted. Nothing is removed from your collection.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete binder', style: 'destructive', onPress: () => (deleteBinder(binder!.id), router.back()) },
+      { text: 'Delete Binder', style: 'destructive', onPress: () => (deleteBinder(binder!.id), router.back()) },
     ]);
   }
 
@@ -46,7 +46,7 @@ export default function BinderScreen() {
               placeholder="Binder name"
               style={{ flex: 1 }}
             />
-            {!isDefault && <Button title="Delete" kind="danger" onPress={confirmDelete} />}
+            {!isDefault && <Button title="Delete this Binder" kind="danger" onPress={confirmDelete} />}
           </View>
         }
       />
