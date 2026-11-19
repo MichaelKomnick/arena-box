@@ -19,6 +19,26 @@ import type { Card } from '../../src/types';
 
 const SCAN_INTERVAL_MS = 1200;
 const SCAN_PICTURE_SIZE = '1920x1080';
+/** What the card outline shows: its color says what the scanner is doing right now. */
+type GuideKind = 'idle' | 'reading' | 'online' | 'found' | 'pick' | 'missing';
+const GUIDE_COLORS: Record<GuideKind, string> = {
+  idle: 'rgba(255,255,255,0.75)',
+  reading: colors.warn,
+  online: '#4aa8ff',
+  found: colors.good,
+  pick: colors.warn,
+  missing: colors.bad,
+};
+const IDLE_GUIDE = { kind: 'idle' as GuideKind, label: 'Place a card in the frame' };
+
+/**
+ * A card counts as not found after this many attempts in a row that see a card
+ * (text in view) but can't match it. A match at any point succeeds immediately.
+ */
+const MAX_ATTEMPTS = 6;
+/** While a card is in view but not matched yet, try again this soon instead of waiting the full interval. */
+const RETRY_MS = 150;
+
 /** How long the over-camera notice stays up. */
 const NOTICE_MS = 6000;
 /** Width / height of a Union Arena card. */
@@ -78,6 +98,18 @@ export default function ScanScreen() {
   /** Pop-up shown over the camera, e.g. a card that can't be looked up right now. */
   const [notice, setNotice] = useState<{ title: string; body: string } | null>(null);
   const lastNotice = useRef<{ key: string; at: number } | null>(null);
+  /** Attempts in a row that saw a card but couldn't match it. */
+  const attempts = useRef(0);
+  /** Camera focus: 'off' is continuous autofocus; 'on' focuses once (used for tap to refocus). */
+  const [focusMode, setFocusMode] = useState<'on' | 'off'>('off');
+  const refocus = useCallback(() => {
+    setFocusMode('on');
+    setTimeout(() => setFocusMode('off'), 800);
+  }, []);
+  const [guide, setGuideState] = useState(IDLE_GUIDE);
+  const setGuide = useCallback((kind: GuideKind, label: string) => {
+    setGuideState((g) => (g.kind === kind && g.label === label ? g : { kind, label }));
+  }, []);
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(null), NOTICE_MS);
@@ -86,7 +118,8 @@ export default function ScanScreen() {
   const [guideArea, setGuideArea] = useState<{ width: number; height: number } | null>(null);
   const guideSize = guideArea
     ? (() => {
-        const width = Math.min(guideArea.width * 0.72, (guideArea.height - 16) * CARD_RATIO);
+        // Leave room under the outline for its status label.
+        const width = Math.min(guideArea.width * 0.72, (guideArea.height - 56) * CARD_RATIO);
         return width > 40 ? { width, height: width / CARD_RATIO } : null;
       })()
     : null;
@@ -108,8 +141,9 @@ export default function ScanScreen() {
       });
       setPending(null);
       setStatus(`Added ${card.name} to ${binderName}. Waiting for the next card…`);
+      setGuide('found', `✓ Added ${card.name} · swap in the next card`);
     },
-    [addToCollection, logScan, binderId, binderName]
+    [addToCollection, logScan, binderId, binderName, setGuide]
   );
 
   /** Switch a scanned row between normal and foil, moving its copies in the collection. */
@@ -128,29 +162,32 @@ export default function ScanScreen() {
   );
 
   /** force: the user tapped "Scan now", so scan even if the same card is still held. */
-  const scanOnce = useCallback(async (force = false) => {
-    if (busy.current || !camera.current) return;
+  /** Returns true when a card is in view but not matched yet, so the next attempt should come right away. */
+  const scanOnce = useCallback(async (force = false): Promise<boolean> => {
+    if (busy.current || !camera.current) return false;
     if (force) held.current = null;
     busy.current = true;
     let uri: string | undefined;
     try {
       const photo = await camera.current.takePictureAsync({ quality: 0.7, skipProcessing: true, shutterSound: false });
       uri = photo?.uri;
-      if (!uri) return;
+      if (!uri) return false;
       const ocr = await TextRecognition.recognize(uri);
+      const sawText = ocr.text.trim().length > 0;
       const numbers = readCardNumbers(ocr.text).map(shortNumber);
       const h = held.current;
       if (h) {
         // Same card still in front of the camera: skip it without any lookup.
         if (numbers.some((n) => h.numbers.has(n))) {
           h.emptyScans = 0;
-          return;
+          return false;
         }
         // A different card number: the user moved on.
         if (numbers.length) held.current = null;
       }
 
-      const result = await identifyFromText(ocr.text);
+      if (!held.current) setGuide(sawText ? 'reading' : 'idle', sawText ? 'Reading… keep the card number (bottom left) in view' : IDLE_GUIDE.label);
+      const result = await identifyFromText(ocr.text, { onOnline: () => setGuide('online', 'Looking it up online…') });
 
       if (h && held.current) {
         // No clean number read this time. A partly-read number pointing at a
@@ -161,24 +198,32 @@ export default function ScanScreen() {
         } else if (result.matches.some((c) => h.ids.has(c.id))) {
           // A name match that includes the held card: assume it's still there.
           h.emptyScans = 0;
-          return;
+          return false;
         } else {
           // Wait for a couple of empty scans so glare on one frame doesn't re-add the card.
-          if (++h.emptyScans < RELEASE_AFTER_EMPTY_SCANS) return;
+          if (++h.emptyScans < RELEASE_AFTER_EMPTY_SCANS) return false;
           held.current = null;
           if (!result.matches.length) {
             setStatus('Ready for the next card.');
-            return;
+            setGuide('idle', IDLE_GUIDE.label);
+            return false;
           }
         }
       }
 
-      if (!result.matches.length && offline) {
-        // A card is in view (number or name read) but isn't saved and can't be looked up:
-        // say so plainly, once per card, so it doesn't look like the scanner can't see it.
-        const key = result.number ? shortNumber(result.number) : candidateNameLines(ocr.text)[0];
+      // Not found is only certain after several attempts that see a card but can't match it;
+      // until then keep "Reading…" (a blurry frame often misreads, then a sharp one matches).
+      if (result.matches.length || !sawText) attempts.current = 0;
+      else attempts.current += 1;
+      const confirmedMiss = attempts.current >= MAX_ATTEMPTS;
+      if (result.matches.length) setNotice(null); // recognized after all: clear any warning
+
+      if (confirmedMiss && offline) {
+        // A card is clearly in view but isn't saved and can't be looked up: say so plainly,
+        // once per card, so it doesn't look like the scanner can't see it.
+        const key = result.number ? shortNumber(result.number) : candidateNameLines(ocr.text)[0] ?? 'card';
         const recent = lastNotice.current;
-        if (key && !(recent && recent.key === key && Date.now() - recent.at < 60_000)) {
+        if (!(recent && recent.key === key && Date.now() - recent.at < 60_000)) {
           lastNotice.current = { key, at: Date.now() };
           setNotice({
             title: "Sorry, this card isn't saved on your phone yet",
@@ -187,14 +232,20 @@ export default function ScanScreen() {
         }
       }
       if (!result.matches.length) {
+        if (confirmedMiss) setGuide('missing', offline ? 'Not saved on your phone yet' : result.number ? `Card not found (${result.number})` : "Can't read this card");
+        else setGuide(sawText ? 'reading' : 'idle', sawText ? 'Reading… keep the card number (bottom left) in view' : IDLE_GUIDE.label);
+        if (!confirmedMiss) {
+          setStatus(sawText ? `Reading the card… (try ${attempts.current} of ${MAX_ATTEMPTS})` : 'Point the camera at a card. Keep the card number (bottom left) in view.');
+          return sawText; // a card is in view: try again right away
+        }
         setStatus(
           !result.number
-            ? 'Looking for a card number…'
+            ? "Couldn't read this card. Try moving closer or tapping the screen to focus."
             : offline
               ? `Read ${result.number}, but it isn't saved on your phone yet. It can be looked up once lookups return.`
               : `Read ${result.number} but no card matched. Try again or search manually.`
         );
-        return;
+        return false;
       }
       if (!auto) {
         // Review mode: collect the scan in the review list instead of a binder.
@@ -204,34 +255,51 @@ export default function ScanScreen() {
         logScan({ cardId: first.id, queued: true });
         held.current = holdFor(unsure ? result.matches : [first], result.number);
         setStatus(unsure ? `Queued ${first.name}. Several cards share this name; confirm it in the list.` : `Queued ${first.name}. Waiting for the next card…`);
+        setGuide('found', `✓ ${first.name}${unsure ? ' (check in Scanned Cards)' : ''} · swap in the next card`);
       } else if (result.matches.length === 1) {
         commit(result.matches[0], result.number);
       } else {
         setPending(result);
+        setGuide('pick', 'Pick the right card below');
         setScanning(false); // pause until user picks the right printing
         setStatus(result.source === 'name' ? 'Matched by name — pick the right card:' : `${result.number}: pick the printing`);
       }
     } catch (e: any) {
       if (isQuotaError(e)) useStore.getState().setDailyRemaining(0);
+      // Don't turn red on one failed lookup; the next scans confirm whether the card is really missing.
+      setGuide('reading', isQuotaError(e) ? 'Reading… checking cards saved on your phone' : 'Scan error, trying again');
       setStatus(isQuotaError(e) ? 'No online match. Try another angle, or search for this card later.' : `Scan error: ${e?.message ?? e}`);
     } finally {
       if (uri) FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
       busy.current = false;
     }
-  }, [auto, commit, queueCard, logScan, offline]);
+    return false;
+  }, [auto, commit, queueCard, logScan, offline, setGuide]);
 
   // Leaving the Scan tab ends the session; past scans stay in Scan history.
   useEffect(() => {
     if (focused) return;
     setSession([]);
     held.current = null;
+    setGuideState(IDLE_GUIDE);
     setStatus('Point the camera at a card. Keep the card number (bottom left) in view.');
   }, [focused]);
 
+  // Scan loop: one attempt at a time. While a card is in view but not matched yet,
+  // the next attempt starts right away; otherwise wait the normal interval.
   useEffect(() => {
     if (!focused || !scanning || !permission?.granted) return;
-    const t = setInterval(() => scanOnce(), SCAN_INTERVAL_MS);
-    return () => clearInterval(t);
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const loop = async () => {
+      const retrySoon = await scanOnce();
+      if (!stopped) timer = setTimeout(loop, retrySoon ? RETRY_MS : SCAN_INTERVAL_MS);
+    };
+    timer = setTimeout(loop, 300);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, [focused, scanning, permission?.granted, scanOnce]);
 
   if (!permission) return <View style={ui.screen} />;
@@ -300,7 +368,8 @@ export default function ScanScreen() {
           ref={camera}
           style={StyleSheet.absoluteFill}
           facing="back"
-          autofocus="on"
+          // expo-camera: 'off' = continuous autofocus; 'on' = focus once and lock (tap to refocus).
+          autofocus={focusMode}
           animateShutter={false}
           // Full 12 MP photos every scan stall the preview; 1080p is plenty to read the card number.
           pictureSize={SCAN_PICTURE_SIZE}
@@ -327,6 +396,7 @@ export default function ScanScreen() {
             onPress={() => {
               setAuto(!auto);
               setPending(null);
+              setGuide('idle', IDLE_GUIDE.label);
               setStatus(auto ? 'Auto-add off: scans go to a review list first.' : `Auto-add on: scans go straight into ${binderName}.`);
             }}
             style={s.toggle}
@@ -351,9 +421,18 @@ export default function ScanScreen() {
           </View>
         ) : null}
         {/* Card-shaped guide, sized to fit the space left between the controls and the panel. */}
-        <View pointerEvents="none" style={s.guideArea} onLayout={(e) => setGuideArea(e.nativeEvent.layout)}>
-          {guideSize ? <View style={[s.guide, guideSize]} /> : null}
-        </View>
+        <Pressable style={s.guideArea} onLayout={(e) => setGuideArea(e.nativeEvent.layout)} onPress={refocus} accessibilityLabel="Tap to refocus the camera">
+          {guideSize ? (
+            <>
+              <View style={[s.guide, guideSize, { borderColor: GUIDE_COLORS[guide.kind] }, guide.kind !== 'idle' && s.guideActive]} />
+              <View style={[s.guideLabel, { borderColor: GUIDE_COLORS[guide.kind] }]}>
+                <Text style={[s.guideLabelTxt, { color: GUIDE_COLORS[guide.kind] }]} numberOfLines={1}>
+                  {focusMode === 'on' ? 'Focusing…' : scanning || guide.kind === 'pick' ? guide.label : 'Paused'}
+                </Text>
+              </View>
+            </>
+          ) : null}
+        </Pressable>
 
         <View style={s.panel}>
           {offline ? (
@@ -393,6 +472,7 @@ export default function ScanScreen() {
                   held.current = holdFor(pending.matches, pending.number); // don't ask again for this card
                   setPending(null);
                   setStatus('Skipped. Waiting for the next card…');
+                  setGuide('idle', IDLE_GUIDE.label);
                   setScanning(true);
                 }}
               />
@@ -452,7 +532,10 @@ export default function ScanScreen() {
 
 const s = StyleSheet.create({
   guideArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  guide: { borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)', borderRadius: 14 },
+  guide: { borderWidth: 2, borderRadius: 14 },
+  guideActive: { borderWidth: 4 },
+  guideLabel: { marginTop: 8, backgroundColor: 'rgba(0,0,0,0.7)', borderRadius: 14, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 5, maxWidth: '92%' },
+  guideLabelTxt: { fontWeight: '700', fontSize: 13 },
   step: { fontWeight: '800', fontSize: 18, paddingHorizontal: 8 },
   topBar: { flexDirection: 'row', gap: 8, padding: 12, flexWrap: 'wrap' },
   toggle: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 20, paddingHorizontal: 14, height: 40 },
