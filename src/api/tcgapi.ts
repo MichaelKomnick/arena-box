@@ -98,7 +98,7 @@ export async function getCardPrice(apiKey: string | undefined, id: string): Prom
   return typeof normal?.market_price === 'number' ? normal.market_price : undefined;
 }
 
-/** Sets listing is public (no key needed). */
+/** All sets for the game (needs a key; unauthenticated calls get HTTP 402). */
 export async function listSets(apiKey: string | undefined, page = 1): Promise<Page<CardSet>> {
   const body = await request('/sets', apiKey, { game: GAME, page, per_page: 100 });
   const rows: any[] = body?.data ?? (Array.isArray(body) ? body : []);
@@ -111,7 +111,13 @@ export async function listSets(apiKey: string | undefined, page = 1): Promise<Pa
       cardCount: s.card_count ?? undefined,
     })),
     hasMore: !!body?.meta?.has_more,
+    dailyRemaining: body?.rate_limit?.daily_remaining,
   };
+}
+
+/** True when the error means today's request limit is used up. */
+export function isQuotaError(e: unknown) {
+  return e instanceof ApiError && (e.status === 429 || /limit|quota/i.test(`${e.code ?? ''} ${e.message}`));
 }
 
 export async function listSetCards(apiKey: string | undefined, setId: string, page = 1): Promise<Page<Card>> {
@@ -121,4 +127,23 @@ export async function listSetCards(apiKey: string | undefined, setId: string, pa
     hasMore: !!body?.meta?.has_more,
     dailyRemaining: body?.rate_limit?.daily_remaining,
   };
+}
+
+export type KeyCheck = { ok: true; dailyRemaining?: number } | { ok: false; reason: 'invalid' | 'network' | 'other'; message: string };
+
+/** Check a key with one small search request (uses 1 of the day's requests). */
+export async function verifyApiKey(apiKey: string): Promise<KeyCheck> {
+  try {
+    // The search endpoint requires q to be at least 2 characters.
+    const res = await searchCards(apiKey, 'gojo', 1);
+    return { ok: true, dailyRemaining: res.dailyRemaining };
+  } catch (e) {
+    // Out of requests for today means the key itself was accepted.
+    if (isQuotaError(e)) return { ok: true, dailyRemaining: 0 };
+    if (e instanceof ApiError) {
+      if (e.status === 401) return { ok: false, reason: 'invalid', message: e.message };
+      return { ok: false, reason: 'other', message: e.message };
+    }
+    return { ok: false, reason: 'network', message: 'Could not reach tcgapi.dev. Check your internet connection.' };
+  }
 }

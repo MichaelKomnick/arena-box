@@ -13,13 +13,36 @@ export interface Card {
   printing?: string;
   tcgplayerUrl?: string;
   attributes?: Record<string, unknown>;
+  /** When marketPrice was last fetched (ms). */
+  priceAt?: number;
 }
 
+/** Copies of one card in one binder. */
+export interface BinderQty {
+  qty: number;
+  foilQty: number;
+  addedAt: number;
+}
+
+/**
+ * One card across the whole collection. qty/foilQty are totals over all
+ * binders, kept in sync by the store so code that only cares about "how many
+ * do I own" doesn't need to know about binders.
+ */
 export interface CollectionEntry {
   cardId: string;
   qty: number;
   foilQty: number;
   addedAt: number;
+  /** binderId -> copies in that binder */
+  binders: Record<string, BinderQty>;
+}
+
+/** A folder for cards, usually matching a physical binder or box. */
+export interface Binder {
+  id: string;
+  name: string;
+  createdAt: number;
 }
 
 export interface Deck {
@@ -38,4 +61,48 @@ export interface CardSet {
   abbreviation?: string;
   releaseDate?: string;
   cardCount?: number;
+}
+
+export type Doubt = 'name' | 'printing';
+
+/** A scanned card waiting in the review list (Auto-add off). */
+export interface QueueItem {
+  key: string;
+  cardId: string;
+  count: number;
+  foil: boolean;
+  /** Other cards the scan could have been (printings, same-name versions). */
+  optionIds: string[];
+  /**
+   * Why the user should double-check this scan: 'name' = matched by name only (could be a
+   * different card), 'printing' = several printings share the number (regular vs box topper…).
+   * true is the older form of 'name'.
+   */
+  unsure?: Doubt | boolean;
+}
+
+/** One scan, kept in the scan history. */
+export interface ScanLogEntry {
+  id: string;
+  cardId: string;
+  at: number;
+  /** Binder it went into (Auto-add on). */
+  binderId?: string;
+  /** Went to the review list instead (Auto-add off). */
+  queued?: boolean;
+}
+
+/** Sync state of one set in the on-device catalog. */
+export interface SetSync {
+  id: string;
+  name: string;
+  abbreviation?: string;
+  releaseDate?: string;
+  /** card_count from the latest sets list. */
+  cardCount?: number;
+  /** card_count when this set was last fully downloaded; differs from cardCount when cards were added. */
+  knownCount?: number;
+  syncedAt?: number;
+  /** Last time this set's prices were refreshed. */
+  pricesAt?: number;
 }
