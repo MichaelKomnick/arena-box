@@ -11,7 +11,7 @@ import { BinderPicker } from '../../src/components/BinderPicker';
 import { ScanReview } from '../../src/components/ScanReview';
 import { Button, CardImage, styles as ui } from '../../src/components/ui';
 import { identifyFromText, ScanResult } from '../../src/scan/identify';
-import { candidateNameLines, readCardNumbers, shortNumber } from '../../src/scan/parse';
+import { readCardNumbers, shortNumber } from '../../src/scan/parse';
 import { useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 import type { Card, Doubt } from '../../src/types';
@@ -21,26 +21,20 @@ import { CardEditor, doubtLabel, ScanEdit } from '../../src/components/ScanRevie
 const SCAN_INTERVAL_MS = 1200;
 const SCAN_PICTURE_SIZE = '1920x1080';
 /** What the card outline shows: its color says what the scanner is doing right now. */
-type GuideKind = 'idle' | 'reading' | 'found' | 'pick' | 'missing';
+type GuideKind = 'idle' | 'reading' | 'found' | 'pick';
 const GUIDE_COLORS: Record<GuideKind, string> = {
   idle: 'rgba(255,255,255,0.75)',
   reading: colors.warn,
   found: colors.good,
   pick: colors.warn,
-  missing: colors.bad,
 };
 const IDLE_GUIDE = { kind: 'idle' as GuideKind, label: 'Place a card in the frame' };
 
-/**
- * A card counts as not found after this many attempts in a row that see a card
- * (text in view) but can't match it. A match at any point succeeds immediately.
- */
-const MAX_ATTEMPTS = 6;
+/** Quick extra reads of the number before asking which same-name card it is. */
+const AMBIGUOUS_RETRIES = 4;
 /** While a card is in view but not matched yet, try again this soon instead of waiting the full interval. */
 const RETRY_MS = 150;
 
-/** How long the over-camera notice stays up. */
-const NOTICE_MS = 6000;
 /** Width / height of a Union Arena card. */
 const CARD_RATIO = 0.716;
 /**
@@ -53,6 +47,15 @@ interface Held {
   numbers: Set<string>; // short numbers, e.g. "CGH-1-001"
   ids: Set<string>;
   name: string;
+  /** Skipped with "None Of These", so it was never listed; still don't ask again. */
+  skipped?: boolean;
+}
+
+/** Whether the held card still has a row in Scanned Cards (review list, or this session's list). */
+function heldStillListed(h: Held, auto: boolean, session: Scanned[]): boolean {
+  if (h.skipped) return true;
+  if (auto) return session.some((x) => h.ids.has(x.scannedId) || h.ids.has(x.card.id));
+  return useStore.getState().scanQueue.some((q) => h.ids.has(q.cardId) || q.optionIds.some((id) => h.ids.has(id)));
 }
 
 function holdFor(cards: Card[], number?: string): Held {
@@ -70,6 +73,8 @@ interface Scanned {
   /** Other printings it could be, when the scan couldn't tell them apart. */
   optionIds?: string[];
   unsure?: Doubt;
+  /** The card the scan first matched, kept if the row is changed to another printing. */
+  scannedId: string;
 }
 
 export default function ScanScreen() {
@@ -97,16 +102,15 @@ export default function ScanScreen() {
   const [status, setStatus] = useState('Point the camera at a card. Keep the card number (bottom left) in view.');
   const [pending, setPending] = useState<ScanResult | null>(null);
   const [session, setSession] = useState<Scanned[]>([]);
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
   const [sessionOpen, setSessionOpen] = useState(false);
   /** A menu from the review list (list, editor, binder picker) is open. */
   const [reviewMenu, setReviewMenu] = useState(false);
   /** Session row whose card/printing is being changed. */
   const [choosingRow, setChoosingRow] = useState<Scanned | null>(null);
-  /** Pop-up shown over the camera, e.g. a card that can't be looked up right now. */
-  const [notice, setNotice] = useState<{ title: string; body: string } | null>(null);
-  const lastNotice = useRef<{ key: string; at: number } | null>(null);
-  /** Attempts in a row that saw a card but couldn't match it. */
-  const attempts = useRef(0);
+  /** Reads in a row where several same-name cards matched (see AMBIGUOUS_RETRIES). */
+  const ambiguousReads = useRef(0);
   /** Camera focus: 'off' is continuous autofocus; 'on' focuses once (used for tap to refocus). */
   const [focusMode, setFocusMode] = useState<'on' | 'off'>('off');
   const refocus = useCallback(() => {
@@ -117,11 +121,6 @@ export default function ScanScreen() {
   const setGuide = useCallback((kind: GuideKind, label: string) => {
     setGuideState((g) => (g.kind === kind && g.label === label ? g : { kind, label }));
   }, []);
-  useEffect(() => {
-    if (!notice) return;
-    const t = setTimeout(() => setNotice(null), NOTICE_MS);
-    return () => clearTimeout(t);
-  }, [notice]);
   const [guideArea, setGuideArea] = useState<{ width: number; height: number } | null>(null);
   const guideSize = guideArea
     ? (() => {
@@ -142,7 +141,7 @@ export default function ScanScreen() {
         if (top && top.card.id === card.id && !top.foil && top.binderId === binderId) {
           return [{ ...top, count: top.count + 1, at: Date.now(), optionIds: doubt?.optionIds ?? top.optionIds, unsure: top.unsure ?? doubt?.unsure }, ...prev.slice(1)];
         }
-        return [{ card, count: 1, foil: false, binderId, at: Date.now(), ...doubt }, ...prev];
+        return [{ card, count: 1, foil: false, binderId, at: Date.now(), scannedId: card.id, ...doubt }, ...prev];
       });
       setPending(null);
       setStatus(
@@ -193,6 +192,8 @@ export default function ScanScreen() {
       const ocr = await TextRecognition.recognize(uri);
       const sawText = ocr.text.trim().length > 0;
       const numbers = readCardNumbers(ocr.text).map(shortNumber);
+      // The held card was removed from Scanned Cards: forget it, so scanning it again adds it again.
+      if (held.current && !heldStillListed(held.current, auto, sessionRef.current)) held.current = null;
       const h = held.current;
       const showHeld = (hh: Held) => {
         setGuide('found', `✓ ${hh.name} already added · show the next card`);
@@ -218,9 +219,17 @@ export default function ScanScreen() {
         if (otherCard) {
           held.current = null;
         } else if (result.matches.some((c) => h.ids.has(c.id))) {
-          // A name match that includes the held card: assume it's the same card.
-          showHeld(h);
-          return false;
+          // Matches that include the held card. If they're all the same card (one number,
+          // maybe several printings), it's the held card still in view. If they're same-name
+          // cards that only the number tells apart (Rem 012 vs Rem 048, identical text), this
+          // could be the next card: keep reading until the number is legible.
+          if (new Set(result.matches.map((c) => shortNumber(c.number))).size === 1) {
+            showHeld(h);
+            return false;
+          }
+          setGuide('reading', 'Reading the card number… hold steady');
+          setStatus('Several cards share this name and text; reading the number to tell which one.');
+          return true;
         } else if (result.matches.length) {
           // Recognized a different card: the user moved on.
           held.current = null;
@@ -232,46 +241,33 @@ export default function ScanScreen() {
         // Otherwise text but no match yet: keep reading below; still holding the last card.
       }
 
-      // Not found is only certain after several attempts that see a card but can't match it;
-      // until then keep "Reading…" (a blurry frame often misreads, then a sharp one matches).
-      if (result.matches.length || !sawText) attempts.current = 0;
-      else attempts.current += 1;
-      const confirmedMiss = attempts.current >= MAX_ATTEMPTS;
-      if (result.matches.length) setNotice(null); // recognized after all: clear any warning
-
-      if (confirmedMiss && !catalogReady) {
-        // A card is clearly in view but the catalog hasn't finished downloading: say so plainly,
-        // once per card, so it doesn't look like the scanner can't see it.
-        const key = result.number ? shortNumber(result.number) : candidateNameLines(ocr.text)[0] ?? 'card';
-        const recent = lastNotice.current;
-        if (!(recent && recent.key === key && Date.now() - recent.at < 60_000)) {
-          lastNotice.current = { key, at: Date.now() };
-          setNotice({
-            title: "Card data is still downloading",
-            body: 'This card may not be saved on your phone yet. Connect to the internet and it will finish downloading; then try again.',
-          });
-        }
-      }
+      // No match yet: keep trying for as long as a card is in view (no attempt limit; the
+      // catalog is on the phone, so retries cost nothing). Blurry frames often misread, then a
+      // sharp one matches.
       if (!result.matches.length) {
-        if (confirmedMiss) setGuide('missing', !catalogReady ? 'Card data still downloading' : result.number ? `Card not found (${result.number})` : "Can't read this card");
-        else setGuide(sawText ? 'reading' : 'idle', sawText ? 'Reading… keep the card number (bottom left) in view' : IDLE_GUIDE.label);
-        if (!confirmedMiss) {
-          setStatus(sawText ? `Reading the card… (try ${attempts.current} of ${MAX_ATTEMPTS})` : 'Point the camera at a card. Keep the card number (bottom left) in view.');
-          return sawText; // a card is in view: try again right away
-        }
+        if (!sawText) ambiguousReads.current = 0; // card taken away
+        setGuide(sawText ? 'reading' : 'idle', sawText ? 'Reading… hold steady, or tap to refocus' : IDLE_GUIDE.label);
         setStatus(
-          !result.number
-            ? "Couldn't read this card. Try moving closer or tapping the screen to focus."
+          !sawText
+            ? 'Point the camera at a card. Keep the card number (bottom left) in view.'
             : !catalogReady
-              ? `Read ${result.number}, but card data is still downloading.`
-              : `Read ${result.number}, but no card has that number. Very new cards appear a day after release; or try search.`
+              ? 'Reading the card… card data is still downloading, so it may not be recognized yet.'
+              : 'Reading the card… keep the whole card inside the frame.'
         );
-        return false;
+        return sawText; // a card is in view: try again right away
       }
       // Same number, several printings (regular, box topper, promo…): take the likely one
       // and flag it when the scan can't rule the others out. A name-only match with several
       // results is a different kind of doubt (they may be different cards).
       const byName = result.source === 'name' && result.matches.length > 1;
+      // Same-name cards the text can't separate: give the number a few more quick reads to
+      // come into focus before asking (this isn't a give-up limit; it only delays the question).
+      if (byName && ++ambiguousReads.current < AMBIGUOUS_RETRIES) {
+        setGuide('reading', 'Reading the card number… hold steady');
+        setStatus('Several cards share this name; reading the number to tell which one.');
+        return true;
+      }
+      ambiguousReads.current = 0;
       const { ordered, unsure: printingDoubt } = byName ? { ordered: result.matches, unsure: false } : pickPrinting(result.matches, ocr.text);
       const [first] = ordered;
       const doubt: Doubt | undefined = byName ? 'name' : printingDoubt ? 'printing' : undefined;
@@ -349,30 +345,22 @@ export default function ScanScreen() {
     );
 
   const sessionKey = (x: Scanned) => `${x.binderId}:${x.card.id}${x.foil ? 'f' : ''}`;
+  // Same layout as the review list's rows (ScanReview): picture, name and details, then − count +.
   const renderSessionRow = ({ item }: { item: Scanned }) => (
     <View style={s.sessRow}>
-      <Pressable style={{ flex: 1 }} onPress={() => setChoosingRow(item)} accessibilityHint="Choose a different card or printing">
-        {/* Name and details wrap onto more lines rather than being cut off. */}
-        <Text style={s.sessName}>
-          {item.count}× {item.card.name}
-        </Text>
-        <Text style={[s.small, { color: item.unsure ? colors.warn : colors.muted }]}>
-          {item.unsure ? doubtLabel(item.unsure) : `${item.card.number} · Change ›`}
-          {item.binderId !== binderId ? ` · ${binders.find((b) => b.id === item.binderId)?.name ?? ''}` : ''}
-        </Text>
+      <Pressable style={s.rowMain} onPress={() => setChoosingRow(item)} accessibilityHint="Choose a different card or printing">
+        <CardImage card={item.card} width={30} />
+        <View style={{ flex: 1, marginLeft: 8 }}>
+          {/* Name and details wrap onto more lines rather than being cut off. */}
+          <Text style={s.sessName}>{item.card.name}</Text>
+          <Text style={[s.small, { color: item.unsure ? colors.warn : colors.muted }]}>
+            {item.unsure ? doubtLabel(item.unsure) : `${shortNumber(item.card.number)} · ${item.card.rarity ?? ''} · Change ›`}
+            {item.binderId !== binderId ? ` · ${binders.find((b) => b.id === item.binderId)?.name ?? ''}` : ''}
+          </Text>
+        </View>
       </Pressable>
       <Pressable
-        hitSlop={10}
-        accessibilityLabel={`Add another ${item.card.name}`}
-        onPress={() => {
-          addToCollection(item.card.id, 1, item.foil, item.binderId);
-          setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count + 1 } : x)));
-        }}
-      >
-        <Text style={[s.step, { color: colors.good }]}>+</Text>
-      </Pressable>
-      <Pressable
-        hitSlop={10}
+        hitSlop={8}
         accessibilityLabel={`Remove one ${item.card.name}`}
         onPress={() => {
           addToCollection(item.card.id, -1, item.foil, item.binderId);
@@ -380,6 +368,17 @@ export default function ScanScreen() {
         }}
       >
         <Text style={[s.step, { color: colors.bad }]}>−</Text>
+      </Pressable>
+      <Text style={s.count}>{item.count}</Text>
+      <Pressable
+        hitSlop={8}
+        accessibilityLabel={`Add another ${item.card.name}`}
+        onPress={() => {
+          addToCollection(item.card.id, 1, item.foil, item.binderId);
+          setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count + 1 } : x)));
+        }}
+      >
+        <Text style={[s.step, { color: colors.good }]}>+</Text>
       </Pressable>
     </View>
   );
@@ -438,16 +437,6 @@ export default function ScanScreen() {
           </Pressable>
         </View>
 
-        {notice ? (
-          // Centered over the camera so it's easy to read while scanning.
-          <View pointerEvents="box-none" style={s.noticeWrap}>
-            <Pressable onPress={() => setNotice(null)} style={s.notice} accessibilityRole="alert" accessibilityLiveRegion="polite">
-              <Text style={s.noticeTitle}>{notice.title}</Text>
-              <Text style={s.noticeBody}>{notice.body}</Text>
-              <Text style={[s.noticeBody, { opacity: 0.6, marginTop: 4 }]}>Tap to dismiss</Text>
-            </Pressable>
-          </View>
-        ) : null}
         {/* Card-shaped guide, sized to fit the space left between the controls and the panel. */}
         <Pressable style={s.guideArea} onLayout={(e) => setGuideArea(e.nativeEvent.layout)} onPress={refocus} accessibilityLabel="Tap to refocus the camera">
           {guideSize ? (
@@ -497,7 +486,7 @@ export default function ScanScreen() {
                 title="None Of These"
                 kind="ghost"
                 onPress={() => {
-                  held.current = holdFor(pending.matches, pending.number); // don't ask again for this card
+                  held.current = { ...holdFor(pending.matches, pending.number), skipped: true }; // don't ask again for this card
                   setPending(null);
                   setStatus('Skipped. Waiting for the next card…');
                   setGuide('idle', IDLE_GUIDE.label);
@@ -582,19 +571,11 @@ const s = StyleSheet.create({
   status: { color: colors.text, fontWeight: '600', marginBottom: 10, minHeight: 40 },
   listBtn: { flex: 1, backgroundColor: colors.surface2, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, justifyContent: 'center', minHeight: 46 },
   listBtnTxt: { color: colors.text, fontWeight: '700' },
-  noticeWrap: { ...StyleSheet.absoluteFillObject, zIndex: 10, justifyContent: 'center', paddingHorizontal: 24 },
-  notice: {
-    backgroundColor: 'rgba(20,22,28,0.96)',
-    borderColor: colors.warn,
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 14,
-  },
-  noticeTitle: { color: colors.warn, fontWeight: '800', fontSize: 15, marginBottom: 4 },
-  noticeBody: { color: colors.text, fontSize: 13, lineHeight: 18 },
   offline: { backgroundColor: 'rgba(244,183,64,0.15)', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 8 },
   offlineTxt: { color: colors.warn, fontSize: 12, fontWeight: '600' },
   small: { color: colors.text, fontSize: 12 },
   sessRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 5, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   sessName: { color: colors.text, fontWeight: '600' },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  count: { color: colors.text, fontWeight: '700', minWidth: 18, textAlign: 'center' },
 });
