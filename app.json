@@ -9,6 +9,7 @@
     "newArchEnabled": true,
     "ios": {
       "bundleIdentifier": "com.arenabox.app",
+      "appleTeamId": "3Z696LV25U",
       "supportsTablet": true,
       "infoPlist": {
         "NSCameraUsageDescription": "ArenaBox uses the camera to scan Union Arena cards into your collection."
@@ -32,7 +33,9 @@
           "ios": { "deploymentTarget": "15.5" },
           "android": { "minSdkVersion": 24 }
         }
-      ]
+      ],
+      ["./plugins/withXcodeCompat", { "minTarget": "15.5" }],
+      "./plugins/withSceneLifecycle"
     ]
   }
 }

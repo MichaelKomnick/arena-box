@@ -1,24 +1,163 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
-import type { Card, CollectionEntry, Deck } from '../types';
+import { persist, PersistStorage } from 'zustand/middleware';
+import { sameQuotaDay } from '../api/quota';
 import { normalizeNumber, shortNumber } from '../scan/parse';
+import type { Binder, BinderQty, Card, CardSet, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
+
+/** Oldest scans drop off past this many, to keep saved data small. */
+const SCAN_HISTORY_LIMIT = 2000;
+
+/**
+ * Saves the card catalog (thousands of cards) under its own key and rewrites it
+ * only when it changes, so a scan or count change doesn't rewrite megabytes.
+ * Older saves kept everything under one key; that still loads.
+ */
+function splitStorage(): PersistStorage<any> {
+  let lastCards: unknown;
+  return {
+    getItem: async (name) => {
+      const raw = await AsyncStorage.getItem(name);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      const cards = await AsyncStorage.getItem(`${name}:cards`);
+      if (cards && data?.state) {
+        data.state.cardCache = JSON.parse(cards);
+        lastCards = data.state.cardCache;
+      }
+      // Without a separate cards key (older save), lastCards stays unset so the
+      // first save writes the cards out before the main key drops them.
+      return data;
+    },
+    setItem: async (name, value) => {
+      const { cardCache, ...rest } = value.state;
+      if (cardCache !== lastCards) {
+        lastCards = cardCache;
+        await AsyncStorage.setItem(`${name}:cards`, JSON.stringify(cardCache ?? {}));
+      }
+      await AsyncStorage.setItem(name, JSON.stringify({ ...value, state: rest }));
+    },
+    removeItem: async (name) => {
+      await AsyncStorage.multiRemove([name, `${name}:cards`]);
+    },
+  };
+}
+
+/** Every card lives in a binder; this one always exists and can't be deleted. */
+export const DEFAULT_BINDER_ID = 'unsorted';
+const defaultBinder = (): Binder => ({ id: DEFAULT_BINDER_ID, name: 'Unsorted', createdAt: 0 });
+
+/** Recompute an entry's totals from its binders; returns null when it holds no copies. */
+function withTotals(cardId: string, binders: Record<string, BinderQty>, addedAt: number): CollectionEntry | null {
+  const clean: Record<string, BinderQty> = {};
+  let qty = 0;
+  let foilQty = 0;
+  for (const [id, b] of Object.entries(binders)) {
+    if (b.qty + b.foilQty <= 0) continue;
+    clean[id] = b;
+    qty += b.qty;
+    foilQty += b.foilQty;
+  }
+  return qty + foilQty > 0 ? { cardId, qty, foilQty, addedAt, binders: clean } : null;
+}
+
+function putEntry(collection: Record<string, CollectionEntry>, cardId: string, entry: CollectionEntry | null) {
+  const next = { ...collection };
+  if (entry) next[cardId] = entry;
+  else delete next[cardId];
+  return next;
+}
+
+/** Older data (and backups) have entries without binders: put those copies in Unsorted. */
+function upgradeCollection(collection: Record<string, any>): Record<string, CollectionEntry> {
+  const out: Record<string, CollectionEntry> = {};
+  for (const [cardId, e] of Object.entries(collection ?? {})) {
+    const binders: Record<string, BinderQty> =
+      e.binders ?? { [DEFAULT_BINDER_ID]: { qty: e.qty ?? 0, foilQty: e.foilQty ?? 0, addedAt: e.addedAt ?? Date.now() } };
+    const entry = withTotals(cardId, binders, e.addedAt ?? Date.now());
+    if (entry) out[cardId] = entry;
+  }
+  return out;
+}
+
+function ensureDefaultBinder(binders: Binder[] | undefined): Binder[] {
+  const list = binders ?? [];
+  return list.some((b) => b.id === DEFAULT_BINDER_ID) ? list : [defaultBinder(), ...list];
+}
 
 interface State {
   apiKey: string;
   /** Every card we've ever fetched, so browsing/scanning works offline and saves API quota. */
   cardCache: Record<string, Card>;
   collection: Record<string, CollectionEntry>;
+  binders: Binder[];
+  /** Binder the scanner adds cards to. */
+  scanBinderId: string;
+  /** Scanner adds straight to the binder (on) or to the review list (off). */
+  scanAutoAdd: boolean;
+  /** Review list of scanned cards, saved so closing the app doesn't lose it. */
+  scanQueue: QueueItem[];
+  /** Every scan, newest first. */
+  scanHistory: ScanLogEntry[];
   decks: Deck[];
   dailyRemaining?: number;
+  /** When dailyRemaining was reported; the count is stale after the next midnight UTC. */
+  dailyRemainingAt?: number;
+  /** On-device catalog: every set and how far it's downloaded. */
+  catalogSets: Record<string, SetSync>;
+  /** Last time the sets list was checked for new sets/cards. */
+  catalogCheckedAt?: number;
+  /** What the background catalog sync is doing (not saved). */
+  syncStatus: { running: boolean; message?: string };
+  /** The first-launch API key tutorial was finished or skipped. */
+  onboardingDone: boolean;
+  /** Whether the API key tutorial is showing (not persisted). */
+  tutorialOpen: boolean;
 
+  openTutorial: () => void;
+  /** Close the tutorial and remember that the user has seen it. */
+  closeTutorial: () => void;
   setApiKey: (k: string) => void;
   setDailyRemaining: (n?: number) => void;
   cacheCards: (cards: Card[]) => void;
+  setCatalogSets: (sets: CardSet[]) => void;
+  updateSetSync: (id: string, patch: Partial<SetSync>) => void;
+  setSyncStatus: (status: { running: boolean; message?: string }) => void;
   findCachedByNumber: (number: string) => Card[];
 
-  addToCollection: (cardId: string, delta?: number, foil?: boolean) => void;
-  setCollectionQty: (cardId: string, qty: number, foilQty: number) => void;
+  addToCollection: (cardId: string, delta?: number, foil?: boolean, binderId?: string) => void;
+  setBinderQty: (cardId: string, binderId: string, qty: number, foilQty: number) => void;
+  /** Move every copy of a card from one binder to another. */
+  moveCard: (cardId: string, fromBinderId: string, toBinderId: string) => void;
+  /** Move cards into a binder: from one binder, or (no fromBinderId) from every binder they're in. */
+  moveCards: (cardIds: string[], toBinderId: string, fromBinderId?: string) => void;
+  /** Remove cards from one binder, or (no binderId) from the whole collection. */
+  removeCards: (cardIds: string[], binderId?: string) => void;
+  /** +1 / −1 copy of a card in a binder (−1 takes older foil copies last). */
+  adjustCopies: (cardId: string, binderId: string, delta: 1 | -1) => void;
+
+  createBinder: (name: string) => string;
+  renameBinder: (id: string, name: string) => void;
+  /** Delete a binder; its cards move to Unsorted. */
+  /**
+   * Delete a binder. Its cards move to Unsorted unless told otherwise:
+   * { moveTo } puts them in another binder, { deleteCards: true } removes them from the collection.
+   */
+  deleteBinder: (id: string, cards?: { moveTo?: string; deleteCards?: boolean }) => void;
+  setScanBinder: (id: string) => void;
+  setScanAutoAdd: (on: boolean) => void;
+
+  /** Add one scanned copy to the review list (joins the newest row only if it's the same card, scanned back to back). */
+  queueCard: (cardId: string, optionIds: string[], unsure?: Doubt) => void;
+  /** Change n copies of a row to another card/foil; if n < the row's count they become a new row below it. */
+  splitQueueItem: (key: string, n: number, patch: { cardId: string; foil: boolean }) => void;
+  updateQueueItem: (key: string, patch: Partial<Omit<QueueItem, 'key'>>) => void;
+  removeQueueItem: (key: string) => void;
+  clearQueue: () => void;
+  logScan: (entry: Omit<ScanLogEntry, 'id' | 'at'>) => void;
+  clearScanHistory: () => void;
+  /** Add every queued card to a binder and empty the list. */
+  commitQueue: (binderId: string) => void;
 
   createDeck: (name: string) => string;
   renameDeck: (id: string, name: string) => void;
@@ -36,18 +175,45 @@ export const useStore = create<State>()(
     (set, get) => ({
       apiKey: '',
       cardCache: {},
+      catalogSets: {},
+      syncStatus: { running: false },
       collection: {},
+      binders: [defaultBinder()],
+      scanBinderId: DEFAULT_BINDER_ID,
+      scanAutoAdd: true,
+      scanQueue: [],
+      scanHistory: [],
       decks: [],
+      onboardingDone: false,
+      tutorialOpen: false,
 
+      openTutorial: () => set({ tutorialOpen: true }),
+      closeTutorial: () => set({ tutorialOpen: false, onboardingDone: true }),
       setApiKey: (apiKey) => set({ apiKey: apiKey.trim() }),
-      setDailyRemaining: (dailyRemaining) => dailyRemaining !== undefined && set({ dailyRemaining }),
+      setDailyRemaining: (dailyRemaining) => dailyRemaining !== undefined && set({ dailyRemaining, dailyRemainingAt: Date.now() }),
 
       cacheCards: (cards) =>
         set((s) => {
           const cardCache = { ...s.cardCache };
-          for (const c of cards) cardCache[c.id] = { ...cardCache[c.id], ...c };
+          const now = Date.now();
+          for (const c of cards) {
+            const stamped = c.marketPrice !== undefined && c.priceAt === undefined ? { ...c, priceAt: now } : c;
+            cardCache[c.id] = { ...cardCache[c.id], ...stamped };
+          }
           return { cardCache };
         }),
+
+      setCatalogSets: (sets) =>
+        set((s) => {
+          const catalogSets = { ...s.catalogSets };
+          for (const x of sets) {
+            catalogSets[x.id] = { ...catalogSets[x.id], id: x.id, name: x.name, abbreviation: x.abbreviation, releaseDate: x.releaseDate, cardCount: x.cardCount };
+          }
+          return { catalogSets, catalogCheckedAt: Date.now() };
+        }),
+      updateSetSync: (id, patch) =>
+        set((s) => (s.catalogSets[id] ? { catalogSets: { ...s.catalogSets, [id]: { ...s.catalogSets[id], ...patch } } } : {})),
+      setSyncStatus: (syncStatus) => set({ syncStatus }),
 
       findCachedByNumber: (number) => {
         const full = normalizeNumber(number);
@@ -57,27 +223,156 @@ export const useStore = create<State>()(
         return exact.length ? exact : all.filter((c) => shortNumber(c.number) === short);
       },
 
-      addToCollection: (cardId, delta = 1, foil = false) =>
+      addToCollection: (cardId, delta = 1, foil = false, binderId = DEFAULT_BINDER_ID) =>
         set((s) => {
-          const prev = s.collection[cardId] ?? { cardId, qty: 0, foilQty: 0, addedAt: Date.now() };
-          const next = {
-            ...prev,
-            qty: foil ? prev.qty : Math.max(0, prev.qty + delta),
-            foilQty: foil ? Math.max(0, prev.foilQty + delta) : prev.foilQty,
+          const prev = s.collection[cardId];
+          const now = Date.now();
+          const b = prev?.binders[binderId] ?? { qty: 0, foilQty: 0, addedAt: now };
+          const nextB = {
+            ...b,
+            qty: foil ? b.qty : Math.max(0, b.qty + delta),
+            foilQty: foil ? Math.max(0, b.foilQty + delta) : b.foilQty,
           };
-          const collection = { ...s.collection };
-          if (next.qty + next.foilQty === 0) delete collection[cardId];
-          else collection[cardId] = next;
-          return { collection };
+          const entry = withTotals(cardId, { ...prev?.binders, [binderId]: nextB }, prev?.addedAt ?? now);
+          return { collection: putEntry(s.collection, cardId, entry) };
         }),
 
-      setCollectionQty: (cardId, qty, foilQty) =>
+      setBinderQty: (cardId, binderId, qty, foilQty) =>
         set((s) => {
-          const collection = { ...s.collection };
-          if (qty + foilQty <= 0) delete collection[cardId];
-          else collection[cardId] = { cardId, qty, foilQty, addedAt: s.collection[cardId]?.addedAt ?? Date.now() };
+          const prev = s.collection[cardId];
+          const now = Date.now();
+          const addedAt = prev?.binders[binderId]?.addedAt ?? now;
+          const entry = withTotals(cardId, { ...prev?.binders, [binderId]: { qty: Math.max(0, qty), foilQty: Math.max(0, foilQty), addedAt } }, prev?.addedAt ?? now);
+          return { collection: putEntry(s.collection, cardId, entry) };
+        }),
+
+      moveCard: (cardId, fromBinderId, toBinderId) =>
+        set((s) => {
+          const prev = s.collection[cardId];
+          const from = prev?.binders[fromBinderId];
+          if (!prev || !from || fromBinderId === toBinderId) return {};
+          const to = prev.binders[toBinderId];
+          const binders = { ...prev.binders };
+          delete binders[fromBinderId];
+          binders[toBinderId] = { qty: (to?.qty ?? 0) + from.qty, foilQty: (to?.foilQty ?? 0) + from.foilQty, addedAt: to?.addedAt ?? from.addedAt };
+          return { collection: putEntry(s.collection, cardId, withTotals(cardId, binders, prev.addedAt)) };
+        }),
+
+      moveCards: (cardIds, toBinderId, fromBinderId) =>
+        set((s) => {
+          let collection = s.collection;
+          for (const cardId of cardIds) {
+            const e = collection[cardId];
+            if (!e) continue;
+            const binders = { ...e.binders };
+            const sources = fromBinderId ? [fromBinderId] : Object.keys(binders).filter((b) => b !== toBinderId);
+            for (const from of sources) {
+              const q = binders[from];
+              if (!q || from === toBinderId) continue;
+              const to = binders[toBinderId];
+              binders[toBinderId] = { qty: (to?.qty ?? 0) + q.qty, foilQty: (to?.foilQty ?? 0) + q.foilQty, addedAt: to?.addedAt ?? q.addedAt };
+              delete binders[from];
+            }
+            collection = putEntry(collection, cardId, withTotals(cardId, binders, e.addedAt));
+          }
           return { collection };
         }),
+      removeCards: (cardIds, binderId) =>
+        set((s) => {
+          let collection = s.collection;
+          for (const cardId of cardIds) {
+            const e = collection[cardId];
+            if (!e) continue;
+            if (!binderId) {
+              collection = putEntry(collection, cardId, null);
+              continue;
+            }
+            const binders = { ...e.binders };
+            delete binders[binderId];
+            collection = putEntry(collection, cardId, withTotals(cardId, binders, e.addedAt));
+          }
+          return { collection };
+        }),
+      adjustCopies: (cardId, binderId, delta) =>
+        set((s) => {
+          const e = s.collection[cardId];
+          const now = Date.now();
+          const b = e?.binders[binderId] ?? { qty: 0, foilQty: 0, addedAt: now };
+          const next =
+            delta > 0 ? { ...b, qty: b.qty + 1 } : b.qty > 0 ? { ...b, qty: b.qty - 1 } : { ...b, foilQty: Math.max(0, b.foilQty - 1) };
+          const entry = withTotals(cardId, { ...e?.binders, [binderId]: next }, e?.addedAt ?? now);
+          return { collection: putEntry(s.collection, cardId, entry) };
+        }),
+
+      createBinder: (name) => {
+        const id = uid();
+        set((s) => ({ binders: [...s.binders, { id, name, createdAt: Date.now() }] }));
+        return id;
+      },
+      renameBinder: (id, name) => set((s) => ({ binders: s.binders.map((b) => (b.id === id ? { ...b, name } : b)) })),
+      deleteBinder: (id, cards = {}) =>
+        set((s) => {
+          if (id === DEFAULT_BINDER_ID) return {};
+          const target = cards.moveTo && cards.moveTo !== id ? cards.moveTo : DEFAULT_BINDER_ID;
+          let collection = s.collection;
+          for (const [cardId, e] of Object.entries(s.collection)) {
+            const from = e.binders[id];
+            if (!from) continue;
+            const binders = { ...e.binders };
+            delete binders[id];
+            if (!cards.deleteCards) {
+              const to = e.binders[target];
+              binders[target] = { qty: (to?.qty ?? 0) + from.qty, foilQty: (to?.foilQty ?? 0) + from.foilQty, addedAt: to?.addedAt ?? from.addedAt };
+            }
+            collection = putEntry(collection, cardId, withTotals(cardId, binders, e.addedAt));
+          }
+          return {
+            collection,
+            binders: s.binders.filter((b) => b.id !== id),
+            scanBinderId: s.scanBinderId === id ? DEFAULT_BINDER_ID : s.scanBinderId,
+          };
+        }),
+      setScanBinder: (scanBinderId) => set({ scanBinderId }),
+      setScanAutoAdd: (scanAutoAdd) => set({ scanAutoAdd }),
+
+      queueCard: (cardId, optionIds, unsure) =>
+        set((s) => {
+          // Only back-to-back scans of the same card share a row, so copies scanned apart can
+          // be set to different printings independently.
+          const top = s.scanQueue[0];
+          if (top && top.cardId === cardId && !top.foil) {
+            const merged = { ...top, count: top.count + 1, optionIds: [...new Set([...top.optionIds, ...optionIds])], unsure: top.unsure || unsure };
+            return { scanQueue: [merged, ...s.scanQueue.slice(1)] };
+          }
+          return { scanQueue: [{ key: uid(), cardId, count: 1, foil: false, optionIds, unsure }, ...s.scanQueue] };
+        }),
+      updateQueueItem: (key, patch) =>
+        set((s) => ({
+          scanQueue: s.scanQueue
+            .map((q) => (q.key === key ? { ...q, ...patch } : q))
+            .filter((q) => q.count > 0),
+        })),
+      splitQueueItem: (key, n, patch) =>
+        set((s) => {
+          const i = s.scanQueue.findIndex((q) => q.key === key);
+          if (i < 0) return {};
+          const item = s.scanQueue[i];
+          const changed = { ...item, ...patch, unsure: undefined };
+          if (n >= item.count) return { scanQueue: s.scanQueue.map((q, j) => (j === i ? changed : q)) };
+          const queue = [...s.scanQueue];
+          queue.splice(i, 1, { ...item, count: item.count - n }, { ...changed, key: uid(), count: n });
+          return { scanQueue: queue };
+        }),
+      removeQueueItem: (key) => set((s) => ({ scanQueue: s.scanQueue.filter((q) => q.key !== key) })),
+      clearQueue: () => set({ scanQueue: [] }),
+      logScan: (entry) =>
+        set((s) => ({ scanHistory: [{ ...entry, id: uid(), at: Date.now() }, ...s.scanHistory].slice(0, SCAN_HISTORY_LIMIT) })),
+      clearScanHistory: () => set({ scanHistory: [] }),
+      commitQueue: (binderId) => {
+        const { scanQueue, addToCollection } = get();
+        for (const q of scanQueue) addToCollection(q.cardId, q.count, q.foil, binderId);
+        set({ scanQueue: [] });
+      },
 
       createDeck: (name) => {
         const id = uid();
@@ -104,15 +399,31 @@ export const useStore = create<State>()(
         const data = JSON.parse(json);
         set((s) => ({
           cardCache: { ...s.cardCache, ...(data.cardCache ?? {}) },
-          collection: data.collection ?? s.collection,
+          collection: data.collection ? upgradeCollection(data.collection) : s.collection,
+          binders: data.binders ? ensureDefaultBinder(data.binders) : s.binders,
           decks: data.decks ?? s.decks,
         }));
       },
     }),
     {
       name: 'arenabox-store',
-      version: 1,
-      storage: createJSONStorage(() => AsyncStorage),
+      version: 2,
+      storage: splitStorage(),
+      migrate: (persisted: any, version) => {
+        // v1 -> v2: binders. Existing cards go into Unsorted.
+        if (version < 2 && persisted) {
+          persisted.collection = upgradeCollection(persisted.collection);
+          persisted.binders = ensureDefaultBinder(persisted.binders);
+          persisted.scanBinderId = DEFAULT_BINDER_ID;
+        }
+        return persisted;
+      },
+      partialize: ({ tutorialOpen, syncStatus, ...rest }) => rest,
     }
   )
 );
+
+/** Requests left today, or undefined if unknown (never reported, or the limit has reset since). */
+export function requestsLeft(s: { dailyRemaining?: number; dailyRemainingAt?: number } = useStore.getState()) {
+  return sameQuotaDay(s.dailyRemainingAt) ? s.dailyRemaining : undefined;
+}
