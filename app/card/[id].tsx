@@ -1,51 +1,26 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { getCard, getCardPrice } from '../../src/api/tcgapi';
+import { DETAIL_LABELS } from '../../src/catalog/sync';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { Button, CardImage, Stepper, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 import { timeAgo } from '../../src/time';
 
-/** Saved prices younger than this are shown without a new lookup. */
-const PRICE_FRESH_MS = 12 * 60 * 60 * 1000;
-
 export default function CardDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { width } = useWindowDimensions();
-  const { apiKey, cardCache, cacheCards, collection, binders, setBinderQty, moveCard, addToCollection, decks, addToDeck } = useStore();
+  const { cardCache, collection, binders, setBinderQty, moveCard, addToCollection, decks, addToDeck } = useStore();
   const card = cardCache[id];
   const own = collection[id];
-  const [loading, setLoading] = useState(!card);
   /** Binder picker: add a copy to a binder, or move all copies out of one. */
   const [picker, setPicker] = useState<{ mode: 'add' } | { mode: 'move'; from: string } | null>(null);
-
-  // Refresh details + price on visit (2 requests), unless the saved price is recent.
-  useEffect(() => {
-    if (!apiKey) return setLoading(false);
-    if (card?.priceAt && Date.now() - card.priceAt < PRICE_FRESH_MS) return setLoading(false);
-    let cancelled = false;
-    (async () => {
-      try {
-        const fresh = await getCard(apiKey, id);
-        const price = await getCardPrice(apiKey, id).catch(() => undefined);
-        if (!cancelled) cacheCards([{ ...fresh, marketPrice: price ?? fresh.marketPrice ?? card?.marketPrice }]);
-      } catch {
-        /* keep cached copy */
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [id, apiKey]);
 
   if (!card)
     return (
       <View style={styles.screen}>
-        <Text style={styles.empty}>{loading ? 'Loading…' : 'Card not found. Add an API key in Settings.'}</Text>
+        <Text style={styles.empty}>Card not found. It may still be downloading; check Settings → Card Data.</Text>
       </View>
     );
 
@@ -81,7 +56,7 @@ export default function CardDetail() {
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
       <Stack.Screen options={{ title: card.name }} />
       <View style={{ alignItems: 'center' }}>
-        <CardImage card={card} width={Math.min(width - 64, 340)} />
+        <CardImage card={card} width={Math.min(width - 64, 340)} large />
       </View>
       <Text style={[styles.h1, { marginTop: 16 }]}>{card.name}</Text>
       <Text style={styles.muted}>
@@ -134,7 +109,7 @@ export default function CardDetail() {
           <Text style={styles.h2}>Details</Text>
           {attrs.map(([k, v]) => (
             <Text key={k} style={styles.text}>
-              <Text style={styles.muted}>{k}: </Text>
+              <Text style={styles.muted}>{DETAIL_LABELS[k] ?? k}: </Text>
               {String(v)}
             </Text>
           ))}
