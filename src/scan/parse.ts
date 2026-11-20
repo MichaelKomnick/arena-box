@@ -26,10 +26,10 @@ export function extractCardNumbers(text: string): string[] {
 
 /**
  * The short form "REZ-1-012" on its own, for when OCR garbles the set prefix
- * ("JE248TREZ-1-012"). Uses the last three letters before the dash, since
- * series codes are three letters.
+ * ("JE248TREZ-1-012"). Uses the three characters before the dash: series codes are
+ * three characters, starting with a letter (REZ, CGH, KJ8).
  */
-const SHORT_RE = /([A-Z]{3})\s*[-–—]\s*([0-9OIlS])\s*[-–—]\s*([0-9OIlS]{3})(?![0-9])/g;
+const SHORT_RE = /([A-Z][A-Z0-9]{2})\s*[-–—]\s*([0-9OIlS])\s*[-–—]\s*([0-9OIlS]{3})(?![0-9])/g;
 
 /** Extract candidate short numbers ("REZ-1-012") when the full number can't be read. */
 export function extractShortNumbers(text: string): string[] {
