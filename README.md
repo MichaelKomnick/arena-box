@@ -3,11 +3,10 @@
 A cross-platform (Android + iOS) app for Union Arena players, built with Expo / React Native.
 
 ## Features
-- **Card database search.** Searches the online Union Arena catalog (tcgapi.dev) by name or card number and shows images, rarity, set and market price.
-- **Collection inventory.** Tracks normal and foil counts per card, with totals, collection value, filters, sorting and a series filter.
+- **Card database.** The whole Union Arena catalog (about 7,000 cards) lives on the phone, downloaded from the [ArenaBox data service](https://arena-box-data.pages.dev/v1/manifest.json) and refreshed daily with TCGplayer market prices. Search by name, number or set as you type, even offline. No account or API key needed.
+- **Collection inventory.** Binders for each physical binder or box, per-binder counts, totals, collection value, filters, sorting, a series filter, multi-select to move or delete cards, and − / + on every card.
 - **Deck builder.** Checks the 50-card deck size, the 4-copy limit per card number, a single series, and trigger limits where the data has them. Shows which cards you're missing from your collection and lets you share a deck list.
-- **Camera scanner.** Reads the printed card number (e.g. `UA01BT/CGH-1-001`) on the device with Google ML Kit text recognition. It matches the number against your offline cache first and the API second, and adds the card to your collection automatically. It also has a foil toggle, a running session list with undo, and a printing picker when one number matches several cards.
-- **Offline sets.** Download a whole set once so you can search and scan instantly without using API requests.
+- **Camera scanner.** Reads the printed card number (e.g. `UA01BT/CGH-1-001`) on the device with Google ML Kit text recognition and matches it against the saved catalog. Adds cards straight into a chosen binder, or (Auto-Add off) into a review list first; flags cards whose printing (regular, box topper, promo) needs checking; keeps a scan history.
 - **Backup.** Export and import your collection and decks as JSON.
 
 ## Setup
@@ -26,7 +25,7 @@ A cross-platform (Android + iOS) app for Union Arena players, built with Expo / 
    ```bash
    npm i -g eas-cli && eas build --profile development --platform android
    ```
-4. In the app, open **Settings**, paste a free tcgapi.dev API key, and download the sets you own.
+4. Open the app with an internet connection once; it downloads the card catalog (about 0.5 MB) in the background.
 
 ## Running on an iPhone
 
@@ -69,12 +68,12 @@ eas build --profile development --platform ios            # install via the link
 app/(tabs)/        Search, Collection, Scan, Decks, Settings tabs (expo-router)
 app/card/[id].tsx  Card detail and collection counts
 app/deck/          Deck editor and add-cards modal
-src/api/tcgapi.ts  tcgapi.dev client (X-API-Key auth)
+src/catalog/       Catalog download from the data service, and the one-time move from old tcgapi.dev card IDs
 src/scan/          OCR text → card number parsing and identification
 src/store/         Persisted state (zustand + AsyncStorage)
 src/deck/          Deck legality rules
 ```
 
 ## Notes
-- The free API tier allows 100 requests a day. Search runs when you submit, not on every keystroke, and every fetched card is cached on the device.
-- Unofficial fan project, not affiliated with Bandai.
+- Card data comes from the companion `arena-box-data` repo: a daily job builds static JSON from [TCGCSV](https://tcgcsv.com) (TCGplayer data) and publishes it to Cloudflare Pages. The app checks a small manifest and downloads only the sets that changed, plus that day's prices.
+- Unofficial fan project, not affiliated with Bandai or TCGplayer.

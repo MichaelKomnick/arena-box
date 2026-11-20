@@ -42,7 +42,8 @@ export function Stepper({ value, onChange, label }: { value: number; onChange: (
   );
 }
 
-export function CardImage({ card, width }: { card?: Card; width: number }) {
+/** large: use TCGplayer's high-resolution image (card pages) instead of the 200 px thumbnail. */
+export function CardImage({ card, width, large }: { card?: Card; width: number; large?: boolean }) {
   const height = width * 1.4;
   if (!card?.imageUrl)
     return (
@@ -52,7 +53,8 @@ export function CardImage({ card, width }: { card?: Card; width: number }) {
         </Text>
       </View>
     );
-  return <Image source={card.imageUrl} style={{ width, height, borderRadius: 6 }} contentFit="cover" transition={150} />;
+  const uri = large ? card.imageUrl.replace('_200w', '_in_1000x1000') : card.imageUrl;
+  return <Image source={uri} style={{ width, height, borderRadius: 6 }} contentFit="cover" transition={150} />;
 }
 
 export function CardRow({

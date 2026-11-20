@@ -27,6 +27,8 @@ export function variantScore(c: Card): number {
   if (VARIANT_RE.test(`${c.name} ${c.rarity ?? ''} ${c.printing ?? ''}`)) score += 2;
   // Promo set prefixes (UAPR/UEPR).
   if (/^[A-Z]{2}PR\b|^[A-Z]{2}PR\//i.test(c.number)) score += 1;
+  // Release-event / pre-release copies of a card sold as separate products.
+  if (/release event|pre-?release/i.test(c.setName ?? '')) score += 1;
   return score;
 }
 
