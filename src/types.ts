@@ -15,6 +15,8 @@ export interface Card {
   attributes?: Record<string, unknown>;
   /** When marketPrice was last fetched (ms). */
   priceAt?: number;
+  /** 'feed' = from the ArenaBox data service; unset = older tcgapi.dev data (IDs differ). */
+  source?: 'feed';
 }
 
 /** Copies of one card in one binder. */
@@ -98,11 +100,8 @@ export interface SetSync {
   name: string;
   abbreviation?: string;
   releaseDate?: string;
-  /** card_count from the latest sets list. */
   cardCount?: number;
-  /** card_count when this set was last fully downloaded; differs from cardCount when cards were added. */
-  knownCount?: number;
+  /** The data service's fingerprint of this set's file; a new value means its cards changed. */
+  hash?: string;
   syncedAt?: number;
-  /** Last time this set's prices were refreshed. */
-  pricesAt?: number;
 }
