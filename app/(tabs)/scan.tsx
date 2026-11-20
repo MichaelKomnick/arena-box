@@ -345,30 +345,22 @@ export default function ScanScreen() {
     );
 
   const sessionKey = (x: Scanned) => `${x.binderId}:${x.card.id}${x.foil ? 'f' : ''}`;
+  // Same layout as the review list's rows (ScanReview): picture, name and details, then − count +.
   const renderSessionRow = ({ item }: { item: Scanned }) => (
     <View style={s.sessRow}>
-      <Pressable style={{ flex: 1 }} onPress={() => setChoosingRow(item)} accessibilityHint="Choose a different card or printing">
-        {/* Name and details wrap onto more lines rather than being cut off. */}
-        <Text style={s.sessName}>
-          {item.count}× {item.card.name}
-        </Text>
-        <Text style={[s.small, { color: item.unsure ? colors.warn : colors.muted }]}>
-          {item.unsure ? doubtLabel(item.unsure) : `${item.card.number} · Change ›`}
-          {item.binderId !== binderId ? ` · ${binders.find((b) => b.id === item.binderId)?.name ?? ''}` : ''}
-        </Text>
+      <Pressable style={s.rowMain} onPress={() => setChoosingRow(item)} accessibilityHint="Choose a different card or printing">
+        <CardImage card={item.card} width={30} />
+        <View style={{ flex: 1, marginLeft: 8 }}>
+          {/* Name and details wrap onto more lines rather than being cut off. */}
+          <Text style={s.sessName}>{item.card.name}</Text>
+          <Text style={[s.small, { color: item.unsure ? colors.warn : colors.muted }]}>
+            {item.unsure ? doubtLabel(item.unsure) : `${shortNumber(item.card.number)} · ${item.card.rarity ?? ''} · Change ›`}
+            {item.binderId !== binderId ? ` · ${binders.find((b) => b.id === item.binderId)?.name ?? ''}` : ''}
+          </Text>
+        </View>
       </Pressable>
       <Pressable
-        hitSlop={10}
-        accessibilityLabel={`Add another ${item.card.name}`}
-        onPress={() => {
-          addToCollection(item.card.id, 1, item.foil, item.binderId);
-          setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count + 1 } : x)));
-        }}
-      >
-        <Text style={[s.step, { color: colors.good }]}>+</Text>
-      </Pressable>
-      <Pressable
-        hitSlop={10}
+        hitSlop={8}
         accessibilityLabel={`Remove one ${item.card.name}`}
         onPress={() => {
           addToCollection(item.card.id, -1, item.foil, item.binderId);
@@ -376,6 +368,17 @@ export default function ScanScreen() {
         }}
       >
         <Text style={[s.step, { color: colors.bad }]}>−</Text>
+      </Pressable>
+      <Text style={s.count}>{item.count}</Text>
+      <Pressable
+        hitSlop={8}
+        accessibilityLabel={`Add another ${item.card.name}`}
+        onPress={() => {
+          addToCollection(item.card.id, 1, item.foil, item.binderId);
+          setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count + 1 } : x)));
+        }}
+      >
+        <Text style={[s.step, { color: colors.good }]}>+</Text>
       </Pressable>
     </View>
   );
@@ -573,4 +576,6 @@ const s = StyleSheet.create({
   small: { color: colors.text, fontSize: 12 },
   sessRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 5, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   sessName: { color: colors.text, fontWeight: '600' },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center' },
+  count: { color: colors.text, fontWeight: '700', minWidth: 18, textAlign: 'center' },
 });
