@@ -1,178 +1,180 @@
 /**
- * On-device catalog sync. Each app open costs about 2–3 requests:
- *   1. one sets-list request to spot new sets or cards added to a set,
- *   2. download of any new/changed sets (and, at first, the whole catalog,
- *      spread over several opens so scanning always has requests left),
- *   3. a price refresh for the owned set whose prices are oldest.
- * Scanning and search then work from the saved catalog with no requests.
+ * On-device catalog, downloaded from the ArenaBox data service (arena-box-data repo),
+ * a set of static files on Cloudflare rebuilt daily from tcgcsv.com (TCGplayer data).
+ *
+ * Each sync reads the small manifest, then downloads only the sets whose fingerprint
+ * changed and, if it changed, the prices file. There's no key and no request limit.
+ * Scanning and search work entirely from the saved catalog.
  */
-import { ApiError, isQuotaError, listSetCards, listSets } from '../api/tcgapi';
-import { quotaMessage } from '../api/quota';
-import { requestsLeft, useStore } from '../store/useStore';
+import { seriesFromNumber } from '../scan/parse';
+import { useStore } from '../store/useStore';
 import type { Card, SetSync } from '../types';
+import { buildIdMap } from './migrate';
 
-/** Requests always left free for scanning, search and card pages. */
-const RESERVE = 25;
-/** Most requests one app open spends on downloading the catalog. */
-const MAX_PER_OPEN = 40;
-/** Don't re-check the sets list more often than this (e.g. quick relaunches). */
+export const CATALOG_BASE = 'https://arena-box-data.pages.dev/v1';
+/** Manifest format this app understands. */
+const FORMAT = 1;
+/** Don't re-check more often than this (quick relaunches, coming back to the app). */
 const CHECK_EVERY_MS = 10 * 60 * 1000;
-/** Refresh an owned set's prices on open when they're older than this. */
-const PRICE_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+/** Save downloaded cards in batches: the catalog is large, and each save rewrites it. */
+const SAVE_EVERY_SETS = 20;
 
-let running: Promise<void> | null = null;
+interface FeedSet {
+  id: string;
+  name: string;
+  abbreviation: string | null;
+  releaseDate: string | null;
+  cardCount: number;
+  file: string;
+  hash: string;
+}
+interface Manifest {
+  format: number;
+  sourceUpdatedAt: string;
+  cardCount: number;
+  sets: FeedSet[];
+  prices: { file: string; hash: string; count: number };
+}
+interface FeedCard {
+  id: string;
+  name: string;
+  number: string;
+  rarity: string | null;
+  image: string | null;
+  url: string | null;
+  [attr: string]: unknown;
+}
 
 const st = () => useStore.getState();
+let running: Promise<void> | null = null;
 
-class OutOfBudget extends Error {}
-
-/** Spend one request if the day's budget allows. */
-function budget(used: { n: number }, limit: number, reserve = RESERVE) {
-  const left = requestsLeft();
-  if (used.n >= limit || (left != null && left <= reserve)) throw new OutOfBudget();
-  used.n += 1;
+async function getJson<T>(path: string): Promise<T> {
+  const res = await fetch(`${CATALOG_BASE}/${path}`, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
 }
 
-/** Download every card in a set (one request per 100 cards) and save it. */
-async function downloadSet(apiKey: string, set: SetSync, used: { n: number }, limit: number, reserve?: number) {
-  const cards: Card[] = [];
-  for (let page = 1; page < 30; page++) {
-    budget(used, limit, reserve);
-    const res = await listSetCards(apiKey, set.id, page);
-    st().setDailyRemaining(res.dailyRemaining);
-    cards.push(...res.items.map((c) => ({ ...c, setId: c.setId ?? set.id, setName: c.setName ?? set.name })));
-    if (!res.hasMore) break;
-  }
-  // One save per set, not per page: the catalog is large.
-  st().cacheCards(cards);
-  const now = Date.now();
-  st().updateSetSync(set.id, { knownCount: set.cardCount, syncedAt: now, pricesAt: now });
-  return cards.length;
-}
+/** "2026-11-20T20:06:21+0000" -> ms (Hermes needs the "+00:00" form). */
+export const parseSourceTime = (iso: string) => Date.parse(iso.replace(/([+-]\d\d)(\d\d)$/, '$1:$2'));
 
-/** Sets that hold cards in the collection. */
-function ownedSetIds(): Set<string> {
-  const { collection, cardCache } = st();
-  const ids = new Set<string>();
-  for (const id of Object.keys(collection)) {
-    const setId = cardCache[id]?.setId;
-    if (setId) ids.add(setId);
-  }
-  return ids;
-}
+const DETAIL_KEYS = ['series', 'type', 'energy', 'ap', 'bp', 'generatedEnergy', 'activationEnergy', 'trigger', 'affinities', 'text'];
+/** Labels for card details on the card page. */
+export const DETAIL_LABELS: Record<string, string> = {
+  series: 'Series',
+  type: 'Card type',
+  energy: 'Required energy',
+  ap: 'AP cost',
+  bp: 'BP',
+  generatedEnergy: 'Generated energy',
+  activationEnergy: 'Activation energy',
+  trigger: 'Trigger',
+  affinities: 'Affinities',
+  text: 'Effect',
+};
 
-/** A set needs downloading if it never was, or the sets list now shows more cards. */
-const needsDownload = (x: SetSync) => !x.syncedAt || (x.cardCount != null && x.cardCount !== x.knownCount);
+function toCard(c: FeedCard, set: FeedSet): Card {
+  const attributes: Record<string, unknown> = {};
+  for (const k of DETAIL_KEYS) if (c[k] != null && c[k] !== '') attributes[k] = c[k];
+  return {
+    id: c.id,
+    name: c.name,
+    number: c.number,
+    rarity: c.rarity ?? undefined,
+    imageUrl: c.image ?? undefined,
+    setId: set.id,
+    setName: set.name,
+    series: seriesFromNumber(c.number),
+    tcgplayerUrl: c.url ?? undefined,
+    attributes,
+    source: 'feed',
+  };
+}
 
 export function catalogProgress() {
-  const sets = Object.values(st().catalogSets);
-  const done = sets.filter((x) => !needsDownload(x)).length;
-  return { total: sets.length, done, complete: sets.length > 0 && done === sets.length };
+  const { catalogSets, catalogSourceAt } = st();
+  const total = Object.keys(catalogSets).length;
+  return { total, complete: total > 0 && !!catalogSourceAt };
 }
 
 /** Whether search and scanning can rely on the saved catalog alone. */
 export const catalogComplete = () => catalogProgress().complete;
 
 async function runSync(force: boolean) {
-  const { apiKey, setSyncStatus } = st();
-  if (!apiKey) return;
-  const used = { n: 0 };
+  const { setSyncStatus, setCatalogState } = st();
+  if (!force && Date.now() - (st().catalogCheckedAt ?? 0) < CHECK_EVERY_MS && catalogComplete()) return;
   try {
-    // 1. New sets / new cards in a set.
-    const checkedAt = st().catalogCheckedAt ?? 0;
-    if (force || Date.now() - checkedAt > CHECK_EVERY_MS) {
-      setSyncStatus({ running: true, message: 'Checking for new cards…' });
-      budget(used, MAX_PER_OPEN);
-      const all = [];
-      for (let page = 1; page < 10; page++) {
-        const res = await listSets(apiKey, page);
-        st().setDailyRemaining(res.dailyRemaining);
-        all.push(...res.items);
-        if (!res.hasMore) break;
-        budget(used, MAX_PER_OPEN);
-      }
-      st().setCatalogSets(all);
+    setSyncStatus({ running: true, message: 'Checking for new cards…' });
+    const manifest = await getJson<Manifest>('manifest.json');
+    if (manifest.format !== FORMAT) {
+      setSyncStatus({ running: false, message: 'The card data has a newer format. Update ArenaBox to get new cards.' });
+      return;
     }
 
-    // 2. Download what's missing: sets you own cards from first, then newest.
-    const owned = ownedSetIds();
-    const todo = Object.values(st().catalogSets)
-      .filter(needsDownload)
-      .sort((a, b) => Number(owned.has(b.id)) - Number(owned.has(a.id)) || (b.releaseDate ?? '').localeCompare(a.releaseDate ?? ''));
-    for (const x of todo) {
-      const p = catalogProgress();
-      setSyncStatus({ running: true, message: `Downloading ${x.name} (${p.done + 1} of ${p.total} sets)…` });
-      await downloadSet(apiKey, x, used, MAX_PER_OPEN);
+    // Sets whose file changed since the last download (all of them the first time).
+    const known = st().catalogSets;
+    const changed = manifest.sets.filter((s) => known[s.id]?.hash !== s.hash);
+    let pending: Card[] = [];
+    const done: Record<string, SetSync> = {};
+    const save = () => {
+      if (pending.length) st().cacheCards(pending);
+      pending = [];
+      setCatalogState({ catalogSets: { ...st().catalogSets, ...done } });
+    };
+    for (const [i, s] of changed.entries()) {
+      setSyncStatus({ running: true, message: `Downloading card data (${i + 1} of ${changed.length} sets)…` });
+      const body = await getJson<{ cards: FeedCard[] }>(s.file);
+      pending.push(...body.cards.map((c) => toCard(c, s)));
+      done[s.id] = { id: s.id, name: s.name, abbreviation: s.abbreviation ?? undefined, releaseDate: s.releaseDate ?? undefined, cardCount: s.cardCount, hash: s.hash, syncedAt: Date.now() };
+      if ((i + 1) % SAVE_EVERY_SETS === 0) save();
     }
+    save();
 
-    // 3. Prices: refresh the owned set with the oldest prices.
-    const stale = Object.values(st().catalogSets)
-      .filter((x) => owned.has(x.id) && x.syncedAt && Date.now() - (x.pricesAt ?? 0) > PRICE_MAX_AGE_MS)
-      .sort((a, b) => (a.pricesAt ?? 0) - (b.pricesAt ?? 0))[0];
-    if (stale) {
-      setSyncStatus({ running: true, message: `Updating ${stale.name} prices…` });
-      await downloadSet(apiKey, stale, used, used.n + 3);
+    // Prices change daily; one small file covers every card.
+    if (changed.length || st().pricesHash !== manifest.prices.hash) {
+      setSyncStatus({ running: true, message: 'Updating prices…' });
+      const body = await getJson<{ prices: Record<string, { normal?: number; foil?: number }> }>(manifest.prices.file);
+      const prices: Record<string, number | undefined> = {};
+      for (const [id, p] of Object.entries(body.prices)) prices[id] = p.normal ?? p.foil;
+      st().applyPrices(prices, parseSourceTime(manifest.sourceUpdatedAt));
     }
-    setSyncStatus({ running: false, message: syncSummary() });
+    setCatalogState({ catalogCheckedAt: Date.now(), catalogSourceAt: manifest.sourceUpdatedAt, pricesHash: manifest.prices.hash });
+
+    if (st().needsIdMigration) migrateSavedCards();
+    setSyncStatus({ running: false, message: `Card data up to date: ${manifest.cardCount.toLocaleString()} cards.` });
   } catch (e) {
-    let message: string;
-    if (e instanceof OutOfBudget) message = `${syncSummary()} Paused to save requests for scanning; continues next time you open the app.`;
-    else if (isQuotaError(e)) {
-      st().setDailyRemaining(0);
-      message = quotaMessage(`${syncSummary()} The download picks up after that.`);
-    } else message = `Sync stopped: ${e instanceof ApiError ? e.message : 'network error'}.`;
-    setSyncStatus({ running: false, message });
+    setSyncStatus({
+      running: false,
+      message: catalogComplete()
+        ? "Couldn't check for new cards (no connection?). Cards saved on your phone still work."
+        : "Couldn't download card data (no connection?). It will try again next time you open the app.",
+    });
   }
-}
-
-function syncSummary() {
-  const p = catalogProgress();
-  return p.complete ? 'Catalog up to date.' : `${p.done} of ${p.total} sets downloaded.`;
-}
-
-/** Run the sync (no-op if one is already running). force: re-check the sets list now. */
-export function syncCatalog(force = false) {
-  if (!running) running = runSync(force).finally(() => (running = null));
-  return running;
-}
-
-/** Sets (and request cost) needed to refresh prices for these cards. */
-export function priceRefreshPlan(cardIds: string[]) {
-  const { cardCache, catalogSets } = st();
-  const setIds = new Set<string>();
-  for (const id of cardIds) {
-    const setId = cardCache[id]?.setId;
-    if (setId) setIds.add(setId);
-  }
-  const sets = [...setIds].map((id) => catalogSets[id] ?? { id, name: cardCache[cardIds.find((c) => cardCache[c]?.setId === id)!]?.setName ?? 'Set' });
-  const requests = sets.reduce((a, x) => a + Math.max(1, Math.ceil((x.cardCount ?? 100) / 100)), 0);
-  return { sets, requests };
 }
 
 /**
- * Refresh prices for the given cards now (the "Update prices" button).
- * Uses a small reserve instead of the usual one, since the user asked for it.
+ * One-time move of cards saved from tcgapi.dev to the data service's IDs. Cards that
+ * can't be matched stay as they are (still shown, just without new prices).
  */
-export async function refreshPrices(cardIds: string[]): Promise<string> {
-  const { apiKey } = st();
-  if (!apiKey) return 'Add a tcgapi.dev key in Settings to update prices.';
-  const { sets } = priceRefreshPlan(cardIds);
-  const used = { n: 0 };
-  let done = 0;
-  try {
-    for (const x of sets) {
-      if (!st().catalogSets[x.id]) st().setCatalogSets([{ id: x.id, name: x.name }]);
-      await downloadSet(apiKey, st().catalogSets[x.id], used, 500, 2);
-      done++;
-    }
-    return `Prices updated for ${done} set${done === 1 ? '' : 's'}.`;
-  } catch (e) {
-    if (e instanceof OutOfBudget || isQuotaError(e)) {
-      if (isQuotaError(e)) st().setDailyRemaining(0);
-      return isQuotaError(e) || requestsLeft() === 0
-        ? quotaMessage(`Prices were updated for ${done} of ${sets.length} sets.`)
-        : `Prices were updated for ${done} of ${sets.length} sets. The rest are held back to keep a few lookups for scanning.`;
-    }
-    return `Price update stopped: ${e instanceof ApiError ? e.message : 'network error'}.`;
-  }
+function migrateSavedCards() {
+  const { cardCache, collection, decks, scanQueue, scanHistory } = st();
+  const all = Object.values(cardCache);
+  const oldCards = all.filter((c) => c.source !== 'feed');
+  const { map, unmatched } = buildIdMap(oldCards, all.filter((c) => c.source === 'feed'));
+  // Keep unmatched old cards that something still refers to; drop the rest.
+  const used = new Set<string>([
+    ...Object.keys(collection),
+    ...decks.flatMap((d) => Object.keys(d.cards)),
+    ...scanQueue.flatMap((q) => [q.cardId, ...q.optionIds]),
+    ...scanHistory.map((h) => h.cardId),
+  ]);
+  const keep = new Set(unmatched.filter((c) => used.has(c.id)).map((c) => c.id));
+  st().remapCardIds(map, oldCards.filter((c) => !keep.has(c.id)).map((c) => c.id));
+  st().setCatalogState({ needsIdMigration: false });
+  if (__DEV__) console.log(`[catalog] moved ${Object.keys(map).length} saved cards to new IDs; ${keep.size} unmatched kept`);
+}
+
+/** Run the sync (no-op if one is already running). force: check now even if checked recently. */
+export function syncCatalog(force = false) {
+  if (!running) running = runSync(force).finally(() => (running = null));
+  return running;
 }

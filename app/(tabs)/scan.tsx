@@ -6,14 +6,13 @@ import { router } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { resetLabel } from '../../src/api/quota';
-import { isQuotaError } from '../../src/api/tcgapi';
+import { catalogComplete } from '../../src/catalog/sync';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { ScanReview } from '../../src/components/ScanReview';
 import { Button, CardImage, styles as ui } from '../../src/components/ui';
 import { identifyFromText, ScanResult } from '../../src/scan/identify';
 import { candidateNameLines, readCardNumbers, shortNumber } from '../../src/scan/parse';
-import { requestsLeft, useStore } from '../../src/store/useStore';
+import { useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 import type { Card, Doubt } from '../../src/types';
 import { pickPrinting } from '../../src/scan/printings';
@@ -22,11 +21,10 @@ import { CardEditor, doubtLabel, ScanEdit } from '../../src/components/ScanRevie
 const SCAN_INTERVAL_MS = 1200;
 const SCAN_PICTURE_SIZE = '1920x1080';
 /** What the card outline shows: its color says what the scanner is doing right now. */
-type GuideKind = 'idle' | 'reading' | 'online' | 'found' | 'pick' | 'missing';
+type GuideKind = 'idle' | 'reading' | 'found' | 'pick' | 'missing';
 const GUIDE_COLORS: Record<GuideKind, string> = {
   idle: 'rgba(255,255,255,0.75)',
   reading: colors.warn,
-  online: '#4aa8ff',
   found: colors.good,
   pick: colors.warn,
   missing: colors.bad,
@@ -90,8 +88,10 @@ export default function ScanScreen() {
   const auto = useStore((s) => s.scanAutoAdd);
   const setAuto = useStore((s) => s.setScanAutoAdd);
   const queueCard = useStore((s) => s.queueCard);
-  // Out of online lookups: scanning still works against the saved catalog.
-  const offline = useStore((s) => requestsLeft(s) === 0);
+  // Card data still downloading (first launch, or offline before the first download).
+  const syncStatus = useStore((s) => s.syncStatus);
+  useStore((s) => s.catalogSourceAt); // re-render when the catalog finishes
+  const catalogReady = catalogComplete();
   const logScan = useStore((s) => s.logScan);
   const [scanning, setScanning] = useState(true);
   const [status, setStatus] = useState('Point the camera at a card. Keep the card number (bottom left) in view.');
@@ -209,7 +209,7 @@ export default function ScanScreen() {
       }
 
       if (!held.current) setGuide(sawText ? 'reading' : 'idle', sawText ? 'Reading… keep the card number (bottom left) in view' : IDLE_GUIDE.label);
-      const result = await identifyFromText(ocr.text, { onOnline: () => setGuide('online', 'Looking it up online…') });
+      const result = await identifyFromText(ocr.text);
 
       if (h && held.current) {
         // No clean number read this time. A partly-read number pointing at a
@@ -239,21 +239,21 @@ export default function ScanScreen() {
       const confirmedMiss = attempts.current >= MAX_ATTEMPTS;
       if (result.matches.length) setNotice(null); // recognized after all: clear any warning
 
-      if (confirmedMiss && offline) {
-        // A card is clearly in view but isn't saved and can't be looked up: say so plainly,
+      if (confirmedMiss && !catalogReady) {
+        // A card is clearly in view but the catalog hasn't finished downloading: say so plainly,
         // once per card, so it doesn't look like the scanner can't see it.
         const key = result.number ? shortNumber(result.number) : candidateNameLines(ocr.text)[0] ?? 'card';
         const recent = lastNotice.current;
         if (!(recent && recent.key === key && Date.now() - recent.at < 60_000)) {
           lastNotice.current = { key, at: Date.now() };
           setNotice({
-            title: "Sorry, this card isn't saved on your phone yet",
-            body: `Online lookups are used up for today. Try this card again ${resetLabel()}, when they refresh.`,
+            title: "Card data is still downloading",
+            body: 'This card may not be saved on your phone yet. Connect to the internet and it will finish downloading; then try again.',
           });
         }
       }
       if (!result.matches.length) {
-        if (confirmedMiss) setGuide('missing', offline ? 'Not saved on your phone yet' : result.number ? `Card not found (${result.number})` : "Can't read this card");
+        if (confirmedMiss) setGuide('missing', !catalogReady ? 'Card data still downloading' : result.number ? `Card not found (${result.number})` : "Can't read this card");
         else setGuide(sawText ? 'reading' : 'idle', sawText ? 'Reading… keep the card number (bottom left) in view' : IDLE_GUIDE.label);
         if (!confirmedMiss) {
           setStatus(sawText ? `Reading the card… (try ${attempts.current} of ${MAX_ATTEMPTS})` : 'Point the camera at a card. Keep the card number (bottom left) in view.');
@@ -262,9 +262,9 @@ export default function ScanScreen() {
         setStatus(
           !result.number
             ? "Couldn't read this card. Try moving closer or tapping the screen to focus."
-            : offline
-              ? `Read ${result.number}, but it isn't saved on your phone yet. It can be looked up once lookups return.`
-              : `Read ${result.number} but no card matched. Try again or search manually.`
+            : !catalogReady
+              ? `Read ${result.number}, but card data is still downloading.`
+              : `Read ${result.number}, but no card has that number. Very new cards appear a day after release; or try search.`
         );
         return false;
       }
@@ -301,16 +301,14 @@ export default function ScanScreen() {
         setStatus('Matched by name: pick the right card');
       }
     } catch (e: any) {
-      if (isQuotaError(e)) useStore.getState().setDailyRemaining(0);
-      // Don't turn red on one failed lookup; the next scans confirm whether the card is really missing.
-      setGuide('reading', isQuotaError(e) ? 'Reading… checking cards saved on your phone' : 'Scan error, trying again');
-      setStatus(isQuotaError(e) ? 'No online match. Try another angle, or search for this card later.' : `Scan error: ${e?.message ?? e}`);
+      setGuide('reading', 'Scan error, trying again');
+      setStatus(`Scan error: ${e?.message ?? e}`);
     } finally {
       if (uri) FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
       busy.current = false;
     }
     return false;
-  }, [auto, commit, queueCard, logScan, offline, setGuide]);
+  }, [auto, commit, queueCard, logScan, catalogReady, setGuide]);
 
   // Leaving the Scan tab ends the session; past scans stay in Scan history.
   useEffect(() => {
@@ -465,10 +463,10 @@ export default function ScanScreen() {
         </Pressable>
 
         <View style={s.panel}>
-          {offline ? (
+          {!catalogReady ? (
             <View style={s.offline}>
               <Text style={s.offlineTxt}>
-                📴 Offline scanning: matching against cards saved on your phone. Online lookups return {resetLabel()}.
+                ⏳ {syncStatus.running ? syncStatus.message ?? 'Downloading card data…' : 'Card data needs to download before scanning. Connect to the internet.'}
               </Text>
             </View>
           ) : null}

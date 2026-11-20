@@ -1,9 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { persist, PersistStorage } from 'zustand/middleware';
-import { sameQuotaDay } from '../api/quota';
 import { normalizeNumber, shortNumber } from '../scan/parse';
-import type { Binder, BinderQty, Card, CardSet, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
+import type { Binder, BinderQty, Card, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
 
 /** Oldest scans drop off past this many, to keep saved data small. */
 const SCAN_HISTORY_LIMIT = 2000;
@@ -13,23 +12,26 @@ const SCAN_HISTORY_LIMIT = 2000;
  * only when it changes, so a scan or count change doesn't rewrite megabytes.
  * Older saves kept everything under one key; that still loads.
  */
+/**
+ * zustand hides errors while loading saved data (reading it or upgrading its format),
+ * and the next save would then overwrite that data with an empty collection. After any
+ * such error, saving is paused for the session so the stored data stays intact.
+ */
+let loadFailed = false;
+
 function splitStorage(): PersistStorage<any> {
   let lastCards: unknown;
   return {
     getItem: async (name) => {
-      const raw = await AsyncStorage.getItem(name);
-      if (!raw) return null;
-      const data = JSON.parse(raw);
-      const cards = await AsyncStorage.getItem(`${name}:cards`);
-      if (cards && data?.state) {
-        data.state.cardCache = JSON.parse(cards);
-        lastCards = data.state.cardCache;
+      try {
+        return await load(name);
+      } catch (e) {
+        loadFailed = true;
+        throw e;
       }
-      // Without a separate cards key (older save), lastCards stays unset so the
-      // first save writes the cards out before the main key drops them.
-      return data;
     },
     setItem: async (name, value) => {
+      if (loadFailed) return;
       const { cardCache, ...rest } = value.state;
       if (cardCache !== lastCards) {
         lastCards = cardCache;
@@ -41,6 +43,20 @@ function splitStorage(): PersistStorage<any> {
       await AsyncStorage.multiRemove([name, `${name}:cards`]);
     },
   };
+
+  async function load(name: string) {
+    const raw = await AsyncStorage.getItem(name);
+    if (!raw) return null;
+    const data = JSON.parse(raw);
+    const cards = await AsyncStorage.getItem(`${name}:cards`);
+    if (cards && data?.state) {
+      data.state.cardCache = JSON.parse(cards);
+      lastCards = data.state.cardCache;
+    }
+    // Without a separate cards key (older save), lastCards stays unset so the
+    // first save writes the cards out before the main key drops them.
+    return data;
+  }
 }
 
 /** Every card lives in a binder; this one always exists and can't be deleted. */
@@ -86,8 +102,7 @@ function ensureDefaultBinder(binders: Binder[] | undefined): Binder[] {
 }
 
 interface State {
-  apiKey: string;
-  /** Every card we've ever fetched, so browsing/scanning works offline and saves API quota. */
+  /** The Union Arena catalog saved on the phone (from the data service), so scanning and search work offline. */
   cardCache: Record<string, Card>;
   collection: Record<string, CollectionEntry>;
   binders: Binder[];
@@ -100,28 +115,29 @@ interface State {
   /** Every scan, newest first. */
   scanHistory: ScanLogEntry[];
   decks: Deck[];
-  dailyRemaining?: number;
-  /** When dailyRemaining was reported; the count is stale after the next midnight UTC. */
-  dailyRemainingAt?: number;
-  /** On-device catalog: every set and how far it's downloaded. */
+  /** On-device catalog from the ArenaBox data service: each set and its file fingerprint. */
   catalogSets: Record<string, SetSync>;
-  /** Last time the sets list was checked for new sets/cards. */
+  /** Last time the data service was checked for updates (ms). */
   catalogCheckedAt?: number;
+  /** When the data service's source (tcgcsv/TCGplayer) last updated, ISO time. */
+  catalogSourceAt?: string;
+  /** Fingerprint of the prices file last applied. */
+  pricesHash?: string;
+  /** Cards saved from tcgapi.dev still need moving to the data service's IDs. */
+  needsIdMigration?: boolean;
   /** What the background catalog sync is doing (not saved). */
   syncStatus: { running: boolean; message?: string };
-  /** The first-launch API key tutorial was finished or skipped. */
-  onboardingDone: boolean;
-  /** Whether the API key tutorial is showing (not persisted). */
-  tutorialOpen: boolean;
 
-  openTutorial: () => void;
-  /** Close the tutorial and remember that the user has seen it. */
-  closeTutorial: () => void;
-  setApiKey: (k: string) => void;
-  setDailyRemaining: (n?: number) => void;
   cacheCards: (cards: Card[]) => void;
-  setCatalogSets: (sets: CardSet[]) => void;
-  updateSetSync: (id: string, patch: Partial<SetSync>) => void;
+  /** Record catalog sync results (set fingerprints, check time, source time…). */
+  setCatalogState: (patch: Partial<Pick<State, 'catalogSets' | 'catalogCheckedAt' | 'catalogSourceAt' | 'pricesHash' | 'needsIdMigration'>>) => void;
+  /** Apply today's prices (card id -> market price) in one update. */
+  applyPrices: (prices: Record<string, number | undefined>, at: number) => void;
+  /**
+   * Move saved data from old card IDs to new ones (collection, decks, review list,
+   * history) and drop the listed old cards from the card cache.
+   */
+  remapCardIds: (map: Record<string, string>, dropIds: string[]) => void;
   setSyncStatus: (status: { running: boolean; message?: string }) => void;
   findCachedByNumber: (number: string) => Card[];
 
@@ -173,7 +189,6 @@ const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 export const useStore = create<State>()(
   persist(
     (set, get) => ({
-      apiKey: '',
       cardCache: {},
       catalogSets: {},
       syncStatus: { running: false },
@@ -184,13 +199,6 @@ export const useStore = create<State>()(
       scanQueue: [],
       scanHistory: [],
       decks: [],
-      onboardingDone: false,
-      tutorialOpen: false,
-
-      openTutorial: () => set({ tutorialOpen: true }),
-      closeTutorial: () => set({ tutorialOpen: false, onboardingDone: true }),
-      setApiKey: (apiKey) => set({ apiKey: apiKey.trim() }),
-      setDailyRemaining: (dailyRemaining) => dailyRemaining !== undefined && set({ dailyRemaining, dailyRemainingAt: Date.now() }),
 
       cacheCards: (cards) =>
         set((s) => {
@@ -203,16 +211,43 @@ export const useStore = create<State>()(
           return { cardCache };
         }),
 
-      setCatalogSets: (sets) =>
+      setCatalogState: (patch) => set(patch),
+      applyPrices: (prices, at) =>
         set((s) => {
-          const catalogSets = { ...s.catalogSets };
-          for (const x of sets) {
-            catalogSets[x.id] = { ...catalogSets[x.id], id: x.id, name: x.name, abbreviation: x.abbreviation, releaseDate: x.releaseDate, cardCount: x.cardCount };
+          const cardCache = { ...s.cardCache };
+          for (const [id, price] of Object.entries(prices)) {
+            const c = cardCache[id];
+            if (c) cardCache[id] = { ...c, marketPrice: price, priceAt: at };
           }
-          return { catalogSets, catalogCheckedAt: Date.now() };
+          return { cardCache };
         }),
-      updateSetSync: (id, patch) =>
-        set((s) => (s.catalogSets[id] ? { catalogSets: { ...s.catalogSets, [id]: { ...s.catalogSets[id], ...patch } } } : {})),
+      remapCardIds: (map, dropIds) =>
+        set((s) => {
+          const to = (id: string) => map[id] ?? id;
+          // Collection: two old cards can land on one new card; add their copies together.
+          const collection: Record<string, CollectionEntry> = {};
+          for (const e of Object.values(s.collection)) {
+            const id = to(e.cardId);
+            const prev = collection[id];
+            const binders: Record<string, BinderQty> = { ...prev?.binders };
+            for (const [bid, q] of Object.entries(e.binders)) {
+              const b = binders[bid];
+              binders[bid] = b ? { qty: b.qty + q.qty, foilQty: b.foilQty + q.foilQty, addedAt: Math.min(b.addedAt, q.addedAt) } : q;
+            }
+            const entry = withTotals(id, binders, Math.min(prev?.addedAt ?? e.addedAt, e.addedAt));
+            if (entry) collection[id] = entry;
+          }
+          const decks = s.decks.map((d) => {
+            const cards: Record<string, number> = {};
+            for (const [id, n] of Object.entries(d.cards)) cards[to(id)] = (cards[to(id)] ?? 0) + n;
+            return { ...d, cards };
+          });
+          const scanQueue = s.scanQueue.map((q) => ({ ...q, cardId: to(q.cardId), optionIds: [...new Set(q.optionIds.map(to))] }));
+          const scanHistory = s.scanHistory.map((h) => ({ ...h, cardId: to(h.cardId) }));
+          const cardCache = { ...s.cardCache };
+          for (const id of dropIds) delete cardCache[id];
+          return { collection, decks, scanQueue, scanHistory, cardCache };
+        }),
       setSyncStatus: (syncStatus) => set({ syncStatus }),
 
       findCachedByNumber: (number) => {
@@ -399,6 +434,8 @@ export const useStore = create<State>()(
         const data = JSON.parse(json);
         set((s) => ({
           cardCache: { ...s.cardCache, ...(data.cardCache ?? {}) },
+          // Older backups use tcgapi.dev card IDs; move them on the next sync.
+          needsIdMigration: s.needsIdMigration || Object.values(data.cardCache ?? {}).some((c: any) => c?.source !== 'feed'),
           collection: data.collection ? upgradeCollection(data.collection) : s.collection,
           binders: data.binders ? ensureDefaultBinder(data.binders) : s.binders,
           decks: data.decks ?? s.decks,
@@ -407,7 +444,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'arenabox-store',
-      version: 2,
+      version: 3,
       storage: splitStorage(),
       migrate: (persisted: any, version) => {
         // v1 -> v2: binders. Existing cards go into Unsorted.
@@ -416,14 +453,23 @@ export const useStore = create<State>()(
           persisted.binders = ensureDefaultBinder(persisted.binders);
           persisted.scanBinderId = DEFAULT_BINDER_ID;
         }
+        // v2 -> v3: card data comes from the ArenaBox data service instead of tcgapi.dev.
+        // Drop the key and request counts, restart the catalog, and move saved cards to
+        // the new IDs once the catalog has downloaded.
+        if (version < 3 && persisted) {
+          for (const k of ['apiKey', 'dailyRemaining', 'dailyRemainingAt', 'onboardingDone']) delete persisted[k];
+          persisted.catalogSets = {};
+          delete persisted.catalogCheckedAt;
+          persisted.needsIdMigration = Object.keys(persisted.cardCache ?? {}).length > 0;
+        }
         return persisted;
       },
-      partialize: ({ tutorialOpen, syncStatus, ...rest }) => rest,
+      partialize: ({ syncStatus, ...rest }) => rest,
+      onRehydrateStorage: () => (_state, error) => {
+        if (!error) return;
+        loadFailed = true;
+        console.error('[store] Could not load saved data; saving is paused so it is not overwritten.', error);
+      },
     }
   )
 );
-
-/** Requests left today, or undefined if unknown (never reported, or the limit has reset since). */
-export function requestsLeft(s: { dailyRemaining?: number; dailyRemainingAt?: number } = useStore.getState()) {
-  return sameQuotaDay(s.dailyRemainingAt) ? s.dailyRemaining : undefined;
-}
