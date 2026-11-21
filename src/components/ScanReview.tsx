@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { baseName, shortNumber } from '../scan/parse';
-import { variantScore } from '../scan/printings';
+import { printingLabel, variantScore } from '../scan/printings';
 import { useStore } from '../store/useStore';
 import { colors, formatPrice } from '../theme';
 import type { Card, Doubt, QueueItem } from '../types';
@@ -113,6 +113,7 @@ export function CardEditor({
                 <CardImage card={c} width={w - 6} />
               </View>
               <Text style={s.chooseName}>{c.name}</Text>
+              <Text style={[ui.muted, { color: colors.warn, fontWeight: '700' }]}>{printingLabel(c)}</Text>
               <Text style={ui.muted}>{c.number}</Text>
               <Text style={ui.muted}>
                 {c.rarity ?? ''} {formatPrice(c.marketPrice)}
@@ -207,7 +208,7 @@ export function ScanReview({
             {/* Name and details wrap onto more lines rather than being cut off. */}
             <Text style={s.name}>{card.name}</Text>
             <Text style={[s.small, { color: item.unsure ? colors.warn : colors.muted }]}>
-              {item.unsure ? doubtLabel(item.unsure) : `${shortNumber(card.number)} · ${card.rarity ?? ''} · Change ›`}
+              {item.unsure ? doubtLabel(item.unsure) : `${printingLabel(card)} · ${shortNumber(card.number)} · ${card.rarity ?? ''} · Change ›`}
             </Text>
           </View>
         </Pressable>

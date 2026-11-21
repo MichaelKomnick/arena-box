@@ -15,7 +15,7 @@ import { readCardNumbers, shortNumber } from '../../src/scan/parse';
 import { useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 import type { Card, Doubt } from '../../src/types';
-import { pickPrinting } from '../../src/scan/printings';
+import { pickPrinting, printingLabel } from '../../src/scan/printings';
 import { CardEditor, doubtLabel, ScanEdit } from '../../src/components/ScanReview';
 
 const SCAN_INTERVAL_MS = 1200;
@@ -179,6 +179,27 @@ export default function ScanScreen() {
     [addToCollection]
   );
 
+  /**
+   * Add (Auto-Add on) or queue (off) a scanned card. options: the other printings it could be;
+   * doubt: mark the row to check (a printing the camera can't tell apart, e.g. a box topper).
+   */
+  const accept = useCallback(
+    (card: Card, number: string | undefined, options: Card[], doubt?: Doubt) => {
+      const optionIds = options.map((c) => c.id);
+      if (auto) {
+        commit(card, number, doubt ? { optionIds, unsure: doubt } : undefined);
+      } else {
+        queueCard(card.id, optionIds, doubt);
+        logScan({ cardId: card.id, queued: true });
+        setStatus(doubt ? `Queued ${card.name}. Other printings exist; check it in Scanned Cards.` : `Queued ${card.name}. Waiting for the next card…`);
+        setGuide('found', `✓ ${card.name}${doubt ? ' (check in Scanned Cards)' : ''} · swap in the next card`);
+      }
+      // Hold every printing it could be, so the same card left in view isn't added again.
+      held.current = holdFor(doubt ? options : [card], number);
+    },
+    [auto, commit, queueCard, logScan, setGuide]
+  );
+
   /** Returns true when a card is in view but not matched yet, so the next attempt should come right away. */
   const scanOnce = useCallback(async (force = false): Promise<boolean> => {
     if (busy.current || !camera.current) return false;
@@ -268,34 +289,23 @@ export default function ScanScreen() {
         return true;
       }
       ambiguousReads.current = 0;
-      const { ordered, unsure: printingDoubt } = byName ? { ordered: result.matches, unsure: false } : pickPrinting(result.matches, ocr.text);
+      const { ordered, unsure: printingDoubt, readable } = byName
+        ? { ordered: result.matches, unsure: false, readable: false }
+        : pickPrinting(result.matches, ocr.text);
       const [first] = ordered;
-      const doubt: Doubt | undefined = byName ? 'name' : printingDoubt ? 'printing' : undefined;
-      const optionIds = result.matches.map((c) => c.id);
 
-      if (!auto) {
-        // Review mode: collect the scan in the review list instead of a binder.
-        queueCard(first.id, optionIds, doubt);
-        logScan({ cardId: first.id, queued: true });
-        held.current = holdFor(byName ? result.matches : printingDoubt ? ordered : [first], result.number);
-        setStatus(
-          doubt === 'name'
-            ? `Queued ${first.name}. Several cards share this name; confirm it in Scanned Cards.`
-            : doubt === 'printing'
-              ? `Queued ${first.name}. Other printings exist; check it in Scanned Cards.`
-              : `Queued ${first.name}. Waiting for the next card…`
-        );
-        setGuide('found', `✓ ${first.name}${doubt ? ' (check in Scanned Cards)' : ''} · swap in the next card`);
-      } else if (!byName) {
-        // Auto-add never stops for printings: add the likely one, flagged to check if needed.
-        commit(first, result.number, doubt ? { optionIds, unsure: doubt } : undefined);
-        if (printingDoubt) held.current = holdFor(ordered, result.number);
-      } else {
-        setPending(result);
-        setGuide('pick', 'Pick the right card below');
-        setScanning(false); // pause until user picks which card it is
-        setStatus('Matched by name: pick the right card');
+      // Ask right away (scanning pauses) when the doubt can be settled by looking at the card:
+      // which card it is, or which promo / stamped version. Otherwise a doubt would only show up
+      // in Scanned Cards, possibly hundreds of cards later. Box toppers differ only in foil, which
+      // the camera can't see: those keep the regular card and just get marked.
+      if (byName || (printingDoubt && readable)) {
+        setPending({ ...result, matches: ordered });
+        setGuide('pick', byName ? 'Which card is this? Pick below' : 'Which printing is this? Pick below');
+        setScanning(false);
+        setStatus(byName ? 'Several cards match. Pick the right one.' : 'Several printings match. Check the stamp, then pick.');
+        return false;
       }
+      accept(first, result.number, ordered, printingDoubt ? 'printing' : undefined);
     } catch (e: any) {
       setGuide('reading', 'Scan error, trying again');
       setStatus(`Scan error: ${e?.message ?? e}`);
@@ -304,7 +314,7 @@ export default function ScanScreen() {
       busy.current = false;
     }
     return false;
-  }, [auto, commit, queueCard, logScan, catalogReady, setGuide]);
+  }, [accept, catalogReady, setGuide]);
 
   // Leaving the Scan tab ends the session; past scans stay in Scan history.
   useEffect(() => {
@@ -354,7 +364,7 @@ export default function ScanScreen() {
           {/* Name and details wrap onto more lines rather than being cut off. */}
           <Text style={s.sessName}>{item.card.name}</Text>
           <Text style={[s.small, { color: item.unsure ? colors.warn : colors.muted }]}>
-            {item.unsure ? doubtLabel(item.unsure) : `${shortNumber(item.card.number)} · ${item.card.rarity ?? ''} · Change ›`}
+            {item.unsure ? doubtLabel(item.unsure) : `${printingLabel(item.card)} · ${shortNumber(item.card.number)} · ${item.card.rarity ?? ''} · Change ›`}
             {item.binderId !== binderId ? ` · ${binders.find((b) => b.id === item.binderId)?.name ?? ''}` : ''}
           </Text>
         </View>
@@ -470,12 +480,12 @@ export default function ScanScreen() {
                 data={pending.matches}
                 keyExtractor={(c) => c.id}
                 contentContainerStyle={{ gap: 10 }}
-                renderItem={({ item }) => (
-                  <Pressable onPress={() => (commit(item, pending.number), setScanning(true))} style={{ width: 92 }}>
+                renderItem={({ item, index }) => (
+                  <Pressable onPress={() => (accept(item, pending.number, pending.matches), setPending(null), setScanning(true))} style={{ width: 92 }}>
                     <CardImage card={item} width={92} />
-                    <Text style={s.small}>
-                      {item.name}
-                    </Text>
+                    {index === 0 ? <Text style={[s.small, { color: colors.good, fontWeight: '700' }]}>Best guess</Text> : null}
+                    <Text style={s.small}>{item.name}</Text>
+                    <Text style={[s.small, { color: colors.warn, fontWeight: '700' }]}>{printingLabel(item)}</Text>
                     <Text style={[s.small, { color: colors.muted }]}>
                       {item.rarity} {formatPrice(item.marketPrice)}
                     </Text>
