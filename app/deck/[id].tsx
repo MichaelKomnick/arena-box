@@ -1,17 +1,23 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import React, { useMemo } from 'react';
-import { Alert, FlatList, Share, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Alert, FlatList, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { DeckSetup } from '../../src/components/DeckSetup';
+import { COLOR_SWATCH, seriesList } from '../../src/deck/catalog';
 import { Button, CardRow, Input, Stepper, styles } from '../../src/components/ui';
-import { analyzeDeck, DECK_SIZE, deckToText } from '../../src/deck/validate';
+import { analyzeDeck, DECK_SIZE, deckToText, ownedPerNumber } from '../../src/deck/validate';
+import { shortNumber } from '../../src/scan/parse';
 import { useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 
 export default function DeckDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { decks, cardCache, collection, addToDeck, renameDeck, deleteDeck, setDeckNotes } = useStore();
+  const { decks, cardCache, collection, addToDeck, renameDeck, deleteDeck, setDeckNotes, setDeckSetup } = useStore();
   const deck = decks.find((d) => d.id === id);
+  const [editingSetup, setEditingSetup] = useState(false);
+  const seriesName = deck?.series ? seriesList(cardCache).find((x) => x.code === deck.series)?.name ?? deck.series : undefined;
 
   const report = useMemo(() => (deck ? analyzeDeck(deck, cardCache, collection) : null), [deck, cardCache, collection]);
+  const ownedByNumber = useMemo(() => ownedPerNumber(cardCache, collection), [cardCache, collection]);
   const rows = useMemo(
     () =>
       deck
@@ -43,6 +49,31 @@ export default function DeckDetail() {
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
             <Input value={deck.name} onChangeText={(t) => renameDeck(deck.id, t)} />
+            <Pressable onPress={() => setEditingSetup(true)} style={s.setup} accessibilityHint="Change the deck's set and colors">
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={styles.name}>{seriesName ?? 'No set chosen'}</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                  {(deck.colors ?? []).map((c) => (
+                    <View key={c} style={s.colorTag}>
+                      <View style={[s.dot, { backgroundColor: COLOR_SWATCH[c] }]} />
+                      <Text style={styles.muted}>{c}</Text>
+                    </View>
+                  ))}
+                  {!deck.colors?.length ? <Text style={styles.muted}>Pick a set and colors to filter Add Cards.</Text> : null}
+                </View>
+              </View>
+              <Text style={{ color: colors.accent, fontWeight: '700' }}>Edit Set And Colors</Text>
+            </Pressable>
+            <DeckSetup
+              visible={editingSetup}
+              mode="edit"
+              initial={{ name: deck.name, series: deck.series, colors: deck.colors }}
+              onClose={() => setEditingSetup(false)}
+              onSubmit={(v) => {
+                setDeckSetup(deck.id, v.series, v.colors);
+                setEditingSetup(false);
+              }}
+            />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text style={[styles.h2, { color: report.total === DECK_SIZE ? colors.good : colors.text }]}>
                 {report.total}/{DECK_SIZE} cards
@@ -68,8 +99,8 @@ export default function DeckDetail() {
           </View>
         }
         renderItem={({ item }) => {
-          const own = collection[item.card.id];
-          const have = (own?.qty ?? 0) + (own?.foilQty ?? 0);
+          // Any printing of the card counts (alt arts, promos).
+          const have = ownedByNumber[shortNumber(item.card.number || item.card.name)] ?? 0;
           return (
             <CardRow
               card={item.card}
@@ -94,3 +125,9 @@ export default function DeckDetail() {
     </View>
   );
 }
+
+const s = StyleSheet.create({
+  setup: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 12, padding: 12 },
+  colorTag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  dot: { width: 12, height: 12, borderRadius: 6 },
+});
