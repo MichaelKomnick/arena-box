@@ -4,6 +4,7 @@
  * so we default to the regular printing and say when we're unsure.
  */
 import type { Card } from '../types';
+import { squash, substringDistance } from './fuzzy';
 
 /** Words in a product's name/rarity/printing that mark a special version. */
 const VARIANT_RE = /topper|box|promo|event|winner|participation|parallel|alt(?:ernate)?\s*art|special|prize|championship|tournament|foil|serial|signed|stamp|★/i;
@@ -42,19 +43,119 @@ export function rarityHint(text: string): { abbr: string; stars: number } | unde
 }
 
 /**
+ * Special-version stamps printed on a card (in gold foil), and "NOT FOR SALE" on promos.
+ * Release Event "Participant/Participation" copies aren't listed: their printed text matches
+ * the plain release-event copy (only the art differs), so like box toppers they can't be read.
+ */
+export interface Stamps {
+  releaseEvent: boolean;
+  winner: boolean;
+  judge: boolean;
+  preRelease: boolean;
+  notForSale: boolean;
+}
+
+/**
+ * How unlikely it is to miss a stamp that's there: WINNER is printed huge; "NOT FOR SALE" is
+ * plain white text by the number; the small gold "Release Event", "Judge" and "Pre-Release"
+ * stamps often don't read at all.
+ */
+const MISSED_COST: Record<keyof Stamps, number> = { winner: 3, notForSale: 2, releaseEvent: 1, judge: 1, preRelease: 1 };
+
+/** A stamp phrase on a short line of its own, allowing misread letters ("Felease Eent", "VONNER"). */
+function stampLine(lines: string[], phrase: string, maxEdits: number) {
+  return lines.some((l) => l.length <= phrase.length + 8 && substringDistance(phrase, l) <= maxEdits);
+}
+
+/**
+ * Read the stamps from the scanned text. Real reads: "Release Event" came out as
+ * "Felease Eent", "eless Eent", "Elesse Eyent"; "WINNER" as "NNER", "VONNER".
+ */
+export function readStamps(ocrText: string): Stamps {
+  const lines = ocrText.split('\n').map(squash).filter(Boolean);
+  const all = squash(ocrText);
+  return {
+    releaseEvent: stampLine(lines, 'RELEASEEVENT', 3),
+    winner: stampLine(lines, 'WINNER', 2),
+    judge: stampLine(lines, 'JUDGE', 1),
+    preRelease: stampLine(lines, 'PRERELEASE', 2),
+    notForSale: substringDistance('NOTFORSALE', all) <= 2,
+  };
+}
+
+/** Which stamps a printing has, from its name labels, set and number. */
+function cardStamps(c: Card): Stamps {
+  const labels = `${(c.name.match(/\([^)]*\)/g) ?? []).join(' ')} ${c.setName ?? ''}`.toLowerCase();
+  const promo = /^[A-Z]{2}PR\b|^[A-Z]{2}PR\//i.test(c.number);
+  return {
+    releaseEvent: /release event/.test(labels),
+    winner: /winner/.test(labels),
+    judge: /judge/.test(labels),
+    preRelease: /pre-?release/.test(labels),
+    notForSale: promo,
+  };
+}
+
+/**
+ * A short, human label for which printing a card is, so printings that share a name
+ * ("Shuna (057)" regular vs release event) look different in lists and pickers.
+ * e.g. "Release Event Winner", "Box Topper Foil", "Judge", "Release Event", "Promo", "Regular".
+ */
+export function printingLabel(c: Card): string {
+  const labels = (c.name.match(/\(([^)]*)\)/g) ?? [])
+    .map((x) => x.slice(1, -1))
+    .filter((x) => !/^\d{2,3}$/.test(x));
+  if (labels.length) return labels.join(' · ');
+  const set = c.setName ?? '';
+  if (/release event/i.test(set)) return 'Release Event';
+  if (/pre-?release/i.test(set)) return 'Pre-Release';
+  if (/^[A-Z]{2}PR\b|^[A-Z]{2}PR\//i.test(c.number)) return 'Promo';
+  return 'Regular';
+}
+
+/**
  * Order printings most-likely first and say whether more than one is still possible.
  * Only for matches of the same card number; same-name different cards are handled elsewhere.
+ *
+ * Evidence, strongest first: stamps read on the card (Release Event, Winner, Judge…) and
+ * "NOT FOR SALE" (promos); the set code read in the number (UEPR vs UE20BT); the rarity
+ * printed after the number. Without evidence, the regular printing comes first.
  */
-export function pickPrinting(cards: Card[], ocrText: string): { ordered: Card[]; unsure: boolean } {
-  if (cards.length <= 1) return { ordered: cards, unsure: false };
+export function pickPrinting(cards: Card[], ocrText: string): { ordered: Card[]; unsure: boolean; readable: boolean } {
+  if (cards.length <= 1) return { ordered: cards, unsure: false, readable: false };
+  const seen = readStamps(ocrText);
+  const text = squash(ocrText);
   const hint = rarityHint(ocrText);
-  let pool = cards;
-  if (hint) {
-    const fit = cards.filter((c) => rarityAbbr(c.rarity) === hint.abbr && stars(`${c.rarity ?? ''}${c.name}`) === hint.stars);
-    if (fit.length) pool = fit;
-  }
-  // Regular printing first; among equals, the cheaper one (special versions cost more).
-  const ordered = [...pool].sort((a, b) => variantScore(a) - variantScore(b) || (a.marketPrice ?? 0) - (b.marketPrice ?? 0));
-  const rest = cards.filter((c) => !pool.includes(c));
-  return { ordered: [...ordered, ...rest], unsure: pool.length > 1 };
+  const kinds = Object.keys(seen) as (keyof Stamps)[];
+
+  const scored = cards.map((c) => {
+    const has = cardStamps(c);
+    let score = 0;
+    // A stamp read and present agrees; read but missing disagrees. Present but not read
+    // counts against a printing by how hard the stamp is to miss.
+    for (const k of kinds) {
+      if (seen[k] && has[k]) score += 3;
+      else if (seen[k] && !has[k]) score -= 3;
+      else if (!seen[k] && has[k]) score -= MISSED_COST[k];
+    }
+    const setCode = squash(c.number.split('/')[0] ?? '');
+    if (setCode.length >= 4 && substringDistance(setCode, text) === 0) score += 2;
+    if (hint && rarityAbbr(c.rarity) === hint.abbr && stars(`${c.rarity ?? ''}${c.name}`) === hint.stars) score += 1;
+    return { c, score };
+  });
+  // Best evidence first; among equals the regular printing, then the cheaper one.
+  scored.sort((a, b) => b.score - a.score || variantScore(a.c) - variantScore(b.c) || (a.c.marketPrice ?? 0) - (b.c.marketPrice ?? 0));
+  const ordered = scored.map((x) => x.c);
+  // Sure only when a stamp or the set code actually singled one printing out.
+  const sawStamp = kinds.some((k) => seen[k]);
+  const top = scored[0].score;
+  const tied = scored.filter((x) => x.score === top).length > 1;
+  const unsure = tied || (!sawStamp && scored.length > 1 && scored[1].score >= top - 1);
+  // Can the doubt be settled by looking at the card? Yes if the possible printings differ in a
+  // stamp, promo or rarity mark; no if they only differ in foil (box toppers look like regular
+  // cards to the camera), which the user chose not to be asked about.
+  const possible = scored.filter((x) => x.score >= top - 1).map((x) => x.c);
+  const profile = (c: Card) => `${JSON.stringify(cardStamps(c))}|${c.rarity ?? ''}`;
+  const readable = unsure && new Set(possible.map(profile)).size > 1;
+  return { ordered, unsure, readable };
 }
