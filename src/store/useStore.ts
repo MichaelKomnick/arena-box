@@ -175,7 +175,9 @@ interface State {
   /** Add every queued card to a binder and empty the list. */
   commitQueue: (binderId: string) => void;
 
-  createDeck: (name: string) => string;
+  createDeck: (name: string, series?: string, colors?: string[]) => string;
+  /** Change a deck's set and colors (cards already in it stay). */
+  setDeckSetup: (id: string, series: string, colors: string[]) => void;
   renameDeck: (id: string, name: string) => void;
   deleteDeck: (id: string) => void;
   setDeckNotes: (id: string, notes: string) => void;
@@ -409,12 +411,14 @@ export const useStore = create<State>()(
         set({ scanQueue: [] });
       },
 
-      createDeck: (name) => {
+      createDeck: (name, series, colors) => {
         const id = uid();
         const now = Date.now();
-        set((s) => ({ decks: [{ id, name, cards: {}, createdAt: now, updatedAt: now }, ...s.decks] }));
+        set((s) => ({ decks: [{ id, name, series, colors, cards: {}, createdAt: now, updatedAt: now }, ...s.decks] }));
         return id;
       },
+      setDeckSetup: (id, series, colors) =>
+        set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, series, colors, updatedAt: Date.now() } : d)) })),
       renameDeck: (id, name) => set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, name, updatedAt: Date.now() } : d)) })),
       deleteDeck: (id) => set((s) => ({ decks: s.decks.filter((d) => d.id !== id) })),
       setDeckNotes: (id, notes) => set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, notes } : d)) })),

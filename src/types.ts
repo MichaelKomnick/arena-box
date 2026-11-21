@@ -50,6 +50,10 @@ export interface Binder {
 export interface Deck {
   id: string;
   name: string;
+  /** Series code the deck is built from ("CGH"); older decks may not have one. */
+  series?: string;
+  /** Colors the deck plays (one is conventional, more are allowed). */
+  colors?: string[];
   notes?: string;
   /** cardId -> copies */
   cards: Record<string, number>;
