@@ -5,7 +5,7 @@
  * of one franchise share it (Code Geass vol. 1 and 2 are both CGH) and can be played together.
  * A card's color is its activation energy color; a few cards have two ("Red;Purple").
  */
-import { baseName, shortNumber } from '../scan/parse';
+import { baseName, compareCards, compareText, shortNumber } from '../scan/parse';
 import { variantScore } from '../scan/printings';
 import type { Card } from '../types';
 
@@ -70,33 +70,39 @@ export function seriesList(cardCache: Record<string, Card>): SeriesInfo[] {
       colors: DECK_COLORS.filter((col) => (e.colors.get(col) ?? 0) >= Math.max(1, e.n * 0.05)),
       cardCount: e.n,
     }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => compareText(a.name, b.name));
   cache = { source: cardCache, series };
   return series;
 }
 
+/** A card that fits a deck, with all its printings (regular first, then alt arts and promos). */
+export interface DeckCard {
+  regular: Card;
+  printings: Card[];
+}
+
 /**
- * Cards that fit a deck: the set, and any of the chosen colors. One row per card (number and
- * name), shown as its regular printing, since the 4-copy limit counts a number and alt arts
- * play the same.
+ * Cards that fit a deck: the set, and any of the chosen colors. Printings of one card (number
+ * and name) are grouped, regular printing first; the 4-copy limit counts the number across them.
  *
  * A card's color comes from its regular printing: the source data occasionally labels an alt
  * art with the wrong color (Edward Elric FMA-1-040 is Blue, its SR★ listed as Purple), and
  * files a different card under another's number, hence grouping by name too.
  */
-export function deckPool(cardCache: Record<string, Card>, series: string, colors: string[]): Card[] {
+export function deckCards(cardCache: Record<string, Card>, series: string, colors: string[]): DeckCard[] {
   const groups = new Map<string, Card[]>();
   for (const c of Object.values(cardCache)) {
     if (seriesCode(c) !== series || !isDeckCard(c)) continue;
     const key = `${shortNumber(c.number)}|${baseName(c.name)}`;
     groups.set(key, [...(groups.get(key) ?? []), c]);
   }
-  const out: Card[] = [];
-  for (const printings of groups.values()) {
-    const regular = [...printings].sort((a, b) => variantScore(a) - variantScore(b))[0];
+  const out: DeckCard[] = [];
+  for (const group of groups.values()) {
+    const printings = [...group].sort((a, b) => variantScore(a) - variantScore(b) || a.name.localeCompare(b.name));
+    const regular = printings[0];
     const cols = cardColors(regular).length ? cardColors(regular) : printings.flatMap(cardColors);
     if (colors.length && cols.length && !cols.some((x) => colors.includes(x))) continue;
-    out.push(regular);
+    out.push({ regular, printings });
   }
-  return out.sort((a, b) => shortNumber(a.number).localeCompare(shortNumber(b.number)));
+  return out.sort((a, b) => compareCards(a.regular, b.regular));
 }

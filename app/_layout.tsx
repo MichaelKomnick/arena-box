@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { syncCatalog } from '../src/catalog/sync';
+import { CardViewer } from '../src/components/CardViewer';
 import { useStore } from '../src/store/useStore';
 import { colors } from '../src/theme';
 
@@ -40,6 +41,7 @@ export default function RootLayout() {
         {/* A normal screen, so it has a back arrow (a modal sheet only closed by swiping down). */}
         <Stack.Screen name="deck/add" options={{ title: 'Add Cards', headerBackTitle: 'Deck' }} />
       </Stack>
+      <CardViewer />
     </>
   );
 }

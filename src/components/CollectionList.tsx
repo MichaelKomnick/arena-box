@@ -7,6 +7,7 @@ import { colors, formatPrice } from '../theme';
 import type { Card } from '../types';
 import { PriceStatus } from './PriceStatus';
 import { Button, CardRow, Input, styles } from './ui';
+import { compareCards, compareNumbers } from '../scan/parse';
 
 type Sort = 'name' | 'value' | 'recent' | 'number';
 
@@ -48,7 +49,8 @@ export function totalsOf(rows: Row[]) {
 export function CollectionList({ binderId, header, emptyText }: { binderId?: string; header?: React.ReactNode; emptyText: string }) {
   const rows = useCollectionRows(binderId);
   const [filter, setFilter] = useState('');
-  const [sort, setSort] = useState<Sort>('recent');
+  // Name order by default, like every other card list (Scanned Cards and History excepted).
+  const [sort, setSort] = useState<Sort>('name');
   const [series, setSeries] = useState<string | null>(null);
 
   const allSeries = useMemo(() => [...new Set(rows.map((r) => r.card.series).filter(Boolean) as string[])].sort(), [rows]);
@@ -60,8 +62,8 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
     );
     const n = (r: Row) => r.qty + r.foilQty;
     out.sort((a, b) => {
-      if (sort === 'name') return a.card.name.localeCompare(b.card.name);
-      if (sort === 'number') return a.card.number.localeCompare(b.card.number);
+      if (sort === 'name') return compareCards(a.card, b.card);
+      if (sort === 'number') return compareNumbers(a.card.number, b.card.number);
       if (sort === 'value') return (b.card.marketPrice ?? 0) * n(b) - (a.card.marketPrice ?? 0) * n(a);
       return b.addedAt - a.addedAt;
     });
@@ -179,7 +181,7 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
             <PriceStatus cardIds={cardIds} />
             <Input value={filter} onChangeText={setFilter} placeholder="Filter cards" autoCorrect={false} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>
-              {(['recent', 'name', 'number', 'value'] as Sort[]).map((s) => (
+              {(['name', 'number', 'value', 'recent'] as Sort[]).map((s) => (
                 <Chip key={s} label={s[0].toUpperCase() + s.slice(1)} active={sort === s} onPress={() => setSort(s)} />
               ))}
             </View>
