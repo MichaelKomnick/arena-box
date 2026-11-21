@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
 import { colors, formatPrice } from '../theme';
+import { showCard } from './CardViewer';
 import type { Card } from '../types';
 
 export function Button({ title, onPress, kind = 'primary', style, disabled }: { title: string; onPress: () => void; kind?: 'primary' | 'ghost' | 'danger'; style?: ViewStyle; disabled?: boolean }) {
@@ -42,20 +43,40 @@ export function Stepper({ value, onChange, label }: { value: number; onChange: (
   );
 }
 
-/** large: use TCGplayer's high-resolution image (card pages) instead of the 200 px thumbnail. */
-export function CardImage({ card, width, large }: { card?: Card; width: number; large?: boolean }) {
+/**
+ * A card picture. Tap it to open the full-screen viewer (zoom: false where a tap means
+ * "pick this card"). If the picture can't load (offline, never cached), the card's name and
+ * key details show in its place. large: TCGplayer's high-resolution image instead of 200 px.
+ */
+export function CardImage({ card, width, large, zoom = true }: { card?: Card; width: number; large?: boolean; zoom?: boolean }) {
+  const [failed, setFailed] = useState(false);
   const height = width * 1.4;
-  if (!card?.imageUrl)
-    return (
-      <View style={[styles.placeholder, { width, height }]}>
-        <Text style={styles.muted} numberOfLines={3}>
+  let face: React.ReactNode;
+  if (!card?.imageUrl || failed) {
+    const a = (card?.attributes ?? {}) as Record<string, unknown>;
+    face = (
+      <View style={[styles.placeholder, { width, height, justifyContent: 'flex-start', padding: 4, gap: 2 }]}>
+        <Text style={[styles.muted, { color: colors.text, fontWeight: '700', fontSize: width < 70 ? 9 : 11 }]} numberOfLines={width < 70 ? 3 : 4}>
           {card?.name ?? '?'}
         </Text>
+        {width >= 70 && a.energy != null ? <Text style={[styles.muted, { fontSize: 10 }]}>Cost {String(a.energy)}{a.bp != null ? ` · ${a.bp} BP` : ''}</Text> : null}
+        {width >= 70 ? <Text style={[styles.muted, { fontSize: 10 }]}>{zoom ? 'Tap for text' : ''}</Text> : null}
       </View>
     );
-  const uri = large ? card.imageUrl.replace('_200w', '_in_1000x1000') : card.imageUrl;
-  return <Image source={uri} style={{ width, height, borderRadius: 6 }} contentFit="cover" transition={150} />;
+  } else {
+    const uri = large ? card.imageUrl.replace('_200w', '_in_1000x1000') : card.imageUrl;
+    face = <Image source={uri} style={{ width, height, borderRadius: 6 }} contentFit="cover" transition={150} onError={() => setFailed(true)} />;
+  }
+  if (!zoom || !card) return <>{face}</>;
+  return (
+    <Pressable onPress={() => showCard(card.id)} hitSlop={4} accessibilityRole="imagebutton" accessibilityLabel={`Show ${card.name} full screen`}>
+      {face}
+    </Pressable>
+  );
 }
+
+/** Card picture width in list rows (about twice the old 46 px, so cards are recognizable). */
+export const ROW_IMAGE_WIDTH = 84;
 
 export function CardRow({
   card,
@@ -65,8 +86,14 @@ export function CardRow({
   onLongPress,
   badge,
   selected,
+  detail,
+  imageZoom = true,
 }: {
   card: Card;
+  /** false: tapping the picture does what tapping the row does, instead of opening the zoom viewer. */
+  imageZoom?: boolean;
+  /** Extra content under the card's details, e.g. its effect text. */
+  detail?: React.ReactNode;
   right?: React.ReactNode;
   /** Shown before the image, e.g. a selection check. */
   left?: React.ReactNode;
@@ -83,7 +110,7 @@ export function CardRow({
       style={({ pressed }) => [styles.row, selected && { backgroundColor: 'rgba(255,90,54,0.12)' }, pressed && { backgroundColor: colors.surface2 }]}
     >
       {left}
-      <CardImage card={card} width={46} />
+      <CardImage card={card} width={ROW_IMAGE_WIDTH} zoom={imageZoom} />
       <View style={{ flex: 1, marginLeft: 12 }}>
         <Text style={styles.name}>
           {card.name}
@@ -94,6 +121,7 @@ export function CardRow({
         <Text style={styles.muted}>
           {card.setName ?? ''} {card.marketPrice != null ? `· ${formatPrice(card.marketPrice)}` : ''}
         </Text>
+        {detail}
       </View>
       {badge ? (
         <View style={styles.badge}>

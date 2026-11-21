@@ -74,7 +74,7 @@ export default function ScanHistoryScreen() {
               onPress={() => card && router.push(`/card/${card.id}`)}
               style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface2 }]}
             >
-              <CardImage card={card} width={34} />
+              <CardImage card={card} width={56} />
               <View style={{ flex: 1, marginLeft: 12 }}>
                 <Text style={styles.name}>
                   {card?.name ?? 'Unknown card'}

@@ -8,6 +8,7 @@ import { Button, CardImage, Stepper, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 import { timeAgo } from '../../src/time';
+import { tidyText } from '../../src/textFormat';
 
 export default function CardDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -112,7 +113,7 @@ export default function CardDetail() {
           {attrs.map(([k, v]) => (
             <Text key={k} style={styles.text}>
               <Text style={styles.muted}>{DETAIL_LABELS[k] ?? k}: </Text>
-              {String(v)}
+              {tidyText(v)}
             </Text>
           ))}
         </View>

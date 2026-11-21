@@ -4,16 +4,25 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CardSearch } from '../../src/components/CardSearch';
 import { DeckSetup } from '../../src/components/DeckSetup';
 import { Button, CardRow, Input, Stepper, styles } from '../../src/components/ui';
-import { cardColors, COLOR_SWATCH, deckPool, seriesList } from '../../src/deck/catalog';
+import { DeckCardSheet } from '../../src/components/DeckCardSheet';
+import { cardColors, COLOR_SWATCH, DeckCard, deckCards, seriesList } from '../../src/deck/catalog';
 import { DECK_SIZE, MAX_COPIES } from '../../src/deck/validate';
 import { shortNumber } from '../../src/scan/parse';
 import { useStore } from '../../src/store/useStore';
 import { colors } from '../../src/theme';
 import type { Card } from '../../src/types';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+/** A list row: a card shown as its regular printing; its other printings are in the card sheet. */
+interface Row {
+  card: Card;
+  group: DeckCard;
+}
 
 /**
  * Add cards to a deck. With a set and colors chosen, it lists every card of that set in those
- * colors (one row per card number), with search and type filters; otherwise it asks for a set
+ * colors, one row per card (regular printing), with search and type filters. Tapping a row or its
+ * picture opens the card with all its printings (alt arts, promos) to add. Without a set, it asks for one
  * first, or lets you search all cards.
  */
 export default function AddToDeck() {
@@ -25,19 +34,26 @@ export default function AddToDeck() {
   const [type, setType] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [searchAll, setSearchAll] = useState(false);
+  /** The card opened from the list, and which printing was tapped. */
+  const [open, setOpen] = useState<{ group: DeckCard; id: string } | null>(null);
+  // Read outside the card sheet's Modal (a Modal doesn't get safe-area insets itself).
+  const insets = useSafeAreaInsets();
 
   const pool = useMemo(
-    () => (deck?.series && deck.colors?.length ? deckPool(cardCache, deck.series, deck.colors) : []),
+    () => (deck?.series && deck.colors?.length ? deckCards(cardCache, deck.series, deck.colors) : []),
     [cardCache, deck?.series, deck?.colors]
   );
-  const types = useMemo(() => [...new Set(pool.map((c) => String((c.attributes as any)?.type ?? '')).filter(Boolean))].sort(), [pool]);
-  const shown = useMemo(() => {
+  const types = useMemo(() => [...new Set(pool.map((g) => String((g.regular.attributes as any)?.type ?? '')).filter(Boolean))].sort(), [pool]);
+  const shown: Row[] = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return pool.filter((c) => {
-      if (type && (c.attributes as any)?.type !== type) return false;
-      const hay = `${c.name} ${c.number} ${(c.attributes as any)?.text ?? ''}`.toLowerCase();
-      return words.every((w) => hay.includes(w));
-    });
+    return pool
+      .filter((g) => {
+        const c = g.regular;
+        if (type && (c.attributes as any)?.type !== type) return false;
+        const hay = `${g.printings.map((p) => p.name).join(' ')} ${c.number} ${(c.attributes as any)?.text ?? ''}`.toLowerCase();
+        return words.every((w) => hay.includes(w));
+      })
+      .map((g) => ({ card: g.regular, group: g }));
   }, [pool, query, type]);
 
   // Copies per card number already in the deck (alt arts count toward the same number).
@@ -49,15 +65,12 @@ export default function AddToDeck() {
     }
     return out;
   }, [deck?.cards, cardCache]);
-  // Copies owned per card number, any printing.
-  const ownedPerNumber = useMemo(() => {
+  // Copies owned per printing (card id).
+  const ownedById = useMemo(() => {
     const out: Record<string, number> = {};
-    for (const e of Object.values(collection)) {
-      const c = cardCache[e.cardId];
-      if (c) out[shortNumber(c.number)] = (out[shortNumber(c.number)] ?? 0) + e.qty + e.foilQty;
-    }
+    for (const e of Object.values(collection)) out[e.cardId] = e.qty + e.foilQty;
     return out;
-  }, [collection, cardCache]);
+  }, [collection]);
 
   if (!deck) return <Text style={styles.empty}>Deck not found.</Text>;
   const total = Object.values(deck.cards).reduce((a, b) => a + b, 0);
@@ -114,18 +127,28 @@ export default function AddToDeck() {
     </Pressable>
   );
 
-  const renderItem = ({ item }: { item: Card }) => {
-    const key = shortNumber(item.number);
-    const inDeck = deck.cards[item.id] ?? 0;
+  const renderItem = ({ item }: { item: Row }) => {
+    const { card, group } = item;
+    const key = shortNumber(card.number);
+    const inDeck = deck.cards[card.id] ?? 0;
     const numberTotal = perNumber[key] ?? 0;
-    const owned = ownedPerNumber[key] ?? 0;
-    const a = (item.attributes ?? {}) as Record<string, unknown>;
+    const owned = ownedById[card.id] ?? 0;
+    const a = (group.regular.attributes ?? {}) as Record<string, unknown>;
     return (
       <CardRow
-        card={item}
+        card={card}
+        onPress={() => setOpen({ group, id: card.id })}
+        detail={
+          group.printings.length > 1 ? (
+            <Text style={[styles.muted, { color: colors.accent }]}>
+              {group.printings.length - 1} alt art{group.printings.length > 2 ? 's' : ''} · tap to see
+            </Text>
+          ) : null
+        }
+        imageZoom={false} // tapping the picture opens the card, like tapping the row
         left={
           <View style={s.colorBar}>
-            {cardColors(item).map((c) => (
+            {cardColors(group.regular).map((c) => (
               <View key={c} style={[s.colorBarPart, { backgroundColor: COLOR_SWATCH[c] ?? colors.border }]} />
             ))}
           </View>
@@ -137,14 +160,14 @@ export default function AddToDeck() {
               onChange={(n) => {
                 const delta = n - inDeck;
                 if (delta > 0 && numberTotal >= MAX_COPIES) return; // 4 copies per card number
-                addToDeck(deck.id, item.id, delta);
+                addToDeck(deck.id, card.id, delta);
               }}
             />
             <Text style={[styles.muted, { fontSize: 12 }]}>
               {a.energy != null ? `Cost ${a.energy}` : ''}
               {a.bp != null ? ` · ${a.bp} BP` : ''}
             </Text>
-            <Text style={{ fontSize: 12, color: owned >= Math.max(numberTotal, 1) ? colors.good : colors.muted }}>
+            <Text style={{ fontSize: 12, color: owned > 0 ? colors.good : colors.muted }}>
               own {owned}
               {numberTotal >= MAX_COPIES ? ' · max 4' : ''}
             </Text>
@@ -159,7 +182,7 @@ export default function AddToDeck() {
       {header}
       <FlatList
         data={shown}
-        keyExtractor={(c) => c.id}
+        keyExtractor={(r) => r.card.id}
         keyboardShouldPersistTaps="handled"
         renderItem={renderItem}
         ListHeaderComponent={
@@ -184,6 +207,15 @@ export default function AddToDeck() {
         }
       />
       {setup}
+      <DeckCardSheet
+        group={open?.group ?? null}
+        initialId={open?.id}
+        deck={deck}
+        owned={ownedById}
+        insetTop={insets.top}
+        onChange={(id, delta) => addToDeck(deck.id, id, delta)}
+        onClose={() => setOpen(null)}
+      />
     </View>
   );
 }

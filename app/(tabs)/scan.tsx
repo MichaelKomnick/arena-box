@@ -359,7 +359,7 @@ export default function ScanScreen() {
   const renderSessionRow = ({ item }: { item: Scanned }) => (
     <View style={s.sessRow}>
       <Pressable style={s.rowMain} onPress={() => setChoosingRow(item)} accessibilityHint="Choose a different card or printing">
-        <CardImage card={item.card} width={30} />
+        <CardImage card={item.card} width={56} />
         <View style={{ flex: 1, marginLeft: 8 }}>
           {/* Name and details wrap onto more lines rather than being cut off. */}
           <Text style={s.sessName}>{item.card.name}</Text>
@@ -482,7 +482,7 @@ export default function ScanScreen() {
                 contentContainerStyle={{ gap: 10 }}
                 renderItem={({ item, index }) => (
                   <Pressable onPress={() => (accept(item, pending.number, pending.matches), setPending(null), setScanning(true))} style={{ width: 92 }}>
-                    <CardImage card={item} width={92} />
+                    <CardImage card={item} width={92} zoom={false} />
                     {index === 0 ? <Text style={[s.small, { color: colors.good, fontWeight: '700' }]}>Best guess</Text> : null}
                     <Text style={s.small}>{item.name}</Text>
                     <Text style={[s.small, { color: colors.warn, fontWeight: '700' }]}>{printingLabel(item)}</Text>

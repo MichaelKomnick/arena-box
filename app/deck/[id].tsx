@@ -5,7 +5,7 @@ import { DeckSetup } from '../../src/components/DeckSetup';
 import { COLOR_SWATCH, seriesList } from '../../src/deck/catalog';
 import { Button, CardRow, Input, Stepper, styles } from '../../src/components/ui';
 import { analyzeDeck, DECK_SIZE, deckToText, ownedPerNumber } from '../../src/deck/validate';
-import { shortNumber } from '../../src/scan/parse';
+import { compareCards, shortNumber } from '../../src/scan/parse';
 import { useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 
@@ -24,7 +24,7 @@ export default function DeckDetail() {
         ? Object.entries(deck.cards)
             .map(([cid, n]) => ({ card: cardCache[cid], n }))
             .filter((r) => r.card)
-            .sort((a, b) => a.card.number.localeCompare(b.card.number))
+            .sort((a, b) => compareCards(a.card, b.card))
         : [],
     [deck, cardCache]
   );

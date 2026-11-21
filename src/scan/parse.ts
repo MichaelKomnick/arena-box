@@ -105,3 +105,17 @@ export const baseName = (n: string) =>
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+$/, ''); // "Asuna-" as read -> "asuna"
+
+/**
+ * Card-number order: plain character-by-character (lexicographic) comparison of the full
+ * printed number, e.g. "UE24BT/REZ-1-012". localeCompare is locale-aware (it treats
+ * punctuation and case specially), which reorders numbers unexpectedly.
+ */
+export const compareNumbers = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Plain character-by-character comparison (no locale rules), used for names too. */
+export const compareText = compareNumbers;
+
+/** Default order for card lists: by name (character by character), then card number. */
+export const compareCards = (a: { name: string; number: string }, b: { name: string; number: string }) =>
+  compareText(a.name, b.name) || compareNumbers(a.number, b.number);
