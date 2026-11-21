@@ -160,10 +160,13 @@ const NOT_EFFECT = new Set(['CHARACTER', 'EVENT', 'FIELD', 'SITE', 'TRIGGER', 'A
  * and text, so they're compared as one card (the printing is picked afterwards).
  * confident: the top card clearly beats the rest, so no need to ask.
  */
-export function pickByCardText(ocrText: string, cards: Card[]): { ordered: Card[]; confident: boolean } {
+export function pickByCardText(
+  ocrText: string,
+  cards: Card[]
+): { ordered: Card[]; confident: boolean; scores: Map<string, number> } {
   const groups = new Map<string, Card[]>();
   for (const c of cards) groups.set(shortNumber(c.number), [...(groups.get(shortNumber(c.number)) ?? []), c]);
-  if (groups.size < 2) return { ordered: cards, confident: true };
+  if (groups.size < 2) return { ordered: cards, confident: true, scores: new Map() };
 
   // Effect lines only: skip the name line and printed labels, and very short fragments.
   const lines = ocrText
@@ -182,5 +185,7 @@ export function pickByCardText(ocrText: string, cards: Card[]): { ordered: Card[
     .sort((a, b) => b.score - a.score);
   const [best, next] = scored;
   const confident = best.score >= 8 && best.score - (next?.score ?? 0) >= 4;
-  return { ordered: scored.flatMap((e) => e.cards), confident };
+  // Score per short number, so callers can ask "does the text rule this card out?"
+  const scores = new Map(scored.map((e) => [shortNumber(e.cards[0].number), e.score]));
+  return { ordered: scored.flatMap((e) => e.cards), confident, scores };
 }

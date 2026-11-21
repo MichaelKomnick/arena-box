@@ -2,6 +2,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { DETAIL_LABELS } from '../../src/catalog/sync';
+import { printingLabel } from '../../src/scan/printings';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { Button, CardImage, Stepper, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
@@ -63,6 +64,7 @@ export default function CardDetail() {
         {card.number} · {card.rarity ?? '—'} {card.series ? `· ${card.series}` : ''}
       </Text>
       <Text style={styles.muted}>{card.setName}</Text>
+      <Text style={[styles.muted, { color: colors.warn, fontWeight: '700' }]}>Printing: {printingLabel(card)}</Text>
       <Text style={[styles.h2, { color: colors.good, marginTop: 8 }]}>Market {formatPrice(card.marketPrice)}</Text>
       {card.priceAt ? <Text style={styles.muted}>Price updated {timeAgo(card.priceAt)}</Text> : null}
 
