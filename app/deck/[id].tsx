@@ -6,18 +6,27 @@ import { COLOR_SWATCH, seriesList } from '../../src/deck/catalog';
 import { Button, CardRow, Input, Stepper, styles } from '../../src/components/ui';
 import { analyzeDeck, DECK_SIZE, deckToText, ownedPerNumber } from '../../src/deck/validate';
 import { compareCards, shortNumber } from '../../src/scan/parse';
-import { useStore } from '../../src/store/useStore';
+import { ACTION_POINTS_PER_DECK, useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 
 export default function DeckDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { decks, cardCache, collection, addToDeck, renameDeck, deleteDeck, setDeckNotes, setDeckSetup } = useStore();
+  const { decks, cardCache, collection, addToDeck, renameDeck, deleteDeck, setDeckNotes, setDeckSetup, addActionPoint } = useStore();
   const deck = decks.find((d) => d.id === id);
   const [editingSetup, setEditingSetup] = useState(false);
   const seriesName = deck?.series ? seriesList(cardCache).find((x) => x.code === deck.series)?.name ?? deck.series : undefined;
 
   const report = useMemo(() => (deck ? analyzeDeck(deck, cardCache, collection) : null), [deck, cardCache, collection]);
   const ownedByNumber = useMemo(() => ownedPerNumber(cardCache, collection), [cardCache, collection]);
+  const apRows = useMemo(
+    () =>
+      Object.entries(deck?.actionPoints ?? {})
+        .map(([cid, n]) => ({ card: cardCache[cid], n }))
+        .filter((r) => r.card)
+        .sort((a, b) => compareCards(a.card, b.card)),
+    [deck?.actionPoints, cardCache]
+  );
+  const apTotal = apRows.reduce((a, r) => a + r.n, 0);
   const rows = useMemo(
     () =>
       deck
@@ -116,8 +125,21 @@ export default function DeckDetail() {
         }}
         ListEmptyComponent={<Text style={styles.empty}>Tap “Add cards” to search and add cards to this deck.</Text>}
         ListFooterComponent={
-          <View style={{ padding: 12 }}>
-            <Text style={[styles.muted, { marginBottom: 6 }]}>Notes</Text>
+          <View style={{ padding: 12, gap: 8 }}>
+            {/* Action Points: 3 per deck, set aside, not part of the 50 cards. */}
+            <Text style={styles.h2}>
+              Action Points ({apTotal}/{ACTION_POINTS_PER_DECK})
+            </Text>
+            {apRows.map(({ card, n }) => (
+              <CardRow
+                key={card.id}
+                card={card}
+                onPress={() => router.push(`/card/${card.id}`)}
+                right={<Stepper value={n} onChange={(v) => addActionPoint(deck.id, card.id, v - n)} />}
+              />
+            ))}
+            <Button title="＋  Add Action Points" kind="ghost" onPress={() => router.push(`/deck/ap?deckId=${deck.id}`)} />
+            <Text style={[styles.muted, { marginBottom: 6, marginTop: 8 }]}>Notes</Text>
             <Input value={deck.notes ?? ''} onChangeText={(t) => setDeckNotes(deck.id, t)} multiline style={{ minHeight: 80, textAlignVertical: 'top' }} placeholder="Strategy, sideboard ideas…" />
           </View>
         }

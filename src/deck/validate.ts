@@ -76,5 +76,11 @@ export function deckToText(deck: Deck, cardCache: Record<string, Card>) {
       return `${n} ${c?.name ?? id}${c?.number ? ` (${c.number})` : ''}`;
     })
     .sort();
-  return `${deck.name}\n\n${lines.join('\n')}`;
+  const aps = Object.entries(deck.actionPoints ?? {})
+    .map(([id, n]) => {
+      const c = cardCache[id];
+      return `${n} ${c?.name ?? id}${c?.number ? ` (${c.number})` : ''}`;
+    })
+    .sort();
+  return `${deck.name}\n\n${lines.join('\n')}${aps.length ? `\n\nAction Points:\n${aps.join('\n')}` : ''}`;
 }

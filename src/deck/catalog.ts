@@ -40,8 +40,20 @@ export function cardColors(card: Card): string[] {
   return typeof v === 'string' ? v.split(/[;,/]/).map((x) => x.trim()).filter(Boolean) : [];
 }
 
-/** Action Point cards aren't part of the 50-card deck. */
-const isDeckCard = (c: Card) => String((c.attributes as any)?.type ?? '') !== 'Action Point';
+/**
+ * Action Point cards: a deck has 3, set aside (never drawn), from any set, colorless. Many newer
+ * sets' APs have no card type in the source data, so also go by number ("TSK-1-AP01") and name.
+ */
+export const isActionPoint = (c: Card) =>
+  String((c.attributes as any)?.type ?? '') === 'Action Point' || /-AP\d+\*?$/i.test(shortNumber(c.number)) || /^action point card/i.test(c.name);
+
+/** Cards that go in the 50-card deck. */
+const isDeckCard = (c: Card) => !isActionPoint(c);
+
+/** Every Action Point card, any set, by name then number. */
+export function actionPointCards(cardCache: Record<string, Card>): Card[] {
+  return Object.values(cardCache).filter(isActionPoint).sort(compareCards);
+}
 
 let cache: { source: Record<string, Card>; series: SeriesInfo[] } | null = null;
 
