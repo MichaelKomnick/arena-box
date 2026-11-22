@@ -16,6 +16,7 @@ import { recordAs, useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 import type { Card, Doubt } from '../../src/types';
 import { pickPrinting, printingLabel } from '../../src/scan/printings';
+import { Crop, hasDifferentArt, matchArt } from '../../src/scan/art';
 import { CardEditor, doubtLabel, ScanEdit } from '../../src/components/ScanReview';
 
 const SCAN_INTERVAL_MS = 1200;
@@ -62,6 +63,13 @@ function holdFor(cards: Card[], number?: string): Held {
   const numbers = new Set(cards.map((c) => shortNumber(c.number)).filter(Boolean));
   if (number) numbers.add(shortNumber(number));
   return { numbers, ids: new Set(cards.map((c) => c.id)), name: cards[0]?.name ?? 'This card' };
+}
+
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 interface Scanned {
@@ -122,6 +130,30 @@ export default function ScanScreen() {
     setGuideState((g) => (g.kind === kind && g.label === label ? g : { kind, label }));
   }, []);
   const [guideArea, setGuideArea] = useState<{ width: number; height: number } | null>(null);
+  /** Where the screen and the card outline are, in window points, to crop the photo to the outline. */
+  const rootRef = useRef<View>(null);
+  const guideRef = useRef<View>(null);
+  const frame = useRef<{ root: Rect; guide: Rect } | null>(null);
+  const measureFrame = useCallback(() => {
+    rootRef.current?.measureInWindow((rx, ry, rw, rh) =>
+      guideRef.current?.measureInWindow((gx, gy, gw, gh) => {
+        if (rw && gw) frame.current = { root: { x: rx, y: ry, w: rw, h: rh }, guide: { x: gx, y: gy, w: gw, h: gh } };
+      })
+    );
+  }, []);
+  /**
+   * The outline's area in photo pixels. The preview fills the screen ("cover"), so the photo
+   * is scaled up and centered behind it; undo that to find which pixels were inside the outline.
+   */
+  const cropToOutline = useCallback((pw: number, ph: number): Crop => {
+    const f = frame.current!;
+    const scale = Math.max(f.root.w / pw, f.root.h / ph);
+    const offX = (pw * scale - f.root.w) / 2;
+    const offY = (ph * scale - f.root.h) / 2;
+    const x = Math.max(0, (f.guide.x - f.root.x + offX) / scale);
+    const y = Math.max(0, (f.guide.y - f.root.y + offY) / scale);
+    return { originX: Math.round(x), originY: Math.round(y), width: Math.round(Math.min(pw - x, f.guide.w / scale)), height: Math.round(Math.min(ph - y, f.guide.h / scale)) };
+  }, []);
   const guideSize = guideArea
     ? (() => {
         // Leave room under the outline for its status label.
@@ -223,6 +255,12 @@ export default function ScanScreen() {
       if (held.current && !heldStillListed(held.current, auto, sessionRef.current)) held.current = null;
       const h = held.current;
       const showHeld = (hh: Held) => {
+        if (hh.skipped) {
+          // Skipped with "None Of These": nothing was added, so don't say it was.
+          setGuide('idle', 'Skipped · lift the card off to scan it again');
+          setStatus('You skipped this card. Lift it out of view to scan it again, or show the next card.');
+          return;
+        }
         setGuide('found', `✓ ${hh.name} already added · show the next card`);
         setStatus(`Same card as the last scan. To add another copy, use + in Scanned Cards.`);
       };
@@ -261,7 +299,9 @@ export default function ScanScreen() {
           // Recognized a different card: the user moved on.
           held.current = null;
         } else if (!sawText) {
-          // Blank frame (card lifted, or between cards): keep holding, wait for the next card.
+          // Blank frame (card lifted, or between cards). An added card stays held, so it isn't
+          // added twice; a skipped one is let go, so lifting it and putting it back retries it.
+          if (h.skipped) held.current = null;
           setGuide('idle', 'Ready for the next card');
           return false;
         }
@@ -295,9 +335,22 @@ export default function ScanScreen() {
         return true;
       }
       ambiguousReads.current = 0;
-      const { ordered, unsure: printingDoubt, readable } = byName
-        ? { ordered: result.matches, unsure: false, readable: false }
-        : pickPrinting(result.matches, ocr.text);
+      // Alt arts (SR / SR★ / SR★★…) share number and text: compare the photo's artwork.
+      let candidates = result.matches;
+      let artOrder: Card[] | undefined;
+      if (!byName && frame.current && hasDifferentArt(candidates)) {
+        try {
+          const art = await matchArt(uri, cropToOutline, candidates);
+          if (art.sure) candidates = art.sure;
+          else artOrder = art.ordered;
+        } catch {
+          // Art comparison is a bonus: on any failure, fall back to the printing picker.
+        }
+      }
+      const picked = byName ? { ordered: candidates, unsure: false, readable: false } : pickPrinting(candidates, ocr.text);
+      // Not sure from the art: still show the closest art first as the best guess.
+      const ordered = artOrder ? [...picked.ordered].sort((a, b) => artOrder!.indexOf(a) - artOrder!.indexOf(b)) : picked.ordered;
+      const { unsure: printingDoubt, readable } = picked;
       const [first] = ordered;
 
       // Ask right away (scanning pauses) when the doubt can be settled by looking at the card:
@@ -403,7 +456,7 @@ export default function ScanScreen() {
   const sessionValue = session.reduce((a, s) => a + s.count * (s.card.marketPrice ?? 0), 0);
 
   return (
-    <View style={ui.screen}>
+    <View style={ui.screen} ref={rootRef} onLayout={measureFrame}>
       {/* animateShutter off: the default fades the preview to black on every capture,
           which flashes the screen each scan interval. */}
       {focused && (
@@ -457,7 +510,11 @@ export default function ScanScreen() {
         <Pressable style={s.guideArea} onLayout={(e) => setGuideArea(e.nativeEvent.layout)} onPress={refocus} accessibilityLabel="Tap to refocus the camera">
           {guideSize ? (
             <>
-              <View style={[s.guide, guideSize, { borderColor: GUIDE_COLORS[guide.kind] }, guide.kind !== 'idle' && s.guideActive]} />
+              <View
+                ref={guideRef}
+                onLayout={measureFrame}
+                style={[s.guide, guideSize, { borderColor: GUIDE_COLORS[guide.kind] }, guide.kind !== 'idle' && s.guideActive]}
+              />
               <View style={[s.guideLabel, { borderColor: GUIDE_COLORS[guide.kind] }]}>
                 <Text style={[s.guideLabelTxt, { color: GUIDE_COLORS[guide.kind] }]}>
                   {focusMode === 'on' ? 'Focusing…' : scanning || guide.kind === 'pick' ? guide.label : 'Paused'}

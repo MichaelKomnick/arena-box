@@ -98,6 +98,7 @@ function toCard(c: FeedCard, set: FeedSet): Card {
     series: seriesFromNumber(c.number),
     tcgplayerUrl: c.url ?? undefined,
     attributes,
+    art: typeof c.art === 'string' ? c.art : undefined,
     source: 'feed',
   };
 }

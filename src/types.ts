@@ -17,6 +17,8 @@ export interface Card {
   priceAt?: number;
   /** 'feed' = from the ArenaBox data service; unset = older tcgapi.dev data (IDs differ). */
   source?: 'feed';
+  /** Fingerprint of the card's artwork, for cards with alt-art siblings (see src/scan/art.ts). */
+  art?: string;
 }
 
 /** Copies of one card in one binder. */
