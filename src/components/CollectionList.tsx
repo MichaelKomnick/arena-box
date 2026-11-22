@@ -179,7 +179,7 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
               <Text style={[styles.text, { color: colors.good, fontWeight: '700' }]}>{formatPrice(totals.value)}</Text>
             </View>
             <PriceStatus cardIds={cardIds} />
-            <Input value={filter} onChangeText={setFilter} placeholder="Filter cards" autoCorrect={false} />
+            <Input clearable value={filter} onChangeText={setFilter} placeholder="Filter cards" autoCorrect={false} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>
               {(['name', 'number', 'value', 'recent'] as Sort[]).map((s) => (
                 <Chip key={s} label={s[0].toUpperCase() + s.slice(1)} active={sort === s} onPress={() => setSort(s)} />

@@ -68,7 +68,7 @@ export default function AddActionPoints() {
               {ACTION_POINTS_PER_DECK} Action Points
             </Text>
             <Text style={styles.muted}>Action Points from any set can be used. They're set aside, not part of the 50 cards. Tap a set to show its Action Points.</Text>
-            <Input value={q} onChangeText={setQ} placeholder="Search by set or name (e.g. Slime, AP03)" autoCorrect={false} autoCapitalize="none" />
+            <Input clearable value={q} onChangeText={setQ} placeholder="Search by set or name (e.g. Slime, AP03)" autoCorrect={false} autoCapitalize="none" />
           </View>
         }
         renderSectionHeader={({ section }) => {

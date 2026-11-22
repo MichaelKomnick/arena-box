@@ -90,7 +90,7 @@ export function DeckSetup({
             </Pressable>
           ) : (
             <View style={{ flex: 1, gap: 8 }}>
-              <Input value={filter} onChangeText={setFilter} placeholder="Search sets (e.g. Re:Zero, CGH)" autoCorrect={false} />
+              <Input clearable value={filter} onChangeText={setFilter} placeholder="Search sets (e.g. Re:Zero, CGH)" autoCorrect={false} />
               <FlatList
                 data={shown}
                 keyExtractor={(x) => x.code}

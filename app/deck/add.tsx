@@ -193,7 +193,7 @@ export default function AddToDeck() {
               </Text>
               <Text style={{ color: colors.accent, fontWeight: '700' }}>Change</Text>
             </Pressable>
-            <Input value={q} onChangeText={setQ} placeholder="Search name, number or effect text" autoCorrect={false} autoCapitalize="none" />
+            <Input clearable value={q} onChangeText={setQ} placeholder="Search name, number or effect text" autoCorrect={false} autoCapitalize="none" />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               <Chip label={`All (${pool.length})`} active={!type} onPress={() => setType(null)} />
               {types.map((t) => (
