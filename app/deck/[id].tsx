@@ -2,6 +2,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { DeckSetup } from '../../src/components/DeckSetup';
+import { NamePrompt } from '../../src/components/NamePrompt';
 import { COLOR_SWATCH, seriesList } from '../../src/deck/catalog';
 import { Button, CardRow, Input, Stepper, styles } from '../../src/components/ui';
 import { analyzeDeck, DECK_SIZE, deckToText, ownedPerNumber } from '../../src/deck/validate';
@@ -14,6 +15,7 @@ export default function DeckDetail() {
   const { decks, cardCache, collection, addToDeck, renameDeck, deleteDeck, setDeckNotes, setDeckSetup, addActionPoint } = useStore();
   const deck = decks.find((d) => d.id === id);
   const [editingSetup, setEditingSetup] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const seriesName = deck?.series ? seriesList(cardCache).find((x) => x.code === deck.series)?.name ?? deck.series : undefined;
 
   const report = useMemo(() => (deck ? analyzeDeck(deck, cardCache, collection) : null), [deck, cardCache, collection]);
@@ -49,16 +51,47 @@ export default function DeckDetail() {
     ]);
   }
 
+  /** Deck settings, behind the header's Edit button so they can't be changed by accident. */
+  function openSettings() {
+    Alert.alert(deck!.name, undefined, [
+      { text: 'Change Name', onPress: () => setRenaming(true) },
+      { text: 'Change Set And Colors', onPress: () => setEditingSetup(true) },
+      { text: 'Delete Deck', style: 'destructive', onPress: confirmDelete },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
+
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: deck.name }} />
+      <Stack.Screen
+        options={{
+          title: deck.name,
+          headerRight: () => (
+            <Pressable onPress={openSettings} hitSlop={10} accessibilityRole="button" accessibilityLabel="Edit deck">
+              <Text style={{ color: colors.accent, fontWeight: '600', fontSize: 16 }}>Edit</Text>
+            </Pressable>
+          ),
+        }}
+      />
+      <NamePrompt
+        visible={renaming}
+        title="Deck Name"
+        placeholder="Deck name"
+        confirmLabel="Save"
+        initial={deck.name}
+        onSubmit={(name) => {
+          renameDeck(deck.id, name);
+          setRenaming(false);
+        }}
+        onClose={() => setRenaming(false)}
+      />
       <FlatList
         data={rows}
         keyExtractor={(r) => r.card.id}
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
-            <Input value={deck.name} onChangeText={(t) => renameDeck(deck.id, t)} />
-            <Pressable onPress={() => setEditingSetup(true)} style={s.setup} accessibilityHint="Change the deck's set and colors">
+            {/* Set and colors, shown only; change them with Edit (top right). */}
+            <View style={s.setup}>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={styles.name}>{seriesName ?? 'No set chosen'}</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
@@ -68,11 +101,10 @@ export default function DeckDetail() {
                       <Text style={styles.muted}>{c}</Text>
                     </View>
                   ))}
-                  {!deck.colors?.length ? <Text style={styles.muted}>Pick a set and colors to filter Add Cards.</Text> : null}
+                  {!deck.colors?.length ? <Text style={styles.muted}>No set yet: tap Edit to choose a set and colors.</Text> : null}
                 </View>
               </View>
-              <Text style={{ color: colors.accent, fontWeight: '700' }}>Edit Set And Colors</Text>
-            </Pressable>
+            </View>
             <DeckSetup
               visible={editingSetup}
               mode="edit"
@@ -103,7 +135,6 @@ export default function DeckDetail() {
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Button title="+ Add Cards" onPress={() => router.push(`/deck/add?deckId=${deck.id}`)} style={{ flex: 1 }} />
               <Button title="Share" kind="ghost" onPress={() => Share.share({ message: deckToText(deck, cardCache) })} />
-              <Button title="Delete" kind="danger" onPress={confirmDelete} />
             </View>
           </View>
         }
