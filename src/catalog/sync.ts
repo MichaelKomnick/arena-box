@@ -58,19 +58,31 @@ async function getJson<T>(path: string): Promise<T> {
 export const parseSourceTime = (iso: string) => Date.parse(iso.replace(/([+-]\d\d)(\d\d)$/, '$1:$2'));
 
 const DETAIL_KEYS = ['series', 'type', 'energy', 'ap', 'bp', 'generatedEnergy', 'activationEnergy', 'trigger', 'affinities', 'text'];
-/** Labels for card details on the card page. */
+/** Labels for card details on the card page (activation energy is kept for color, not shown). */
 export const DETAIL_LABELS: Record<string, string> = {
   series: 'Series',
   type: 'Card type',
   energy: 'Required energy',
   ap: 'AP cost',
   bp: 'BP',
-  generatedEnergy: 'Generated energy',
-  activationEnergy: 'Activation energy',
+  generatedEnergy: 'Energy color',
   trigger: 'Trigger',
   affinities: 'Affinities',
   text: 'Effect',
 };
+
+const ENERGY_NAMES: Record<string, string> = { P: 'Purple', R: 'Red', U: 'Blue', B: 'Blue', G: 'Green', Y: 'Yellow' };
+
+/** A detail's value as text: energy letters spelled out ("PP" -> "Purple ×2", "P+" -> "Purple +"). */
+export function detailText(key: string, value: unknown): string {
+  const v = String(value);
+  if (key !== 'generatedEnergy') return v;
+  const m = /^([A-Z])\1*(\+?)$/.exec(v.trim());
+  const name = m && ENERGY_NAMES[m[1]];
+  if (!name) return v;
+  const count = v.trim().replace('+', '').length;
+  return `${name}${count > 1 ? ` ×${count}` : ''}${m[2] ? ' +' : ''}`;
+}
 
 function toCard(c: FeedCard, set: FeedSet): Card {
   const attributes: Record<string, unknown> = {};

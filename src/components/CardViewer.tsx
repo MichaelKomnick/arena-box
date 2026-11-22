@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
-import { DETAIL_LABELS } from '../catalog/sync';
+import { DETAIL_LABELS, detailText } from '../catalog/sync';
 import { printingLabel } from '../scan/printings';
 import { useStore } from '../store/useStore';
 import { colors, formatPrice } from '../theme';
@@ -58,7 +58,7 @@ export function CardViewer() {
             {attrs.map(([k, v]) => (
               <Text key={k} style={s.text}>
                 <Text style={s.muted}>{DETAIL_LABELS[k]}: </Text>
-                {tidyText(v)}
+                {tidyText(detailText(k, v))}
               </Text>
             ))}
           </View>

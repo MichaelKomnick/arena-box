@@ -6,7 +6,7 @@ import { useStore } from '../store/useStore';
 import { colors, formatPrice } from '../theme';
 import type { Card } from '../types';
 import { PriceStatus } from './PriceStatus';
-import { Button, CardRow, Input, styles } from './ui';
+import { Chip, Button, CardRow, Input, styles } from './ui';
 import { compareCards, compareNumbers } from '../scan/parse';
 
 type Sort = 'name' | 'value' | 'recent' | 'number';
@@ -142,11 +142,6 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
   const totals = useMemo(() => totalsOf(rows), [rows]);
   const cardIds = useMemo(() => rows.map((r) => r.card.id), [rows]);
 
-  const Chip = ({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) => (
-    <Pressable onPress={onPress} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: active ? colors.accent : colors.surface2, marginRight: 6 }}>
-      <Text style={{ color: '#fff', fontWeight: '600', fontSize: 13 }}>{label}</Text>
-    </Pressable>
-  );
 
   return (
     <View style={styles.screen}>

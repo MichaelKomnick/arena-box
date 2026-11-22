@@ -3,7 +3,8 @@
  *
  * A deck's "set" is the series code in the card number ("UE03BT/CGH-1-001" -> CGH). Volumes
  * of one franchise share it (Code Geass vol. 1 and 2 are both CGH) and can be played together.
- * A card's color is its activation energy color; a few cards have two ("Red;Purple").
+ * A card's color is its generated energy color ("P" -> Purple). Cards that generate no energy
+ * (Events) fall back to their activation energy color. Every card has one color at most.
  */
 import { baseName, compareCards, compareText, shortNumber } from '../scan/parse';
 import { variantScore } from '../scan/printings';
@@ -34,10 +35,17 @@ export function seriesCode(card: Card): string | undefined {
   return /^[A-Z][A-Z0-9]{2}$/.test(code) ? code : undefined;
 }
 
-/** A card's colors ("Red;Purple" -> ["Red", "Purple"]); empty for colorless cards. */
+/** Generated-energy letters -> colors (Blue is written U or B). */
+export const ENERGY_LETTERS: Record<string, string> = { P: 'Purple', R: 'Red', U: 'Blue', B: 'Blue', G: 'Green', Y: 'Yellow' };
+
+/** A card's color as a one-item list; empty for colorless cards (Action Points) or missing data. */
 export function cardColors(card: Card): string[] {
-  const v = (card.attributes as Record<string, unknown> | undefined)?.activationEnergy;
-  return typeof v === 'string' ? v.split(/[;,/]/).map((x) => x.trim()).filter(Boolean) : [];
+  const a = (card.attributes as Record<string, unknown> | undefined) ?? {};
+  const g = typeof a.generatedEnergy === 'string' ? ENERGY_LETTERS[a.generatedEnergy.trim()[0]] : undefined;
+  if (g) return [g];
+  // The activation energy is sometimes wrong (Chihiro 012 says "Red;Purple"), so it's only a fallback.
+  const v = typeof a.activationEnergy === 'string' ? a.activationEnergy.split(/[;,/]/)[0]?.trim() : '';
+  return v ? [v] : [];
 }
 
 /**
@@ -117,4 +125,51 @@ export function deckCards(cardCache: Record<string, Card>, series: string, color
     out.push({ regular, printings });
   }
   return out.sort((a, b) => compareCards(a.regular, b.regular));
+}
+
+/** A group on a set's page: "Action Points", a color ("Blue"), or "Unknown Color". */
+export interface ColorSection {
+  title: string;
+  colors: string[];
+  data: Card[];
+}
+
+const ACTION_POINTS = 'Action Points';
+const UNKNOWN_COLOR = 'Unknown Color';
+
+/**
+ * Every card in a set (series), every printing, grouped: Action Points first, then each color
+ * in alphabetical order, then "Unknown Color" last for the few cards the source data gives no
+ * color at all. Within a group, by name then number.
+ *
+ * Union Arena cards have one color. A card's color comes from its regular printing, so a
+ * mislabeled alt art lands with its card; if the data lists two colors (only Chihiro Rokuhira
+ * KGR-1-012, "Red;Purple", a data error), the first is used.
+ */
+export function setCardsByColor(cardCache: Record<string, Card>, series: string): ColorSection[] {
+  const printings = Object.values(cardCache).filter((c) => seriesCode(c) === series);
+  const groups = new Map<string, Card[]>();
+  for (const c of printings) {
+    const key = `${shortNumber(c.number)}|${baseName(c.name)}`;
+    groups.set(key, [...(groups.get(key) ?? []), c]);
+  }
+  const sections = new Map<string, ColorSection>();
+  const add = (title: string, color: string | undefined, cards: Card[]) => {
+    const sec = sections.get(title) ?? { title, colors: color ? [color] : [], data: [] };
+    sec.data.push(...cards);
+    sections.set(title, sec);
+  };
+  for (const group of groups.values()) {
+    const regular = [...group].sort((a, b) => variantScore(a) - variantScore(b))[0];
+    if (isActionPoint(regular)) {
+      add(ACTION_POINTS, undefined, group);
+      continue;
+    }
+    const color = cardColors(regular)[0] ?? group.flatMap(cardColors)[0];
+    add(color ?? UNKNOWN_COLOR, color, group);
+  }
+  const rank = (t: string) => (t === ACTION_POINTS ? 0 : t === UNKNOWN_COLOR ? 2 : 1);
+  return [...sections.values()]
+    .map((sec) => ({ ...sec, data: sec.data.sort(compareCards) }))
+    .sort((a, b) => rank(a.title) - rank(b.title) || compareText(a.title, b.title));
 }
