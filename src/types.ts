@@ -57,6 +57,8 @@ export interface Deck {
   notes?: string;
   /** cardId -> copies */
   cards: Record<string, number>;
+  /** Action Point cards (3 per deck, set aside, not part of the 50): cardId -> copies. */
+  actionPoints?: Record<string, number>;
   createdAt: number;
   updatedAt: number;
 }

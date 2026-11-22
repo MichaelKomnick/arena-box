@@ -59,6 +59,9 @@ function splitStorage(): PersistStorage<any> {
   }
 }
 
+/** A deck has this many Action Point cards. */
+export const ACTION_POINTS_PER_DECK = 3;
+
 /** Every card lives in a binder; this one always exists and can't be deleted. */
 export const DEFAULT_BINDER_ID = 'unsorted';
 const defaultBinder = (): Binder => ({ id: DEFAULT_BINDER_ID, name: 'Unsorted', createdAt: 0 });
@@ -176,6 +179,8 @@ interface State {
   commitQueue: (binderId: string) => void;
 
   createDeck: (name: string, series?: string, colors?: string[]) => string;
+  /** Add/remove Action Point cards (3 per deck at most). */
+  addActionPoint: (deckId: string, cardId: string, delta: number) => void;
   /** Change a deck's set and colors (cards already in it stay). */
   setDeckSetup: (id: string, series: string, colors: string[]) => void;
   renameDeck: (id: string, name: string) => void;
@@ -417,6 +422,19 @@ export const useStore = create<State>()(
         set((s) => ({ decks: [{ id, name, series, colors, cards: {}, createdAt: now, updatedAt: now }, ...s.decks] }));
         return id;
       },
+      addActionPoint: (deckId, cardId, delta) =>
+        set((s) => ({
+          decks: s.decks.map((d) => {
+            if (d.id !== deckId) return d;
+            const aps = { ...d.actionPoints };
+            const total = Object.values(aps).reduce((a, b) => a + b, 0);
+            if (delta > 0 && total + delta > ACTION_POINTS_PER_DECK) return d;
+            const n = Math.max(0, (aps[cardId] ?? 0) + delta);
+            if (n === 0) delete aps[cardId];
+            else aps[cardId] = n;
+            return { ...d, actionPoints: aps, updatedAt: Date.now() };
+          }),
+        })),
       setDeckSetup: (id, series, colors) =>
         set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, series, colors, updatedAt: Date.now() } : d)) })),
       renameDeck: (id, name) => set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, name, updatedAt: Date.now() } : d)) })),
