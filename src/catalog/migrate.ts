@@ -11,7 +11,7 @@ import type { Card } from '../types';
 /** Bracketed labels after the name, minus the number: "Rem (048) (Box Topper Foil)" -> "(box topper foil)". */
 const variantLabels = (name: string) =>
   (name.match(/\([^)]*\)/g) ?? [])
-    .filter((x) => !/^\(\d{2,3}\)$/.test(x))
+    .filter((x) => !/^\((\d{1,2}-)?\d{2,3}\)$/.test(x))
     .join(' ')
     .toLowerCase();
 

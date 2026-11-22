@@ -1,14 +1,16 @@
 import { useLocalSearchParams } from 'expo-router';
 import React, { useDeferredValue, useMemo, useState } from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { CardRow, Input, Stepper, styles } from '../../src/components/ui';
-import { actionPointCards } from '../../src/deck/catalog';
+import { actionPointCards, seriesCode, seriesList } from '../../src/deck/catalog';
+import { compareText } from '../../src/scan/parse';
+import type { Card } from '../../src/types';
 import { ACTION_POINTS_PER_DECK, useStore } from '../../src/store/useStore';
 import { colors } from '../../src/theme';
 
 /**
  * Pick a deck's Action Point cards: 3 per deck, set aside (never drawn), from any set and
- * colorless, so this searches every set's Action Points.
+ * colorless. Grouped by set; tap a set to show or hide its Action Points (all open while searching).
  */
 export default function AddActionPoints() {
   const { deckId } = useLocalSearchParams<{ deckId: string }>();
@@ -18,14 +20,35 @@ export default function AddActionPoints() {
   const [q, setQ] = useState('');
   const query = useDeferredValue(q);
 
-  const all = useMemo(() => actionPointCards(cardCache), [cardCache]);
-  const shown = useMemo(() => {
-    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return all.filter((c) => {
-      const hay = `${c.name} ${c.number} ${c.setName ?? ''} ${(c.attributes as any)?.series ?? ''}`.toLowerCase();
-      return words.every((w) => hay.includes(w));
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (key: string) =>
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
     });
-  }, [all, query]);
+
+  const all = useMemo(() => actionPointCards(cardCache), [cardCache]);
+  /** Action Points grouped by set (series), set names in order. */
+  const groups = useMemo(() => {
+    const names = new Map(seriesList(cardCache).map((x) => [x.code, x.name]));
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const by = new Map<string, { key: string; title: string; cards: Card[] }>();
+    for (const c of all) {
+      const code = seriesCode(c) ?? 'Other';
+      const title = names.get(code) ?? String((c.attributes as any)?.series ?? '') ?? code;
+      const hay = `${c.name} ${c.number} ${c.setName ?? ''} ${title}`.toLowerCase();
+      if (!words.every((w) => hay.includes(w))) continue;
+      const g = by.get(code) ?? { key: code, title: title || code, cards: [] };
+      g.cards.push(c);
+      by.set(code, g);
+    }
+    // Sets in name order, with "Other" (Action Points without a recognizable set) always last.
+    return [...by.values()].sort((a, b) => Number(a.key === 'Other') - Number(b.key === 'Other') || compareText(a.title, b.title));
+  }, [all, cardCache, query]);
+  const searching = query.trim().length > 0;
+  const sections = groups.map((g) => ({ ...g, data: searching || open.has(g.key) ? g.cards : [] }));
 
   if (!deck) return <Text style={styles.empty}>Deck not found.</Text>;
   const aps = deck.actionPoints ?? {};
@@ -33,20 +56,41 @@ export default function AddActionPoints() {
 
   return (
     <View style={styles.screen}>
-      <FlatList
-        data={shown}
+      <SectionList
+        sections={sections}
         keyExtractor={(c) => c.id}
         keyboardShouldPersistTaps="handled"
+        stickySectionHeadersEnabled={false}
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
             <Text style={styles.text}>
               {deck.name}: <Text style={{ fontWeight: '800', color: total === ACTION_POINTS_PER_DECK ? colors.good : colors.text }}>{total}</Text>/
               {ACTION_POINTS_PER_DECK} Action Points
             </Text>
-            <Text style={styles.muted}>Action Points from any set can be used. They're set aside, not part of the 50 cards.</Text>
+            <Text style={styles.muted}>Action Points from any set can be used. They're set aside, not part of the 50 cards. Tap a set to show its Action Points.</Text>
             <Input value={q} onChangeText={setQ} placeholder="Search by set or name (e.g. Slime, AP03)" autoCorrect={false} autoCapitalize="none" />
           </View>
         }
+        renderSectionHeader={({ section }) => {
+          const expanded = searching || open.has(section.key);
+          const chosen = section.cards.reduce((a: number, c: Card) => a + (aps[c.id] ?? 0), 0);
+          return (
+            <Pressable
+              onPress={() => toggle(section.key)}
+              disabled={searching}
+              style={({ pressed }) => [s.setRow, pressed && { backgroundColor: colors.surface2 }]}
+              accessibilityRole="button"
+              accessibilityState={{ expanded }}
+            >
+              <Text style={s.arrow}>{expanded ? '▾' : '▸'}</Text>
+              <Text style={[styles.name, { flex: 1 }]}>{section.title}</Text>
+              <Text style={styles.muted}>
+                {section.cards.length}
+                {chosen ? ` · ${chosen} in deck` : ''}
+              </Text>
+            </Pressable>
+          );
+        }}
         renderItem={({ item }) => {
           const n = aps[item.id] ?? 0;
           return (
@@ -70,3 +114,17 @@ export default function AddActionPoints() {
     </View>
   );
 }
+
+const s = StyleSheet.create({
+  setRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  arrow: { color: colors.accent, fontSize: 18, fontWeight: '800', width: 16 },
+});
