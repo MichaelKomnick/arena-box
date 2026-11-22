@@ -3,8 +3,9 @@
  *
  * A deck's "set" is the series code in the card number ("UE03BT/CGH-1-001" -> CGH). Volumes
  * of one franchise share it (Code Geass vol. 1 and 2 are both CGH) and can be played together.
- * A card's color is its generated energy color ("P" -> Purple). Cards that generate no energy
- * (Events) fall back to their activation energy color. Every card has one color at most.
+ * A card's color comes from the data service (arena-box-data works it out from the data, the
+ * card picture and a list of fixes). Older data without it: the generated energy color
+ * ("P" -> Purple), else the activation energy color (Events). Every card has one color at most.
  */
 import { baseName, compareCards, compareText, shortNumber } from '../scan/parse';
 import { variantScore } from '../scan/printings';
@@ -41,6 +42,7 @@ export const ENERGY_LETTERS: Record<string, string> = { P: 'Purple', R: 'Red', U
 /** A card's color as a one-item list; empty for colorless cards (Action Points) or missing data. */
 export function cardColors(card: Card): string[] {
   const a = (card.attributes as Record<string, unknown> | undefined) ?? {};
+  if (typeof a.color === 'string' && a.color) return [a.color];
   const g = typeof a.generatedEnergy === 'string' ? ENERGY_LETTERS[a.generatedEnergy.trim()[0]] : undefined;
   if (g) return [g];
   // The activation energy is sometimes wrong (Chihiro 012 says "Red;Purple"), so it's only a fallback.
@@ -99,6 +101,8 @@ export function seriesList(cardCache: Record<string, Card>): SeriesInfo[] {
 export interface DeckCard {
   regular: Card;
   printings: Card[];
+  /** The card's color; empty when no color is known yet (shown with an "unknown color" flag). */
+  colors: string[];
 }
 
 /**
@@ -121,8 +125,9 @@ export function deckCards(cardCache: Record<string, Card>, series: string, color
     const printings = [...group].sort((a, b) => variantScore(a) - variantScore(b) || a.name.localeCompare(b.name));
     const regular = printings[0];
     const cols = cardColors(regular).length ? cardColors(regular) : printings.flatMap(cardColors);
+    // Cards with no known color are always offered (flagged in the list), so none go missing.
     if (colors.length && cols.length && !cols.some((x) => colors.includes(x))) continue;
-    out.push({ regular, printings });
+    out.push({ regular, printings, colors: cols.slice(0, 1) });
   }
   return out.sort((a, b) => compareCards(a.regular, b.regular));
 }
@@ -139,12 +144,11 @@ const UNKNOWN_COLOR = 'Unknown Color';
 
 /**
  * Every card in a set (series), every printing, grouped: Action Points first, then each color
- * in alphabetical order, then "Unknown Color" last for the few cards the source data gives no
- * color at all. Within a group, by name then number.
+ * in alphabetical order, then "Unknown Color" last for any card with no color yet. Within a
+ * group, by name then number.
  *
  * Union Arena cards have one color. A card's color comes from its regular printing, so a
- * mislabeled alt art lands with its card; if the data lists two colors (only Chihiro Rokuhira
- * KGR-1-012, "Red;Purple", a data error), the first is used.
+ * mislabeled alt art lands with its card.
  */
 export function setCardsByColor(cardCache: Record<string, Card>, series: string): ColorSection[] {
   const printings = Object.values(cardCache).filter((c) => seriesCode(c) === series);

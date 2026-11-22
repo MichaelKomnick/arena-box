@@ -57,8 +57,8 @@ async function getJson<T>(path: string): Promise<T> {
 /** "2026-11-20T20:06:21+0000" -> ms (Hermes needs the "+00:00" form). */
 export const parseSourceTime = (iso: string) => Date.parse(iso.replace(/([+-]\d\d)(\d\d)$/, '$1:$2'));
 
-const DETAIL_KEYS = ['series', 'type', 'energy', 'ap', 'bp', 'generatedEnergy', 'activationEnergy', 'trigger', 'affinities', 'text'];
-/** Labels for card details on the card page (activation energy is kept for color, not shown). */
+const DETAIL_KEYS = ['series', 'type', 'energy', 'ap', 'bp', 'generatedEnergy', 'activationEnergy', 'trigger', 'affinities', 'text', 'color'];
+/** Labels for card details on the card page (activation energy and the data service's `color` are kept for color, not shown). */
 export const DETAIL_LABELS: Record<string, string> = {
   series: 'Series',
   type: 'Card type',
