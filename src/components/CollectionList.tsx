@@ -3,10 +3,11 @@ import React, { useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BinderPicker } from './BinderPicker';
 import { useStore } from '../store/useStore';
+import { openCard } from '../cardSequence';
 import { colors, formatPrice } from '../theme';
 import type { Card } from '../types';
 import { PriceStatus } from './PriceStatus';
-import { Chip, Button, CardRow, Input, styles } from './ui';
+import { Chip, Button, CardRow, CardRowGroup, cardRows, Input, LayoutToggle, styles, useCardLayout } from './ui';
 import { compareCards, compareNumbers } from '../scan/parse';
 
 type Sort = 'name' | 'value' | 'recent' | 'number';
@@ -49,6 +50,7 @@ export function totalsOf(rows: Row[]) {
 export function CollectionList({ binderId, header, emptyText }: { binderId?: string; header?: React.ReactNode; emptyText: string }) {
   const rows = useCollectionRows(binderId);
   const [filter, setFilter] = useState('');
+  const layout = useCardLayout();
   // Name order by default, like every other card list (Scanned Cards and History excepted).
   const [sort, setSort] = useState<Sort>('name');
   const [series, setSeries] = useState<string | null>(null);
@@ -143,6 +145,9 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
   const cardIds = useMemo(() => rows.map((r) => r.card.id), [rows]);
 
 
+  // Cards in the order shown: a card's page swipes through these.
+  const shownIds = shown.map((r) => r.card.id);
+
   return (
     <View style={styles.screen}>
       {selected ? (
@@ -161,8 +166,8 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
       ) : null}
       <FlatList
         style={{ flex: 1 }}
-        data={shown}
-        keyExtractor={(r) => r.card.id}
+        data={cardRows(shown, layout)}
+        keyExtractor={(row) => row.map((r) => r.card.id).join('|')}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
@@ -174,7 +179,10 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
               <Text style={[styles.text, { color: colors.good, fontWeight: '700' }]}>{formatPrice(totals.value)}</Text>
             </View>
             <PriceStatus cardIds={cardIds} />
-            <Input clearable value={filter} onChangeText={setFilter} placeholder="Filter cards" autoCorrect={false} />
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <Input clearable value={filter} onChangeText={setFilter} placeholder="Filter cards" autoCorrect={false} style={{ flex: 1 }} />
+              <LayoutToggle />
+            </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>
               {(['name', 'number', 'value', 'recent'] as Sort[]).map((s) => (
                 <Chip key={s} label={s[0].toUpperCase() + s.slice(1)} active={sort === s} onPress={() => setSort(s)} />
@@ -190,14 +198,17 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
             ) : null}
           </View>
         }
-        renderItem={({ item }) => {
+        renderItem={({ item: row }) => (
+          <CardRowGroup
+            items={row}
+            render={(item) => {
           const isSel = !!selected?.has(item.card.id);
           const n = item.qty + item.foilQty;
           return (
             <CardRow
               card={item.card}
               selected={isSel}
-              onPress={() => (selected ? toggle(item.card.id) : router.push(`/card/${item.card.id}`))}
+              onPress={() => (selected ? toggle(item.card.id) : openCard(shownIds, shownIds.indexOf(item.card.id)))}
               onLongPress={() => (selected ? toggle(item.card.id) : setSelected(new Set([item.card.id])))}
               left={
                 selected ? (
@@ -223,7 +234,9 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
               }
             />
           );
-        }}
+            }}
+          />
+        )}
         ListEmptyComponent={<Text style={styles.empty}>{emptyText}</Text>}
       />
       {selected ? (

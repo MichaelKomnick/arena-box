@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
-import { CardRow, Input, Stepper, styles } from '../../src/components/ui';
+import { CardRow, CardRowGroup, cardRows, Input, LayoutToggle, Stepper, styles, useCardLayout } from '../../src/components/ui';
 import { actionPointCards, seriesCode, seriesList } from '../../src/deck/catalog';
 import { compareText } from '../../src/scan/parse';
 import type { Card } from '../../src/types';
@@ -19,6 +19,7 @@ export default function AddActionPoints() {
   const addActionPoint = useStore((s) => s.addActionPoint);
   const [q, setQ] = useState('');
   const query = useDeferredValue(q);
+  const layout = useCardLayout();
 
   const [open, setOpen] = useState<Set<string>>(new Set());
   const toggle = (key: string) =>
@@ -48,7 +49,7 @@ export default function AddActionPoints() {
     return [...by.values()].sort((a, b) => Number(a.key === 'Other') - Number(b.key === 'Other') || compareText(a.title, b.title));
   }, [all, cardCache, query]);
   const searching = query.trim().length > 0;
-  const sections = groups.map((g) => ({ ...g, data: searching || open.has(g.key) ? g.cards : [] }));
+  const sections = groups.map((g) => ({ ...g, data: searching || open.has(g.key) ? cardRows(g.cards, layout) : [] }));
 
   if (!deck) return <Text style={styles.empty}>Deck not found.</Text>;
   const aps = deck.actionPoints ?? {};
@@ -58,7 +59,7 @@ export default function AddActionPoints() {
     <View style={styles.screen}>
       <SectionList
         sections={sections}
-        keyExtractor={(c) => c.id}
+        keyExtractor={(row) => row.map((c) => c.id).join('|')}
         keyboardShouldPersistTaps="handled"
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={
@@ -68,7 +69,10 @@ export default function AddActionPoints() {
               {ACTION_POINTS_PER_DECK} Action Points
             </Text>
             <Text style={styles.muted}>Action Points from any set can be used. They're set aside, not part of the 50 cards. Tap a set to show its Action Points.</Text>
-            <Input clearable value={q} onChangeText={setQ} placeholder="Search by set or name (e.g. Slime, AP03)" autoCorrect={false} autoCapitalize="none" />
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <Input clearable value={q} onChangeText={setQ} placeholder="Search by set or name (e.g. Slime, AP03)" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
+              <LayoutToggle />
+            </View>
           </View>
         }
         renderSectionHeader={({ section }) => {
@@ -91,7 +95,10 @@ export default function AddActionPoints() {
             </Pressable>
           );
         }}
-        renderItem={({ item }) => {
+        renderItem={({ item: row }) => (
+          <CardRowGroup
+            items={row}
+            render={(item) => {
           const n = aps[item.id] ?? 0;
           return (
             <CardRow
@@ -108,7 +115,9 @@ export default function AddActionPoints() {
               }
             />
           );
-        }}
+            }}
+          />
+        )}
         ListEmptyComponent={<Text style={styles.empty}>{all.length ? 'No Action Points match the search.' : 'Card data may still be downloading.'}</Text>}
       />
     </View>

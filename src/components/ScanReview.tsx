@@ -7,7 +7,7 @@ import { useStore } from '../store/useStore';
 import { colors, formatPrice } from '../theme';
 import type { Card, Doubt, QueueItem } from '../types';
 import { BinderPicker } from './BinderPicker';
-import { Button, CardImage, CardRow, Stepper, styles as ui } from './ui';
+import { Button, CardImage, CardRow, CardRowGroup, cardRows, LayoutToggle, Stepper, styles as ui, useCardLayout } from './ui';
 
 
 /** Cards a scan could be: the scan's own matches, other printings, and same-name versions. */
@@ -145,6 +145,7 @@ export function ScanReview({
 }) {
   const queue = useStore((s) => s.scanQueue);
   const cardCache = useStore((s) => s.cardCache);
+  const layout = useCardLayout();
   const binders = useStore((s) => s.binders);
   const updateQueueItem = useStore((s) => s.updateQueueItem);
   const splitQueueItem = useStore((s) => s.splitQueueItem);
@@ -203,6 +204,7 @@ export function ScanReview({
       <CardRow
         card={card}
         onPress={() => setChoosing(item.key)}
+        badge={item.unsure ? '⚠' : undefined} // Grid shows no text, so flag cards to check here too
         detail={
           <Text style={[s.small, { color: item.unsure ? colors.warn : colors.accent }]}>
             {item.unsure ? doubtLabel(item.unsure) : `${printingLabel(card)} · Change ›`}
@@ -253,7 +255,8 @@ export function ScanReview({
         <SafeAreaView style={[ui.screen, { padding: 16, gap: 8 }]} edges={['top', 'bottom']}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <Text style={[ui.h2, { flex: 1 }]}>Scanned Cards</Text>
-            <Pressable onPress={() => setOpen(false)} hitSlop={10}>
+            <LayoutToggle />
+            <Pressable onPress={() => setOpen(false)} hitSlop={10} style={{ marginLeft: 12 }}>
               <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 16 }}>Done</Text>
             </Pressable>
           </View>
@@ -261,10 +264,10 @@ export function ScanReview({
             {total} cards · {formatPrice(value)} · not in your collection until you add them. Tap a card to change which card or printing it is.
           </Text>
           <FlatList
-            data={queue}
-            keyExtractor={(q) => q.key}
-            renderItem={renderRow}
-            style={{ flex: 1 }}
+            data={cardRows(queue.filter((q) => cardCache[q.cardId]), layout)}
+            keyExtractor={(row) => row.map((q) => q.key).join('|')}
+            renderItem={({ item: row }) => <CardRowGroup items={row} render={(item) => renderRow({ item })} />}
+            style={{ flex: 1, marginHorizontal: -16 }} // cards span the sheet's full width, like other lists
             ListEmptyComponent={<Text style={ui.empty}>Cards you scan will collect here for you to check before adding them.</Text>}
           />
           {unsureNote}

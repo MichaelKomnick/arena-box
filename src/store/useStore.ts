@@ -149,6 +149,9 @@ interface State {
   syncStatus: { running: boolean; message?: string };
   /** Every change to the collection, binders and decks, newest first (see store/history.ts). */
   changeHistory: HistoryEntry[];
+  /** How card lists show cards: 'list' (small picture with text) or 'grid' (two pictures per row). Shared by every list. */
+  cardLayout: 'list' | 'grid';
+  setCardLayout: (layout: 'list' | 'grid') => void;
 
   cacheCards: (cards: Card[]) => void;
   /** Record catalog sync results (set fingerprints, check time, source time…). */
@@ -331,6 +334,8 @@ export const useStore = create<State>()(
       scanHistory: [],
       decks: [],
       changeHistory: [],
+      cardLayout: 'list',
+      setCardLayout: (cardLayout) => set({ cardLayout }),
 
       cacheCards: (cards) =>
         set((s) => {

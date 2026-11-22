@@ -1,9 +1,10 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
-import { CardRow, styles } from '../../src/components/ui';
+import { CardRow, CardRowGroup, cardRows, LayoutToggle, styles, useCardLayout } from '../../src/components/ui';
 import { COLOR_SWATCH, seriesList, setCardsByColor } from '../../src/deck/catalog';
 import { useStore } from '../../src/store/useStore';
+import { openCard } from '../../src/cardSequence';
 import { colors } from '../../src/theme';
 
 /**
@@ -18,6 +19,7 @@ export default function SetScreen() {
   const groups = useMemo(() => setCardsByColor(cardCache, code), [cardCache, code]);
   const total = groups.reduce((a, g) => a + g.data.length, 0);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const layout = useCardLayout();
   const toggle = (key: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -25,19 +27,24 @@ export default function SetScreen() {
       else next.add(key);
       return next;
     });
-  const sections = groups.map((g) => ({ ...g, count: g.data.length, data: collapsed.has(g.title) ? [] : g.data }));
+  // Cards shown (in open groups), top to bottom: a card's page swipes through these.
+  const shownIds = groups.filter((g) => !collapsed.has(g.title)).flatMap((g) => g.data.map((c) => c.id));
+  const sections = groups.map((g) => ({ ...g, count: g.data.length, data: collapsed.has(g.title) ? [] : cardRows(g.data, layout) }));
 
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ title: name }} />
       <SectionList
         sections={sections}
-        keyExtractor={(c) => c.id}
+        keyExtractor={(row) => row.map((c) => c.id).join('|')}
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={
-          <Text style={[styles.muted, { paddingHorizontal: 16, paddingVertical: 12 }]}>
-            {total} cards · {code} · Tap a color to hide or show it.
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 }}>
+            <Text style={[styles.muted, { flex: 1 }]}>
+              {total} cards · {code} · Tap a color to hide or show it.
+            </Text>
+            <LayoutToggle />
+          </View>
         }
         renderSectionHeader={({ section }) => {
           const expanded = !collapsed.has(section.title);
@@ -57,11 +64,16 @@ export default function SetScreen() {
             </Pressable>
           );
         }}
-        renderItem={({ item }) => {
+        renderItem={({ item: row }) => (
+          <CardRowGroup
+            items={row}
+            render={(item) => {
           const own = collection[item.id];
           const n = own ? own.qty + own.foilQty : 0;
-          return <CardRow card={item} onPress={() => router.push(`/card/${item.id}`)} badge={n ? `×${n}` : undefined} />;
-        }}
+          return <CardRow card={item} onPress={() => openCard(shownIds, shownIds.indexOf(item.id))} badge={n ? `×${n}` : undefined} />;
+            }}
+          />
+        )}
         ListEmptyComponent={<Text style={styles.empty}>No cards found for this set. Card data may still be downloading.</Text>}
       />
     </View>

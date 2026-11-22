@@ -5,6 +5,7 @@ import { CardSearch } from '../../src/components/CardSearch';
 import { Chip, Input, styles } from '../../src/components/ui';
 import { COLOR_SWATCH, seriesList } from '../../src/deck/catalog';
 import { useStore } from '../../src/store/useStore';
+import { openCard } from '../../src/cardSequence';
 import { colors } from '../../src/theme';
 
 /** Search: "Cards" searches every card; "Sets" lists sets (series) to browse a set's cards. */
@@ -16,7 +17,7 @@ export default function SearchScreen() {
         <Chip label="Cards" active={tab === 'cards'} onPress={() => setTab('cards')} />
         <Chip label="Sets" active={tab === 'sets'} onPress={() => setTab('sets')} />
       </View>
-      {tab === 'cards' ? <CardSearch onPick={(c) => router.push(`/card/${c.id}`)} /> : <SetList />}
+      {tab === 'cards' ? <CardSearch onPick={(c, results) => openCard(results.map((x) => x.id), results.indexOf(c))} /> : <SetList />}
     </View>
   );
 }

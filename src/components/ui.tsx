@@ -2,6 +2,9 @@ import { Image } from 'expo-image';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, TextInputProps, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { colors, formatPrice } from '../theme';
+import { Ionicons } from '@expo/vector-icons';
+import { useStore } from '../store/useStore';
+import { tidyText } from '../textFormat';
 import { showCard } from './CardViewer';
 import type { Card } from '../types';
 
@@ -125,21 +128,77 @@ export function CardImage({ card, width, large, zoom = true }: { card?: Card; wi
   );
 }
 
-/** Card pictures in lists: nearly the screen's width (16 px each side), at most this wide on big screens. */
-const MAX_LIST_IMAGE_WIDTH = 460;
+/** Card picture width in List layout. */
+export const ROW_IMAGE_WIDTH = 84;
+/** Space around and between cards in Grid layout. */
+const GRID_PAD = 16;
+const GRID_GAP = 12;
+
+export type CardLayout = 'list' | 'grid';
+/** The layout every card list uses (switched with LayoutToggle, remembered). */
+export const useCardLayout = (): CardLayout => useStore((s) => s.cardLayout) ?? 'list';
 
 /**
- * A card in a list, laid out so the card is readable: its picture nearly as wide as the screen
- * (high resolution), then its name and printing details, then the list's controls (e.g. − count +).
- * Used by every card list so they all look alike.
+ * Switch between List and Grid. The icon shows the layout in use: lines for List, four
+ * squares for Grid. Placed above each card list; the choice applies to every list.
+ */
+export function LayoutToggle() {
+  const layout = useCardLayout();
+  const setCardLayout = useStore((s) => s.setCardLayout);
+  const grid = layout === 'grid';
+  return (
+    <Pressable
+      onPress={() => setCardLayout(grid ? 'list' : 'grid')}
+      hitSlop={8}
+      style={({ pressed }) => [styles.layoutBtn, pressed && { opacity: 0.6 }]}
+      accessibilityRole="button"
+      accessibilityLabel={grid ? 'Grid layout. Switch to list' : 'List layout. Switch to grid'}
+    >
+      <Ionicons name={grid ? 'grid-outline' : 'list'} size={22} color={colors.accent} />
+    </Pressable>
+  );
+}
+
+/** A list's items as rows: one card per row in List, two in Grid. Use with CardRowGroup. */
+export function cardRows<T>(items: T[], layout: CardLayout): T[][] {
+  if (layout === 'list') return items.map((x) => [x]);
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
+  return rows;
+}
+
+/** One row from cardRows: the card itself in List, two cards side by side in Grid. */
+export function CardRowGroup<T>({ items, render }: { items: T[]; render: (item: T) => React.ReactNode }) {
+  const layout = useCardLayout();
+  if (layout === 'list') return <>{items.map((x, i) => <React.Fragment key={i}>{render(x)}</React.Fragment>)}</>;
+  return (
+    <View style={{ flexDirection: 'row', gap: GRID_GAP, paddingHorizontal: GRID_PAD, paddingVertical: GRID_GAP / 2 }}>
+      {items.map((x, i) => (
+        <View key={i} style={{ flex: 1 }}>
+          {render(x)}
+        </View>
+      ))}
+      {items.length === 1 ? <View style={{ flex: 1 }} /> : null}
+    </View>
+  );
+}
+
+/**
+ * A card in a list, in the layout chosen with LayoutToggle (every card list uses this, so they
+ * all look alike):
+ * - List: small picture on the left; name, printing details, effect and trigger text, then the
+ *   list's controls (right) under the text.
+ * - Grid: just the picture (two per row, see CardRowGroup), with the controls under it
+ *   (gridRight if given, e.g. only − count +; null for none).
  *
- * left: shown before the details (a selection check, a color bar). right: the controls row under
- * the details. imageZoom: true makes tapping the picture open the zoom viewer instead of doing
- * what tapping the row does.
+ * left: a selection check or color bar (before the text in List, over the picture's edge in Grid).
+ * imageZoom: true makes tapping the picture open the zoom viewer instead of doing what tapping
+ * the row does.
  */
 export function CardRow({
   card,
   right,
+  gridRight,
   left,
   onPress,
   onLongPress,
@@ -154,44 +213,78 @@ export function CardRow({
   detail?: React.ReactNode;
   /** Controls under the details, e.g. a stepper and an owned count. */
   right?: React.ReactNode;
-  /** Shown before the details, e.g. a selection check or a color bar. */
+  /** Controls in Grid (no text there): defaults to right; null shows none. */
+  gridRight?: React.ReactNode;
+  /** A selection check or a color bar. */
   left?: React.ReactNode;
   onPress?: () => void;
   onLongPress?: () => void;
   badge?: string;
   selected?: boolean;
 }) {
+  const layout = useCardLayout();
   const { width } = useWindowDimensions();
-  const imageWidth = Math.min(width - 32, MAX_LIST_IMAGE_WIDTH);
+  const pressStyle = ({ pressed }: { pressed: boolean }) => [selected && { backgroundColor: 'rgba(255,90,54,0.12)' }, pressed && { backgroundColor: colors.surface2 }];
+
+  if (layout === 'grid') {
+    const imageWidth = Math.floor((width - 2 * GRID_PAD - GRID_GAP) / 2);
+    const controls = gridRight !== undefined ? gridRight : right;
+    return (
+      <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={350} style={(st) => [{ borderRadius: 8, paddingBottom: 4 }, pressStyle(st)]}>
+        <View>
+          <CardImage card={card} width={imageWidth} large zoom={imageZoom} />
+          {left ? <View style={styles.gridLeft}>{left}</View> : null}
+          {badge ? (
+            <View style={[styles.badge, styles.gridBadge]}>
+              <Text style={styles.badgeTxt}>{badge}</Text>
+            </View>
+          ) : null}
+        </View>
+        {controls ? <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 6 }}>{controls}</View> : null}
+      </Pressable>
+    );
+  }
+
+  const a = (card.attributes ?? {}) as Record<string, unknown>;
+  const effect = a.text != null && a.text !== '' ? tidyText(a.text) : '';
+  const trigger = a.trigger != null && a.trigger !== '' ? tidyText(a.trigger) : '';
   return (
-    <Pressable
-      onPress={onPress}
-      onLongPress={onLongPress}
-      delayLongPress={350}
-      style={({ pressed }) => [styles.tile, selected && { backgroundColor: 'rgba(255,90,54,0.12)' }, pressed && { backgroundColor: colors.surface2 }]}
-    >
-      <View style={{ alignItems: 'center' }}>
-        <CardImage card={card} width={imageWidth} large zoom={imageZoom} />
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'stretch', marginTop: 10 }}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={350} style={(st) => [styles.tile, pressStyle(st)]}>
+      <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
         {left}
-        <View style={{ flex: 1 }}>
-          <Text style={styles.name}>{card.name}</Text>
+        <CardImage card={card} width={ROW_IMAGE_WIDTH} zoom={imageZoom} />
+        <View style={{ flex: 1, marginLeft: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+            <Text style={[styles.name, { flex: 1 }]}>{card.name}</Text>
+            {badge ? (
+              <View style={styles.badge}>
+                <Text style={styles.badgeTxt}>{badge}</Text>
+              </View>
+            ) : null}
+          </View>
           <Text style={styles.muted}>
             {card.number} {card.rarity ? `· ${card.rarity}` : ''}
           </Text>
           <Text style={styles.muted}>
             {card.setName ?? ''} {card.marketPrice != null ? `· ${formatPrice(card.marketPrice)}` : ''}
           </Text>
+          {/* Labeled like the card page's details: gray label, then the text. */}
+          {effect ? (
+            <Text style={[styles.text, { fontSize: 13, marginTop: 4 }]}>
+              <Text style={styles.muted}>Effect: </Text>
+              {effect}
+            </Text>
+          ) : null}
+          {trigger ? (
+            <Text style={[styles.text, { fontSize: 13, marginTop: 2 }]}>
+              <Text style={styles.muted}>Trigger: </Text>
+              {trigger}
+            </Text>
+          ) : null}
           {detail}
+          {right ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', marginTop: 8 }}>{right}</View> : null}
         </View>
-        {badge ? (
-          <View style={[styles.badge, { alignSelf: 'flex-start' }]}>
-            <Text style={styles.badgeTxt}>{badge}</Text>
-          </View>
-        ) : null}
       </View>
-      {right ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', marginTop: 10 }}>{right}</View> : null}
     </Pressable>
   );
 }
@@ -205,8 +298,12 @@ export const styles = StyleSheet.create({
   clearTxt: { color: colors.bg, fontSize: 12, fontWeight: '900' },
   input: { backgroundColor: colors.surface, color: colors.text, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11, fontSize: 16, borderWidth: 1, borderColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  /** A card in a list (CardRow): picture on top, details and controls below. */
-  tile: { paddingVertical: 14, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  /** A card in List layout (CardRow). */
+  tile: { paddingVertical: 10, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  /** Grid layout: a selection check or color bar over the picture's left edge, a badge in its top-right corner. */
+  gridLeft: { position: 'absolute', left: 0, top: 0, bottom: 0, flexDirection: 'row', padding: 4 },
+  gridBadge: { position: 'absolute', top: 6, right: 6, marginLeft: 0 },
+  layoutBtn: { width: 44, height: 44, borderRadius: 10, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   name: { color: colors.text, fontSize: 16, fontWeight: '600' },
   muted: { color: colors.muted, fontSize: 13 },
   h1: { color: colors.text, fontSize: 22, fontWeight: '800' },
