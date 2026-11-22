@@ -1,22 +1,31 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import React, { useMemo } from 'react';
-import { SectionList, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
 import { CardRow, styles } from '../../src/components/ui';
 import { COLOR_SWATCH, seriesList, setCardsByColor } from '../../src/deck/catalog';
 import { useStore } from '../../src/store/useStore';
 import { colors } from '../../src/theme';
 
 /**
- * All cards in a set (series), grouped by color with a slim heading before each color; every
- * group is shown (nothing to expand). Cards sorted by name, then number.
+ * All cards in a set (series), grouped by color. Every group starts open; tap a group's heading
+ * to hide or show it (same headings as the Action Points picker). Cards sorted by name, then number.
  */
 export default function SetScreen() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const cardCache = useStore((s) => s.cardCache);
   const collection = useStore((s) => s.collection);
   const name = useMemo(() => seriesList(cardCache).find((s) => s.code === code)?.name ?? code, [cardCache, code]);
-  const sections = useMemo(() => setCardsByColor(cardCache, code), [cardCache, code]);
-  const total = sections.reduce((a, s) => a + s.data.length, 0);
+  const groups = useMemo(() => setCardsByColor(cardCache, code), [cardCache, code]);
+  const total = groups.reduce((a, g) => a + g.data.length, 0);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const toggle = (key: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const sections = groups.map((g) => ({ ...g, count: g.data.length, data: collapsed.has(g.title) ? [] : g.data }));
 
   return (
     <View style={styles.screen}>
@@ -26,24 +35,28 @@ export default function SetScreen() {
         keyExtractor={(c) => c.id}
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={
-          <Text style={[styles.muted, { paddingHorizontal: 16, paddingTop: 12 }]}>
-            {total} cards · {code}
+          <Text style={[styles.muted, { paddingHorizontal: 16, paddingVertical: 12 }]}>
+            {total} cards · {code} · Tap a color to hide or show it.
           </Text>
         }
-        renderSectionHeader={({ section }) => (
-          // Subtle divider: a thin line, color dots and the color name, then the cards.
-          <View style={s.divider}>
-            <View style={s.line} />
-            <View style={s.label}>
+        renderSectionHeader={({ section }) => {
+          const expanded = !collapsed.has(section.title);
+          return (
+            <Pressable
+              onPress={() => toggle(section.title)}
+              style={({ pressed }) => [s.setRow, pressed && { backgroundColor: colors.surface2 }]}
+              accessibilityRole="button"
+              accessibilityState={{ expanded }}
+            >
+              <Text style={s.arrow}>{expanded ? '▾' : '▸'}</Text>
               {section.colors.map((c) => (
                 <View key={c} style={[s.dot, { backgroundColor: COLOR_SWATCH[c] ?? colors.muted }]} />
               ))}
-              <Text style={s.title}>
-                {section.title} · {section.data.length}
-              </Text>
-            </View>
-          </View>
-        )}
+              <Text style={[styles.name, { flex: 1 }]}>{section.title}</Text>
+              <Text style={styles.muted}>{section.count}</Text>
+            </Pressable>
+          );
+        }}
         renderItem={({ item }) => {
           const own = collection[item.id];
           const n = own ? own.qty + own.foilQty : 0;
@@ -56,9 +69,17 @@ export default function SetScreen() {
 }
 
 const s = StyleSheet.create({
-  divider: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 6, backgroundColor: colors.bg },
-  line: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginBottom: 8 },
-  label: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // Same heading style as the Action Points picker (app/deck/ap.tsx).
+  setRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  arrow: { color: colors.accent, fontSize: 18, fontWeight: '800', width: 16 },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  title: { color: colors.muted, fontWeight: '700', fontSize: 13, letterSpacing: 0.3 },
 });

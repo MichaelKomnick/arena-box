@@ -5,7 +5,7 @@ import { CardSearch } from '../../src/components/CardSearch';
 import { DeckSetup } from '../../src/components/DeckSetup';
 import { Chip, Button, CardRow, Input, Stepper, styles } from '../../src/components/ui';
 import { DeckCardSheet } from '../../src/components/DeckCardSheet';
-import { cardColors, COLOR_SWATCH, DeckCard, deckCards, seriesList } from '../../src/deck/catalog';
+import { COLOR_SWATCH, DeckCard, deckCards, seriesList } from '../../src/deck/catalog';
 import { DECK_SIZE, MAX_COPIES } from '../../src/deck/validate';
 import { shortNumber } from '../../src/scan/parse';
 import { useStore } from '../../src/store/useStore';
@@ -134,18 +134,25 @@ export default function AddToDeck() {
         card={card}
         onPress={() => setOpen({ group, id: card.id })}
         detail={
-          group.printings.length > 1 ? (
-            <Text style={[styles.muted, { color: colors.accent }]}>
-              {group.printings.length - 1} alt art{group.printings.length > 2 ? 's' : ''} · tap to see
-            </Text>
-          ) : null
+          <>
+            {!group.colors.length ? (
+              <Text style={[styles.muted, { color: colors.warn }]}>Unknown color: check the card before adding it</Text>
+            ) : null}
+            {group.printings.length > 1 ? (
+              <Text style={[styles.muted, { color: colors.accent }]}>
+                {group.printings.length - 1} alt art{group.printings.length > 2 ? 's' : ''} · tap to see
+              </Text>
+            ) : null}
+          </>
         }
         imageZoom={false} // tapping the picture opens the card, like tapping the row
         left={
           <View style={s.colorBar}>
-            {cardColors(group.regular).map((c) => (
-              <View key={c} style={[s.colorBarPart, { backgroundColor: COLOR_SWATCH[c] ?? colors.border }]} />
-            ))}
+            {group.colors.length ? (
+              group.colors.map((c) => <View key={c} style={[s.colorBarPart, { backgroundColor: COLOR_SWATCH[c] ?? colors.border }]} />)
+            ) : (
+              <View style={[s.colorBarPart, { backgroundColor: colors.warn }]} />
+            )}
           </View>
         }
         right={

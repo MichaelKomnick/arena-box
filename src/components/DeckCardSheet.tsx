@@ -58,6 +58,11 @@ export function DeckCardSheet({
             <Text style={ui.muted}>
               {selected.number} · {selected.rarity ?? '—'} · {printingLabel(selected)} · {formatPrice(selected.marketPrice)}
             </Text>
+            {!group.colors.length ? (
+              <Text style={[ui.muted, { color: colors.warn }]}>
+                Unknown color: the card data doesn't say this card's color yet. Check the picture to make sure it fits your deck.
+              </Text>
+            ) : null}
           </View>
 
           <Text style={ui.h2}>Printings</Text>
