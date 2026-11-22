@@ -1,9 +1,9 @@
-import { router } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import { router, useNavigation } from 'expo-router';
+import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { NamePrompt } from '../../src/components/NamePrompt';
 import { PriceStatus } from '../../src/components/PriceStatus';
-import { Button, styles } from '../../src/components/ui';
+import { Button, HistoryButton, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 
@@ -19,6 +19,10 @@ const empty = (): Stats => ({ count: 0, unique: 0, value: 0 });
 export default function CollectionScreen() {
   const { binders, collection, cardCache, createBinder } = useStore();
   const [naming, setNaming] = useState(false);
+  const navigation = useNavigation();
+  useLayoutEffect(() => {
+    navigation.setOptions({ headerRight: () => <HistoryButton onPress={() => router.push('/history')} /> });
+  }, [navigation]);
 
   const { all, byBinder } = useMemo(() => {
     const all = empty();

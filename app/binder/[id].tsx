@@ -1,9 +1,10 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { BinderPicker } from '../../src/components/BinderPicker';
+import { askAboutBinderCards, binderContents } from '../../src/components/binderCards';
 import { Alert, Text, View } from 'react-native';
 import { CollectionList } from '../../src/components/CollectionList';
-import { Button, Input, styles } from '../../src/components/ui';
+import { Button, HistoryButton, Input, styles } from '../../src/components/ui';
 import { DEFAULT_BINDER_ID, useStore } from '../../src/store/useStore';
 
 /** One binder's cards, or every card when id is "all". */
@@ -19,7 +20,7 @@ export default function BinderScreen() {
   if (id === 'all')
     return (
       <View style={styles.screen}>
-        <Stack.Screen options={{ title: 'All cards' }} />
+        <Stack.Screen options={{ title: 'All cards', headerRight: () => <HistoryButton onPress={() => router.push('/history')} /> }} />
         <CollectionList emptyText="Your collection is empty. Scan cards or search to add them." />
       </View>
     );
@@ -29,16 +30,7 @@ export default function BinderScreen() {
   const isDefault = binder.id === DEFAULT_BINDER_ID;
 
   // Cards and copies in this binder, for the delete prompts.
-  let cardCount = 0;
-  let copyCount = 0;
-  for (const e of Object.values(collection)) {
-    const q = e.binders[binder.id];
-    if (q) {
-      cardCount += 1;
-      copyCount += q.qty + q.foilQty;
-    }
-  }
-  const what = `${cardCount} card${cardCount === 1 ? '' : 's'} (${copyCount} ${copyCount === 1 ? 'copy' : 'copies'})`;
+  const { cardCount, what } = binderContents(collection, binder.id);
 
   const finish = (cards?: { moveTo?: string; deleteCards?: boolean }) => {
     deleteBinder(binder!.id, cards);
@@ -52,26 +44,18 @@ export default function BinderScreen() {
         { text: 'Delete Binder', style: 'destructive', onPress: () => finish() },
       ]);
     }
-    Alert.alert(`Delete "${binder!.name}"?`, `It holds ${what}. What should happen to them?`, [
-      { text: 'Move Cards To Unsorted', onPress: () => finish({ moveTo: DEFAULT_BINDER_ID }) },
-      { text: 'Move Cards To Another Binder', onPress: () => setMovingOut(true) },
-      {
-        text: 'Delete Binder And Cards',
-        style: 'destructive',
-        // Removing cards can't be undone, so confirm once more.
-        onPress: () =>
-          Alert.alert('Delete the cards too?', `${what} will be removed from your collection along with "${binder!.name}". This can't be undone.`, [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete Binder And Cards', style: 'destructive', onPress: () => finish({ deleteCards: true }) },
-          ]),
-      },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    askAboutBinderCards({
+      title: `Delete "${binder!.name}"?`,
+      binderName: binder!.name,
+      what,
+      onChoose: finish,
+      onPickOther: () => setMovingOut(true),
+    });
   }
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: binder.name || 'Binder' }} />
+      <Stack.Screen options={{ title: binder.name || 'Binder', headerRight: () => <HistoryButton onPress={() => router.push(`/history?binderId=${binder.id}`)} /> }} />
       <CollectionList
         binderId={binder.id}
         emptyText="This binder is empty. Pick it on the Scan tab, or add cards from a card's page."

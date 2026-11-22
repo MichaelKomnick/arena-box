@@ -12,7 +12,7 @@ import { ScanReview } from '../../src/components/ScanReview';
 import { Button, CardImage, styles as ui } from '../../src/components/ui';
 import { identifyFromText, ScanResult } from '../../src/scan/identify';
 import { readCardNumbers, shortNumber } from '../../src/scan/parse';
-import { useStore } from '../../src/store/useStore';
+import { recordAs, useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 import type { Card, Doubt } from '../../src/types';
 import { pickPrinting, printingLabel } from '../../src/scan/printings';
@@ -132,7 +132,7 @@ export default function ScanScreen() {
 
   const commit = useCallback(
     (card: Card, number?: string, doubt?: { optionIds: string[]; unsure: Doubt }) => {
-      addToCollection(card.id, 1, false, binderId);
+      recordAs('scan', () => addToCollection(card.id, 1, false, binderId), `scan:${binderId}`);
       logScan({ cardId: card.id, binderId });
       held.current = holdFor([card], number);
       setSession((prev) => {
@@ -164,8 +164,14 @@ export default function ScanScreen() {
       const same = e.cardId === item.card.id && e.foil === item.foil;
       if (!card || same) return setSession((prev) => prev.map((x) => (x === item ? { ...x, unsure: undefined } : x)));
       const n = Math.min(e.n, item.count);
-      addToCollection(item.card.id, -n, item.foil, item.binderId);
-      addToCollection(card.id, n, e.foil, item.binderId);
+      recordAs(
+        'scan',
+        () => {
+          addToCollection(item.card.id, -n, item.foil, item.binderId);
+          addToCollection(card.id, n, e.foil, item.binderId);
+        },
+        `scan:${item.binderId}`
+      );
       setSession((prev) => {
         const i = prev.indexOf(item);
         if (i < 0) return prev;
@@ -373,7 +379,7 @@ export default function ScanScreen() {
         hitSlop={8}
         accessibilityLabel={`Remove one ${item.card.name}`}
         onPress={() => {
-          addToCollection(item.card.id, -1, item.foil, item.binderId);
+          recordAs('scan', () => addToCollection(item.card.id, -1, item.foil, item.binderId), `scan:${item.binderId}`);
           setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count - 1 } : x)).filter((x) => x.count > 0));
         }}
       >
@@ -384,7 +390,7 @@ export default function ScanScreen() {
         hitSlop={8}
         accessibilityLabel={`Add another ${item.card.name}`}
         onPress={() => {
-          addToCollection(item.card.id, 1, item.foil, item.binderId);
+          recordAs('scan', () => addToCollection(item.card.id, 1, item.foil, item.binderId), `scan:${item.binderId}`);
           setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count + 1 } : x)));
         }}
       >
