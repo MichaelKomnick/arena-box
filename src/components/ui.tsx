@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, TextInputProps, View, ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, TextInputProps, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { colors, formatPrice } from '../theme';
 import { showCard } from './CardViewer';
 import type { Card } from '../types';
@@ -125,9 +125,18 @@ export function CardImage({ card, width, large, zoom = true }: { card?: Card; wi
   );
 }
 
-/** Card picture width in list rows (about twice the old 46 px, so cards are recognizable). */
-export const ROW_IMAGE_WIDTH = 84;
+/** Card pictures in lists: nearly the screen's width (16 px each side), at most this wide on big screens. */
+const MAX_LIST_IMAGE_WIDTH = 460;
 
+/**
+ * A card in a list, laid out so the card is readable: its picture nearly as wide as the screen
+ * (high resolution), then its name and printing details, then the list's controls (e.g. − count +).
+ * Used by every card list so they all look alike.
+ *
+ * left: shown before the details (a selection check, a color bar). right: the controls row under
+ * the details. imageZoom: true makes tapping the picture open the zoom viewer instead of doing
+ * what tapping the row does.
+ */
 export function CardRow({
   card,
   right,
@@ -137,48 +146,52 @@ export function CardRow({
   badge,
   selected,
   detail,
-  imageZoom = true,
+  imageZoom = false,
 }: {
   card: Card;
-  /** false: tapping the picture does what tapping the row does, instead of opening the zoom viewer. */
   imageZoom?: boolean;
-  /** Extra content under the card's details, e.g. its effect text. */
+  /** Extra lines under the card's details, e.g. "2 alt arts · tap to see". */
   detail?: React.ReactNode;
+  /** Controls under the details, e.g. a stepper and an owned count. */
   right?: React.ReactNode;
-  /** Shown before the image, e.g. a selection check. */
+  /** Shown before the details, e.g. a selection check or a color bar. */
   left?: React.ReactNode;
   onPress?: () => void;
   onLongPress?: () => void;
   badge?: string;
   selected?: boolean;
 }) {
+  const { width } = useWindowDimensions();
+  const imageWidth = Math.min(width - 32, MAX_LIST_IMAGE_WIDTH);
   return (
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={350}
-      style={({ pressed }) => [styles.row, selected && { backgroundColor: 'rgba(255,90,54,0.12)' }, pressed && { backgroundColor: colors.surface2 }]}
+      style={({ pressed }) => [styles.tile, selected && { backgroundColor: 'rgba(255,90,54,0.12)' }, pressed && { backgroundColor: colors.surface2 }]}
     >
-      {left}
-      <CardImage card={card} width={ROW_IMAGE_WIDTH} zoom={imageZoom} />
-      <View style={{ flex: 1, marginLeft: 12 }}>
-        <Text style={styles.name}>
-          {card.name}
-        </Text>
-        <Text style={styles.muted}>
-          {card.number} {card.rarity ? `· ${card.rarity}` : ''}
-        </Text>
-        <Text style={styles.muted}>
-          {card.setName ?? ''} {card.marketPrice != null ? `· ${formatPrice(card.marketPrice)}` : ''}
-        </Text>
-        {detail}
+      <View style={{ alignItems: 'center' }}>
+        <CardImage card={card} width={imageWidth} large zoom={imageZoom} />
       </View>
-      {badge ? (
-        <View style={styles.badge}>
-          <Text style={styles.badgeTxt}>{badge}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'stretch', marginTop: 10 }}>
+        {left}
+        <View style={{ flex: 1 }}>
+          <Text style={styles.name}>{card.name}</Text>
+          <Text style={styles.muted}>
+            {card.number} {card.rarity ? `· ${card.rarity}` : ''}
+          </Text>
+          <Text style={styles.muted}>
+            {card.setName ?? ''} {card.marketPrice != null ? `· ${formatPrice(card.marketPrice)}` : ''}
+          </Text>
+          {detail}
         </View>
-      ) : null}
-      {right}
+        {badge ? (
+          <View style={[styles.badge, { alignSelf: 'flex-start' }]}>
+            <Text style={styles.badgeTxt}>{badge}</Text>
+          </View>
+        ) : null}
+      </View>
+      {right ? <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', marginTop: 10 }}>{right}</View> : null}
     </Pressable>
   );
 }
@@ -192,6 +205,8 @@ export const styles = StyleSheet.create({
   clearTxt: { color: colors.bg, fontSize: 12, fontWeight: '900' },
   input: { backgroundColor: colors.surface, color: colors.text, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11, fontSize: 16, borderWidth: 1, borderColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  /** A card in a list (CardRow): picture on top, details and controls below. */
+  tile: { paddingVertical: 14, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   name: { color: colors.text, fontSize: 16, fontWeight: '600' },
   muted: { color: colors.muted, fontSize: 13 },
   h1: { color: colors.text, fontSize: 22, fontWeight: '800' },

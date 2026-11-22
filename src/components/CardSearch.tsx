@@ -57,7 +57,7 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card) => vo
         renderItem={({ item }) => {
           const own = collection[item.id];
           const n = own ? own.qty + own.foilQty : 0;
-          return <CardRow card={item} imageZoom={false} onPress={() => onPick(item)} badge={n ? `×${n}` : undefined} right={renderRight?.(item)} />;
+          return <CardRow card={item} onPress={() => onPick(item)} badge={n ? `×${n}` : undefined} right={renderRight?.(item)} />;
         }}
         ListEmptyComponent={
           <Text style={styles.empty}>

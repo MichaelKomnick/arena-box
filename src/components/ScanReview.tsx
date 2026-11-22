@@ -7,7 +7,7 @@ import { useStore } from '../store/useStore';
 import { colors, formatPrice } from '../theme';
 import type { Card, Doubt, QueueItem } from '../types';
 import { BinderPicker } from './BinderPicker';
-import { Button, CardImage, Stepper, styles as ui } from './ui';
+import { Button, CardImage, CardRow, Stepper, styles as ui } from './ui';
 
 
 /** Cards a scan could be: the scan's own matches, other printings, and same-name versions. */
@@ -198,26 +198,28 @@ export function ScanReview({
   const renderRow = ({ item }: { item: QueueItem }) => {
     const card = cardCache[item.cardId];
     if (!card) return null;
+    // Same layout as every card list (CardRow): tap to change the card or printing.
     return (
-      <View style={s.row}>
-        <Pressable style={s.rowMain} onPress={() => setChoosing(item.key)} accessibilityHint="Choose a different card or printing">
-          <CardImage card={card} width={56} />
-          <View style={{ flex: 1, marginLeft: 8 }}>
-            {/* Name and details wrap onto more lines rather than being cut off. */}
-            <Text style={s.name}>{card.name}</Text>
-            <Text style={[s.small, { color: item.unsure ? colors.warn : colors.muted }]}>
-              {item.unsure ? doubtLabel(item.unsure) : `${printingLabel(card)} · ${shortNumber(card.number)} · ${card.rarity ?? ''} · Change ›`}
-            </Text>
+      <CardRow
+        card={card}
+        onPress={() => setChoosing(item.key)}
+        detail={
+          <Text style={[s.small, { color: item.unsure ? colors.warn : colors.accent }]}>
+            {item.unsure ? doubtLabel(item.unsure) : `${printingLabel(card)} · Change ›`}
+          </Text>
+        }
+        right={
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Pressable hitSlop={8} onPress={() => updateQueueItem(item.key, { count: item.count - 1 })} accessibilityLabel={`Remove one ${card.name}`}>
+              <Text style={[s.step, { color: colors.bad }]}>−</Text>
+            </Pressable>
+            <Text style={s.count}>{item.count}</Text>
+            <Pressable hitSlop={8} onPress={() => updateQueueItem(item.key, { count: item.count + 1 })} accessibilityLabel={`Add another ${card.name}`}>
+              <Text style={[s.step, { color: colors.good }]}>+</Text>
+            </Pressable>
           </View>
-        </Pressable>
-        <Pressable hitSlop={8} onPress={() => updateQueueItem(item.key, { count: item.count - 1 })} accessibilityLabel={`Remove one ${card.name}`}>
-          <Text style={[s.step, { color: colors.bad }]}>−</Text>
-        </Pressable>
-        <Text style={s.count}>{item.count}</Text>
-        <Pressable hitSlop={8} onPress={() => updateQueueItem(item.key, { count: item.count + 1 })} accessibilityLabel={`Add another ${card.name}`}>
-          <Text style={[s.step, { color: colors.good }]}>+</Text>
-        </Pressable>
-      </View>
+        }
+      />
     );
   };
 
@@ -284,9 +286,6 @@ const s = StyleSheet.create({
   small: { color: colors.text, fontSize: 12 },
   listBtn: { flex: 1, backgroundColor: colors.surface2, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, justifyContent: 'center', minHeight: 46 },
   listBtnTxt: { color: colors.text, fontWeight: '700' },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 5, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  name: { color: colors.text, fontWeight: '600' },
   step: { fontWeight: '800', fontSize: 18, paddingHorizontal: 8 },
   count: { color: colors.text, fontWeight: '700', minWidth: 18, textAlign: 'center' },
   chooseImg: { borderWidth: 3, borderColor: 'transparent', borderRadius: 9, padding: 0 },
