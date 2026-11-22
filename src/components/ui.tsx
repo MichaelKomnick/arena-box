@@ -25,6 +25,21 @@ export function Button({ title, onPress, kind = 'primary', style, disabled }: { 
 }
 
 /**
+ * Text button for the screen header's right side (e.g. a deck's "Edit"), so header buttons
+ * all look alike. danger: red, for things like "Clear".
+ */
+export function HeaderButton({ title, onPress, danger, label }: { title: string; onPress: () => void; danger?: boolean; label?: string }) {
+  return (
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={label ?? title}>
+      <Text style={{ color: danger ? colors.bad : colors.accent, fontWeight: '600', fontSize: 16 }}>{title}</Text>
+    </Pressable>
+  );
+}
+
+/** The header's "History" button (Collection tab, binders), opening the change history. */
+export const HistoryButton = ({ onPress }: { onPress: () => void }) => <HeaderButton title="History" onPress={onPress} label="Change history" />;
+
+/**
  * Text box. clearable: shows a round ✕ at the right end while there's text, which empties it
  * in one tap (used on every search field, so they all look and work the same).
  */

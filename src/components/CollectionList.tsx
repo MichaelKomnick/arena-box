@@ -97,8 +97,8 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
     Alert.alert(
       binderId ? `Remove from ${binderName(binderId)}?` : 'Delete from your collection?',
       binderId
-        ? `${what} will be removed from this binder and your collection.`
-        : `${what} will be removed from every binder. This can't be undone.`,
+        ? `${what} will be removed from this binder and your collection. You can undo this from History.`
+        : `${what} will be removed from every binder. You can undo this from History.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {

@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { persist, PersistStorage } from 'zustand/middleware';
 import { normalizeNumber, shortNumber } from '../scan/parse';
 import type { Binder, BinderQty, Card, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
+import { combine, describe, diff, HistoryEntry, isEmpty, Names, prune, remapHistory, revert, Tracked } from './history';
 
 /** Oldest scans drop off past this many, to keep saved data small. */
 const SCAN_HISTORY_LIMIT = 2000;
@@ -21,6 +22,8 @@ let loadFailed = false;
 
 function splitStorage(): PersistStorage<any> {
   let lastCards: unknown;
+  let lastHistory: unknown;
+  let queue: Promise<void> = Promise.resolve();
   return {
     getItem: async (name) => {
       try {
@@ -30,19 +33,28 @@ function splitStorage(): PersistStorage<any> {
         throw e;
       }
     },
-    setItem: async (name, value) => {
-      if (loadFailed) return;
-      const { cardCache, ...rest } = value.state;
-      if (cardCache !== lastCards) {
-        lastCards = cardCache;
-        await AsyncStorage.setItem(`${name}:cards`, JSON.stringify(cardCache ?? {}));
-      }
-      await AsyncStorage.setItem(name, JSON.stringify({ ...value, state: rest }));
-    },
+    // Saves run one at a time, in order. Otherwise an older save still writing the catalog
+    // could finish after a newer one and overwrite the newer history or collection.
+    setItem: (name, value) => (queue = queue.then(() => save(name, value)).catch((e) => console.warn('[store] Save failed', e))),
     removeItem: async (name) => {
-      await AsyncStorage.multiRemove([name, `${name}:cards`]);
+      await AsyncStorage.multiRemove([name, `${name}:cards`, `${name}:history`]);
     },
   };
+
+  async function save(name: string, value: { state: any }) {
+    if (loadFailed) return;
+    const { cardCache, changeHistory, ...rest } = value.state;
+    if (cardCache !== lastCards) {
+      lastCards = cardCache;
+      await AsyncStorage.setItem(`${name}:cards`, JSON.stringify(cardCache ?? {}));
+    }
+    // The change history also has its own key, rewritten only when it changes.
+    if (changeHistory !== lastHistory) {
+      lastHistory = changeHistory;
+      await AsyncStorage.setItem(`${name}:history`, JSON.stringify(changeHistory ?? []));
+    }
+    await AsyncStorage.setItem(name, JSON.stringify({ ...value, state: rest }));
+  }
 
   async function load(name: string) {
     const raw = await AsyncStorage.getItem(name);
@@ -52,6 +64,11 @@ function splitStorage(): PersistStorage<any> {
     if (cards && data?.state) {
       data.state.cardCache = JSON.parse(cards);
       lastCards = data.state.cardCache;
+    }
+    const history = await AsyncStorage.getItem(`${name}:history`);
+    if (history && data?.state) {
+      data.state.changeHistory = JSON.parse(history);
+      lastHistory = data.state.changeHistory;
     }
     // Without a separate cards key (older save), lastCards stays unset so the
     // first save writes the cards out before the main key drops them.
@@ -130,6 +147,8 @@ interface State {
   needsIdMigration?: boolean;
   /** What the background catalog sync is doing (not saved). */
   syncStatus: { running: boolean; message?: string };
+  /** Every change to the collection, binders and decks, newest first (see store/history.ts). */
+  changeHistory: HistoryEntry[];
 
   cacheCards: (cards: Card[]) => void;
   /** Record catalog sync results (set fingerprints, check time, source time…). */
@@ -189,13 +208,118 @@ interface State {
   addToDeck: (deckId: string, cardId: string, delta?: number) => void;
 
   importData: (json: string) => void;
+
+  /** Undo a change from the history. Returns what couldn't be put back, in plain words. */
+  undoChange: (id: string, binderCards?: { moveTo?: string; deleteCards?: boolean }) => { done: boolean; problems: string[] };
+  clearChangeHistory: () => void;
+}
+
+/** Changes with the same merge key this close together become one history entry. */
+const MERGE_MS = 60_000;
+/** A scanning session: scans this close together become one entry ("Scanned 24 cards into Unsorted"). */
+const SCAN_MERGE_MS = 10 * 60_000;
+
+const tracked = (s: Tracked): Tracked => ({ collection: s.collection, binders: s.binders, decks: s.decks });
+
+/** Names for history titles: from the data before and after a change, and the card catalog. */
+function namesFor(cardCache: Record<string, Card>, ...states: Tracked[]): Names {
+  return {
+    card: (id) => cardCache[id],
+    binder: (id) => states.map((t) => t.binders.find((b) => b.id === id)?.name).find(Boolean),
+    deck: (id) => states.map((t) => t.decks.find((d) => d.id === id)?.name).find(Boolean),
+  };
+}
+
+/** Set while a recorded change runs, so changes it makes inside aren't recorded twice. */
+let recording = false;
+/** Set by recordAs: what the next recorded change counts as (e.g. a scan). */
+let scope: { action: string; mergeKey?: string } | undefined;
+
+/**
+ * Record the changes fn makes as one kind of history entry: recordAs('scan', () => add(...))
+ * makes a scanning session one entry instead of one per card.
+ */
+export function recordAs<T>(action: string, fn: () => T, mergeKey = action): T {
+  const prev = scope;
+  scope = { action, mergeKey };
+  try {
+    return fn();
+  } finally {
+    scope = prev;
+  }
 }
 
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
+/** Which actions are recorded in the change history, and which of their changes merge. */
+const RECORDED: Record<string, { action: string; mergeKey?: (...args: any[]) => string }> = {
+  addToCollection: { action: 'collection', mergeKey: (cardId, _d, _f, binderId = DEFAULT_BINDER_ID) => `col:${cardId}:${binderId}` },
+  setBinderQty: { action: 'collection', mergeKey: (cardId, binderId) => `col:${cardId}:${binderId}` },
+  adjustCopies: { action: 'collection', mergeKey: (cardId, binderId) => `col:${cardId}:${binderId}` },
+  moveCard: { action: 'collection' },
+  moveCards: { action: 'collection' },
+  removeCards: { action: 'collection' },
+  commitQueue: { action: 'scan' }, // "Scanned 24 cards into Unsorted"
+  createBinder: { action: 'binder' },
+  renameBinder: { action: 'binder', mergeKey: (id) => `binder-name:${id}` }, // renamed as you type
+  deleteBinder: { action: 'binder' },
+  createDeck: { action: 'deck' },
+  renameDeck: { action: 'deck', mergeKey: (id) => `deck-name:${id}` },
+  setDeckSetup: { action: 'deck' },
+  setDeckNotes: { action: 'deck', mergeKey: (id) => `notes:${id}` }, // saved as you type
+  deleteDeck: { action: 'deck' },
+  addToDeck: { action: 'deck', mergeKey: (deckId, cardId) => `deck:${deckId}:${cardId}` },
+  addActionPoint: { action: 'deck', mergeKey: (deckId, cardId) => `ap:${deckId}:${cardId}` },
+  importData: { action: 'import' },
+};
+
+/**
+ * Wraps the recorded actions: each call compares the collection, binders and decks before and
+ * after, and adds what changed to the change history (or to the newest entry, when it's the
+ * same kind of change made moments ago). Calls made inside a recorded call count as part of it.
+ */
+function withHistory(set: (p: Partial<State>) => void, get: () => State, actions: State): State {
+  const out: any = { ...actions };
+  for (const [name, rule] of Object.entries(RECORDED)) {
+    const fn = (actions as any)[name];
+    out[name] = (...args: any[]) => {
+      if (recording) return fn(...args);
+      const before = tracked(get());
+      recording = true;
+      let result;
+      try {
+        result = fn(...args);
+      } finally {
+        recording = false;
+      }
+      const s = get();
+      const after = tracked(s);
+      const changes = diff(before, after);
+      if (isEmpty(changes)) return result;
+      const action = scope?.action ?? rule.action;
+      const mergeKey = scope ? scope.mergeKey : rule.mergeKey?.(...args);
+      const at = Date.now();
+      const names = namesFor(s.cardCache, after, before);
+      const last = s.changeHistory[0];
+      const window = action === 'scan' ? SCAN_MERGE_MS : MERGE_MS;
+      if (mergeKey && last && last.mergeKey === mergeKey && !last.undoneBy && !last.undoOf && at - last.at < window) {
+        const merged = combine(last, changes);
+        // e.g. + then − on the same card: nothing changed overall, so the entry goes away.
+        const rest = s.changeHistory.slice(1);
+        set({ changeHistory: isEmpty(merged) ? rest : [{ ...last, ...merged, at, title: describe(last.action, merged, names) }, ...rest] });
+      } else {
+        const entry: HistoryEntry = { id: uid(), at, action, mergeKey, title: describe(action, changes, names), ...changes };
+        set({ changeHistory: prune([entry, ...s.changeHistory], at) });
+      }
+      return result;
+    };
+  }
+  return out;
+}
+
 export const useStore = create<State>()(
   persist(
-    (set, get) => ({
+    (set, get) => withHistory(set, get, {
       cardCache: {},
       catalogSets: {},
       syncStatus: { running: false },
@@ -206,6 +330,7 @@ export const useStore = create<State>()(
       scanQueue: [],
       scanHistory: [],
       decks: [],
+      changeHistory: [],
 
       cacheCards: (cards) =>
         set((s) => {
@@ -251,9 +376,10 @@ export const useStore = create<State>()(
           });
           const scanQueue = s.scanQueue.map((q) => ({ ...q, cardId: to(q.cardId), optionIds: [...new Set(q.optionIds.map(to))] }));
           const scanHistory = s.scanHistory.map((h) => ({ ...h, cardId: to(h.cardId) }));
+          const changeHistory = remapHistory(s.changeHistory, to);
           const cardCache = { ...s.cardCache };
           for (const id of dropIds) delete cardCache[id];
-          return { collection, decks, scanQueue, scanHistory, cardCache };
+          return { collection, decks, scanQueue, scanHistory, changeHistory, cardCache };
         }),
       setSyncStatus: (syncStatus) => set({ syncStatus }),
 
@@ -463,6 +589,32 @@ export const useStore = create<State>()(
           decks: data.decks ?? s.decks,
         }));
       },
+
+      undoChange: (id, binderCards) => {
+        const s = get();
+        const entry = s.changeHistory.find((e) => e.id === id);
+        if (!entry) return { done: false, problems: ['That change is no longer in the history.'] };
+        if (entry.undoneBy) return { done: false, problems: ['This change was already undone.'] };
+        const at = Date.now();
+        const before = tracked(s);
+        const names = namesFor(s.cardCache, before);
+        const { problems, ...after } = revert(before, entry, names, DEFAULT_BINDER_ID, at, binderCards);
+        const changes = diff(before, after);
+        if (isEmpty(changes)) return { done: false, problems: problems.length ? problems : ['Nothing is left to undo: those cards have already changed back.'] };
+        // Undoing an undo puts the change back ("Redid"), and the original counts as not undone.
+        const title = entry.title.startsWith('Undid: ') ? `Redid: ${entry.title.slice(7)}` : `Undid: ${entry.title}`;
+        const undo: HistoryEntry = { id: uid(), at, action: 'undo', title, undoOf: entry.id, ...changes };
+        set({
+          ...after,
+          scanBinderId: after.binders.some((b) => b.id === s.scanBinderId) ? s.scanBinderId : DEFAULT_BINDER_ID,
+          changeHistory: prune(
+            [undo, ...s.changeHistory.map((e) => (e.id === entry.id ? { ...e, undoneBy: undo.id } : e.id === entry.undoOf ? { ...e, undoneBy: undefined } : e))],
+            at
+          ),
+        });
+        return { done: true, problems };
+      },
+      clearChangeHistory: () => set({ changeHistory: [] }),
     }),
     {
       name: 'arenabox-store',

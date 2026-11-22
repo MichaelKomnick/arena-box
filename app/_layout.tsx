@@ -38,6 +38,8 @@ export default function RootLayout() {
         <Stack.Screen name="binder/[id]" options={{ title: 'Binder' }} />
         <Stack.Screen name="set/[code]" options={{ title: 'Set', headerBackTitle: 'Search' }} />
         <Stack.Screen name="scan-history" options={{ title: 'Scan history' }} />
+        <Stack.Screen name="history/index" options={{ title: 'History' }} />
+        <Stack.Screen name="history/[id]" options={{ title: 'Change', headerBackTitle: 'History' }} />
         <Stack.Screen name="deck/[id]" options={{ title: 'Deck' }} />
         {/* A normal screen, so it has a back arrow (a modal sheet only closed by swiping down). */}
         <Stack.Screen name="deck/add" options={{ title: 'Add Cards', headerBackTitle: 'Deck' }} />

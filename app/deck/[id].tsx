@@ -4,7 +4,7 @@ import { Alert, FlatList, Pressable, Share, StyleSheet, Text, View } from 'react
 import { DeckSetup } from '../../src/components/DeckSetup';
 import { NamePrompt } from '../../src/components/NamePrompt';
 import { COLOR_SWATCH, seriesList } from '../../src/deck/catalog';
-import { Button, CardRow, Input, Stepper, styles } from '../../src/components/ui';
+import { Button, CardRow, HeaderButton, Input, Stepper, styles } from '../../src/components/ui';
 import { analyzeDeck, DECK_SIZE, deckToText, ownedPerNumber } from '../../src/deck/validate';
 import { compareCards, shortNumber } from '../../src/scan/parse';
 import { ACTION_POINTS_PER_DECK, useStore } from '../../src/store/useStore';
@@ -45,7 +45,7 @@ export default function DeckDetail() {
   const missingCount = report.missing.reduce((a, m) => a + m.need, 0);
 
   function confirmDelete() {
-    Alert.alert('Delete deck?', deck!.name, [
+    Alert.alert('Delete deck?', `${deck!.name}\n\nYou can undo this from History.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => (deleteDeck(deck!.id), router.back()) },
     ]);
@@ -56,6 +56,7 @@ export default function DeckDetail() {
     Alert.alert(deck!.name, undefined, [
       { text: 'Change Name', onPress: () => setRenaming(true) },
       { text: 'Change Set And Colors', onPress: () => setEditingSetup(true) },
+      { text: 'View History', onPress: () => router.push(`/history?deckId=${deck!.id}`) },
       { text: 'Delete Deck', style: 'destructive', onPress: confirmDelete },
       { text: 'Cancel', style: 'cancel' },
     ]);
@@ -66,11 +67,7 @@ export default function DeckDetail() {
       <Stack.Screen
         options={{
           title: deck.name,
-          headerRight: () => (
-            <Pressable onPress={openSettings} hitSlop={10} accessibilityRole="button" accessibilityLabel="Edit deck">
-              <Text style={{ color: colors.accent, fontWeight: '600', fontSize: 16 }}>Edit</Text>
-            </Pressable>
-          ),
+          headerRight: () => <HeaderButton title="Edit" onPress={openSettings} label="Edit deck" />,
         }}
       />
       <NamePrompt
