@@ -1,13 +1,14 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { DETAIL_LABELS } from '../../src/catalog/sync';
+import { DETAIL_LABELS, detailText } from '../../src/catalog/sync';
 import { printingLabel } from '../../src/scan/printings';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { Button, CardImage, Stepper, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 import { timeAgo } from '../../src/time';
+import { tidyText } from '../../src/textFormat';
 
 export default function CardDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -51,7 +52,7 @@ export default function CardDetail() {
     );
   }
 
-  const attrs = Object.entries(card.attributes ?? {}).filter(([, v]) => v != null && v !== '');
+  const attrs = Object.entries(card.attributes ?? {}).filter(([k, v]) => v != null && v !== '' && k in DETAIL_LABELS);
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
@@ -112,7 +113,7 @@ export default function CardDetail() {
           {attrs.map(([k, v]) => (
             <Text key={k} style={styles.text}>
               <Text style={styles.muted}>{DETAIL_LABELS[k] ?? k}: </Text>
-              {String(v)}
+              {tidyText(detailText(k, v))}
             </Text>
           ))}
         </View>

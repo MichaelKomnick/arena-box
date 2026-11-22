@@ -5,6 +5,7 @@ import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 import type { Card } from '../types';
 import { CardRow, Input, styles } from './ui';
+import { compareCards } from '../scan/parse';
 
 /** Most results shown at once; narrowing the search shows the rest. */
 const MAX_RESULTS = 300;
@@ -29,7 +30,7 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card) => vo
         const hay = `${c.name} ${c.number} ${c.setName ?? ''}`.toLowerCase();
         return words.every((w) => hay.includes(w));
       })
-      .sort((a, b) => a.name.localeCompare(b.name) || a.number.localeCompare(b.number));
+      .sort(compareCards);
     return { results: all.slice(0, MAX_RESULTS), total: all.length };
   }, [query, cardCache]);
 
@@ -38,7 +39,7 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card) => vo
   return (
     <View style={{ flex: 1 }}>
       <View style={{ padding: 12, gap: 8 }}>
-        <Input value={q} onChangeText={setQ} placeholder="Card name or number (e.g. Gojo, CGH-1-001)" returnKeyType="search" autoCorrect={false} autoCapitalize="none" />
+        <Input clearable value={q} onChangeText={setQ} placeholder="Card name or number (e.g. Gojo, CGH-1-001)" returnKeyType="search" autoCorrect={false} autoCapitalize="none" />
         {!ready ? (
           <Text style={[styles.muted, { color: colors.warn }]}>
             {syncStatus.running ? syncStatus.message ?? 'Downloading card data…' : 'Card data is still downloading. Connect to the internet to finish.'}
@@ -56,7 +57,7 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card) => vo
         renderItem={({ item }) => {
           const own = collection[item.id];
           const n = own ? own.qty + own.foilQty : 0;
-          return <CardRow card={item} onPress={() => onPick(item)} badge={n ? `×${n}` : undefined} right={renderRight?.(item)} />;
+          return <CardRow card={item} imageZoom={false} onPress={() => onPick(item)} badge={n ? `×${n}` : undefined} right={renderRight?.(item)} />;
         }}
         ListEmptyComponent={
           <Text style={styles.empty}>

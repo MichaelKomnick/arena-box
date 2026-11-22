@@ -1,9 +1,11 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { BinderPicker } from '../../src/components/BinderPicker';
+import { askAboutBinderCards, binderContents } from '../../src/components/binderCards';
 import { Alert, Text, View } from 'react-native';
 import { CollectionList } from '../../src/components/CollectionList';
-import { Button, Input, styles } from '../../src/components/ui';
+import { NamePrompt } from '../../src/components/NamePrompt';
+import { HeaderButton, HistoryButton, styles } from '../../src/components/ui';
 import { DEFAULT_BINDER_ID, useStore } from '../../src/store/useStore';
 
 /** One binder's cards, or every card when id is "all". */
@@ -15,11 +17,12 @@ export default function BinderScreen() {
   const collection = useStore((s) => s.collection);
   /** Picking the binder to move this binder's cards into before deleting it. */
   const [movingOut, setMovingOut] = useState(false);
+  const [renaming, setRenaming] = useState(false);
 
   if (id === 'all')
     return (
       <View style={styles.screen}>
-        <Stack.Screen options={{ title: 'All cards' }} />
+        <Stack.Screen options={{ title: 'All cards', headerRight: () => <HistoryButton onPress={() => router.push('/history')} /> }} />
         <CollectionList emptyText="Your collection is empty. Scan cards or search to add them." />
       </View>
     );
@@ -29,16 +32,7 @@ export default function BinderScreen() {
   const isDefault = binder.id === DEFAULT_BINDER_ID;
 
   // Cards and copies in this binder, for the delete prompts.
-  let cardCount = 0;
-  let copyCount = 0;
-  for (const e of Object.values(collection)) {
-    const q = e.binders[binder.id];
-    if (q) {
-      cardCount += 1;
-      copyCount += q.qty + q.foilQty;
-    }
-  }
-  const what = `${cardCount} card${cardCount === 1 ? '' : 's'} (${copyCount} ${copyCount === 1 ? 'copy' : 'copies'})`;
+  const { cardCount, what } = binderContents(collection, binder.id);
 
   const finish = (cards?: { moveTo?: string; deleteCards?: boolean }) => {
     deleteBinder(binder!.id, cards);
@@ -52,41 +46,43 @@ export default function BinderScreen() {
         { text: 'Delete Binder', style: 'destructive', onPress: () => finish() },
       ]);
     }
-    Alert.alert(`Delete "${binder!.name}"?`, `It holds ${what}. What should happen to them?`, [
-      { text: 'Move Cards To Unsorted', onPress: () => finish({ moveTo: DEFAULT_BINDER_ID }) },
-      { text: 'Move Cards To Another Binder', onPress: () => setMovingOut(true) },
-      {
-        text: 'Delete Binder And Cards',
-        style: 'destructive',
-        // Removing cards can't be undone, so confirm once more.
-        onPress: () =>
-          Alert.alert('Delete the cards too?', `${what} will be removed from your collection along with "${binder!.name}". This can't be undone.`, [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete Binder And Cards', style: 'destructive', onPress: () => finish({ deleteCards: true }) },
-          ]),
-      },
-      { text: 'Cancel', style: 'cancel' },
+    askAboutBinderCards({
+      title: `Delete "${binder!.name}"?`,
+      binderName: binder!.name,
+      what,
+      onChoose: finish,
+      onPickOther: () => setMovingOut(true),
+    });
+  }
+
+  /** Binder settings, behind the header's Edit button (same as a deck's). Unsorted can't be deleted. */
+  function openSettings() {
+    Alert.alert(binder!.name, undefined, [
+      { text: 'Change Name', onPress: () => setRenaming(true) },
+      { text: 'View History', onPress: () => router.push(`/history?binderId=${binder!.id}`) },
+      ...(isDefault ? [] : [{ text: 'Delete Binder', style: 'destructive' as const, onPress: confirmDelete }]),
+      { text: 'Cancel', style: 'cancel' as const },
     ]);
   }
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: binder.name || 'Binder' }} />
+      <Stack.Screen options={{ title: binder.name || 'Binder', headerRight: () => <HeaderButton title="Edit" onPress={openSettings} label="Edit binder" /> }} />
+      <NamePrompt
+        visible={renaming}
+        title="Binder Name"
+        placeholder="Binder name"
+        confirmLabel="Save"
+        initial={binder.name}
+        onSubmit={(name) => {
+          renameBinder(binder.id, name);
+          setRenaming(false);
+        }}
+        onClose={() => setRenaming(false)}
+      />
       <CollectionList
         binderId={binder.id}
         emptyText="This binder is empty. Pick it on the Scan tab, or add cards from a card's page."
-        header={
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Input
-              value={binder.name}
-              onChangeText={(t) => renameBinder(binder.id, t)}
-              onEndEditing={() => !binder.name.trim() && renameBinder(binder.id, isDefault ? 'Unsorted' : 'Binder')}
-              placeholder="Binder name"
-              style={{ flex: 1 }}
-            />
-            {!isDefault && <Button title="Delete this Binder" kind="danger" onPress={confirmDelete} />}
-          </View>
-        }
       />
       <BinderPicker
         visible={movingOut}

@@ -29,6 +29,9 @@ export function analyzeDeck(deck: Deck, cardCache: Record<string, Card>, owned: 
   const series = new Set<string>();
   const triggers: Record<string, number> = {};
   const missing: DeckReport['missing'] = [];
+  // Owned copies per card number: any printing (alt art, promo…) plays as the same card.
+  const ownedByNumber = ownedPerNumber(cardCache, owned);
+  const usedByNumber: Record<string, number> = {};
 
   for (const [cardId, n] of Object.entries(deck.cards)) {
     const card = cardCache[cardId];
@@ -40,8 +43,10 @@ export function analyzeDeck(deck: Deck, cardCache: Record<string, Card>, owned: 
     if (card.series) series.add(card.series);
     const trig = String((card.attributes as any)?.trigger ?? (card.attributes as any)?.Trigger ?? '').toLowerCase();
     for (const t of ['final', 'special', 'color']) if (trig.includes(t)) triggers[t] = (triggers[t] ?? 0) + n;
-    const have = (owned[cardId]?.qty ?? 0) + (owned[cardId]?.foilQty ?? 0);
-    if (have < n) missing.push({ card, need: n - have });
+    // Share the owned copies of a number between deck rows of that number.
+    const left = (ownedByNumber[key] ?? 0) - (usedByNumber[key] ?? 0);
+    usedByNumber[key] = (usedByNumber[key] ?? 0) + n;
+    if (left < n) missing.push({ card, need: n - Math.max(0, left) });
   }
 
   if (total !== DECK_SIZE) problems.push(`Deck has ${total}/${DECK_SIZE} cards.`);
@@ -52,6 +57,18 @@ export function analyzeDeck(deck: Deck, cardCache: Record<string, Card>, owned: 
   return { total, series: [...series], problems, missing, value };
 }
 
+/** Copies owned per card number, counting every printing. */
+export function ownedPerNumber(cardCache: Record<string, Card>, owned: Record<string, { qty: number; foilQty: number }>) {
+  const out: Record<string, number> = {};
+  for (const [id, e] of Object.entries(owned)) {
+    const c = cardCache[id];
+    if (!c) continue;
+    const key = shortNumber(c.number || c.name);
+    out[key] = (out[key] ?? 0) + e.qty + e.foilQty;
+  }
+  return out;
+}
+
 export function deckToText(deck: Deck, cardCache: Record<string, Card>) {
   const lines = Object.entries(deck.cards)
     .map(([id, n]) => {
@@ -59,5 +76,11 @@ export function deckToText(deck: Deck, cardCache: Record<string, Card>) {
       return `${n} ${c?.name ?? id}${c?.number ? ` (${c.number})` : ''}`;
     })
     .sort();
-  return `${deck.name}\n\n${lines.join('\n')}`;
+  const aps = Object.entries(deck.actionPoints ?? {})
+    .map(([id, n]) => {
+      const c = cardCache[id];
+      return `${n} ${c?.name ?? id}${c?.number ? ` (${c.number})` : ''}`;
+    })
+    .sort();
+  return `${deck.name}\n\n${lines.join('\n')}${aps.length ? `\n\nAction Points:\n${aps.join('\n')}` : ''}`;
 }
