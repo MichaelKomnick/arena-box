@@ -137,11 +137,9 @@ export function CardEditor({
 /** Review list shown on the Scan tab when Auto-add is off. */
 export function ScanReview({
   onAdded,
-  extra,
   onMenuChange,
 }: {
   onAdded: (message: string) => void;
-  extra?: React.ReactNode;
   /** Called with true while the list, editor or binder picker is open (the scanner pauses). */
   onMenuChange?: (open: boolean) => void;
 }) {
@@ -241,7 +239,6 @@ export function ScanReview({
             {total} card{total === 1 ? '' : 's'} · <Text style={{ color: colors.good }}>{formatPrice(value)}</Text>
           </Text>
         </Pressable>
-        {extra}
         <Button title="Add To Binder" onPress={() => setPicking(true)} disabled={!total} />
       </View>
 

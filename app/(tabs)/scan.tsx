@@ -30,6 +30,7 @@ const GUIDE_COLORS: Record<GuideKind, string> = {
   pick: colors.warn,
 };
 const IDLE_GUIDE = { kind: 'idle' as GuideKind, label: 'Place a card in the frame' };
+const PAUSED_LABEL = 'Scanning is paused. Unpause it to continue scanning cards.';
 
 /** Quick extra reads of the number before asking which same-name card it is. */
 const AMBIGUOUS_RETRIES = 4;
@@ -42,7 +43,7 @@ const CARD_RATIO = 0.716;
  * After a card is added (or skipped), the scanner "holds" it: seeing the same card
  * again is assumed to be that card still in view (or shown again), not another copy.
  * It's released only when a *different* card is recognized; blank or blurry frames
- * don't release it. Extra copies: + in Scanned Cards, or Scan now while paused.
+ * don't release it. Extra copies: + in Scanned Cards.
  */
 interface Held {
   numbers: Set<string>; // short numbers, e.g. "CGH-1-001"
@@ -239,9 +240,8 @@ export default function ScanScreen() {
   );
 
   /** Returns true when a card is in view but not matched yet, so the next attempt should come right away. */
-  const scanOnce = useCallback(async (force = false): Promise<boolean> => {
+  const scanOnce = useCallback(async (): Promise<boolean> => {
     if (busy.current || !camera.current) return false;
-    if (force) held.current = null;
     busy.current = true;
     let uri: string | undefined;
     try {
@@ -517,7 +517,8 @@ export default function ScanScreen() {
               />
               <View style={[s.guideLabel, { borderColor: GUIDE_COLORS[guide.kind] }]}>
                 <Text style={[s.guideLabelTxt, { color: GUIDE_COLORS[guide.kind] }]}>
-                  {focusMode === 'on' ? 'Focusing…' : scanning || guide.kind === 'pick' ? guide.label : 'Paused'}
+                  {/* Paused: say so here (nothing else on screen changes). A pending printing question stays. */}
+                  {focusMode === 'on' ? 'Focusing…' : scanning || guide.kind === 'pick' ? guide.label : PAUSED_LABEL}
                 </Text>
               </View>
             </>
@@ -568,7 +569,7 @@ export default function ScanScreen() {
               />
             </View>
           ) : !auto ? (
-            <ScanReview onAdded={setStatus} onMenuChange={setReviewMenu} extra={!scanning ? <Button title="Scan Now" kind="ghost" onPress={() => scanOnce(true)} /> : null} />
+            <ScanReview onAdded={setStatus} onMenuChange={setReviewMenu} />
           ) : (
             <>
               {/* One fixed-height row, so the panel (and the card outline above it) never changes size. */}
@@ -581,7 +582,6 @@ export default function ScanScreen() {
                     {sessionCount} card{sessionCount === 1 ? '' : 's'} · <Text style={{ color: colors.good }}>{formatPrice(sessionValue)}</Text>
                   </Text>
                 </Pressable>
-                {!scanning ? <Button title="Scan Now" onPress={() => scanOnce(true)} /> : null}
               </View>
             </>
           )}
