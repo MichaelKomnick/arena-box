@@ -143,9 +143,10 @@ export default function DeckDetail() {
               card={item.card}
               onPress={() => router.push(`/card/${item.card.id}`)}
               right={
-                <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                // Under the card: owned copies on the left, − count + on the right.
+                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <Text style={[styles.muted, { flex: 1, color: have >= item.n ? colors.good : colors.bad }]}>Own {have}</Text>
                   <Stepper value={item.n} onChange={(n) => addToDeck(deck.id, item.card.id, n - item.n)} />
-                  <Text style={{ fontSize: 12, color: have >= item.n ? colors.good : colors.bad }}>own {have}</Text>
                 </View>
               }
             />

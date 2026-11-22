@@ -1,7 +1,7 @@
 import { router, Stack } from 'expo-router';
 import React, { useMemo } from 'react';
 import { Alert, Pressable, SectionList, Text, View } from 'react-native';
-import { CardImage, HeaderButton, styles } from '../src/components/ui';
+import { CardRow, HeaderButton, styles } from '../src/components/ui';
 import { useStore } from '../src/store/useStore';
 import { colors, formatPrice } from '../src/theme';
 import { byDay, timeLabel } from '../src/time';
@@ -45,28 +45,21 @@ export default function ScanHistoryScreen() {
         renderItem={({ item }) => {
           const card = cardCache[item.cardId];
           const where = item.queued ? 'Review list' : binders.find((b) => b.id === item.binderId)?.name ?? 'Deleted binder';
+          if (!card) return null;
           return (
-            <Pressable
-              onPress={() => card && router.push(`/card/${card.id}`)}
-              style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface2 }]}
-            >
-              <CardImage card={card} width={56} />
-              <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={styles.name}>
-                  {card?.name ?? 'Unknown card'}
-                </Text>
-                <Text style={styles.muted}>
-                  {card?.number ?? ''} {card?.marketPrice != null ? `· ${formatPrice(card.marketPrice)}` : ''}
-                </Text>
-              </View>
-              <View style={{ alignItems: 'flex-end', marginLeft: 8, maxWidth: 130 }}>
-                <Text style={styles.text}>{timeLabel(item.at)}</Text>
-                <Text style={[styles.muted, item.queued && { color: colors.warn }]}>
-                  {item.queued ? '⧗ ' : '📁 '}
-                  {where}
-                </Text>
-              </View>
-            </Pressable>
+            <CardRow
+              card={card}
+              onPress={() => router.push(`/card/${card.id}`)}
+              right={
+                <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+                  <Text style={[styles.muted, item.queued && { color: colors.warn }]}>
+                    {item.queued ? '⧗ ' : '📁 '}
+                    {where}
+                  </Text>
+                  <Text style={styles.text}>{timeLabel(item.at)}</Text>
+                </View>
+              }
+            />
           );
         }}
         ListEmptyComponent={<Text style={styles.empty}>No scans yet. Cards you scan will show up here with the time they were scanned.</Text>}

@@ -60,7 +60,7 @@ export default function SetScreen() {
         renderItem={({ item }) => {
           const own = collection[item.id];
           const n = own ? own.qty + own.foilQty : 0;
-          return <CardRow card={item} imageZoom={false} onPress={() => router.push(`/card/${item.id}`)} badge={n ? `×${n}` : undefined} />;
+          return <CardRow card={item} onPress={() => router.push(`/card/${item.id}`)} badge={n ? `×${n}` : undefined} />;
         }}
         ListEmptyComponent={<Text style={styles.empty}>No cards found for this set. Card data may still be downloading.</Text>}
       />

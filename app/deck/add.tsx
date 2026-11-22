@@ -145,7 +145,7 @@ export default function AddToDeck() {
             ) : null}
           </>
         }
-        imageZoom={false} // tapping the picture opens the card, like tapping the row
+       
         left={
           <View style={s.colorBar}>
             {group.colors.length ? (
@@ -156,7 +156,20 @@ export default function AddToDeck() {
           </View>
         }
         right={
-          <View style={{ alignItems: 'flex-end', gap: 4 }}>
+          // Under the card: cost, BP and owned copies on the left, − count + on the right.
+          <View style={s.controls}>
+            <View style={{ flex: 1 }}>
+              {a.energy != null || a.bp != null ? (
+                <Text style={styles.muted}>
+                  {a.energy != null ? `Cost ${a.energy}` : ''}
+                  {a.bp != null ? `${a.energy != null ? ' · ' : ''}${a.bp} BP` : ''}
+                </Text>
+              ) : null}
+              <Text style={[styles.muted, { color: owned > 0 ? colors.good : colors.muted }]}>
+                Own {owned}
+                {numberTotal >= MAX_COPIES ? ' · max 4 in deck' : ''}
+              </Text>
+            </View>
             <Stepper
               value={inDeck}
               onChange={(n) => {
@@ -165,14 +178,6 @@ export default function AddToDeck() {
                 addToDeck(deck.id, card.id, delta);
               }}
             />
-            <Text style={[styles.muted, { fontSize: 12 }]}>
-              {a.energy != null ? `Cost ${a.energy}` : ''}
-              {a.bp != null ? ` · ${a.bp} BP` : ''}
-            </Text>
-            <Text style={{ fontSize: 12, color: owned > 0 ? colors.good : colors.muted }}>
-              own {owned}
-              {numberTotal >= MAX_COPIES ? ' · max 4' : ''}
-            </Text>
           </View>
         }
       />
@@ -224,6 +229,7 @@ export default function AddToDeck() {
 
 const s = StyleSheet.create({
   setup: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 10, padding: 10 },
+  controls: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   colorBar: { width: 5, alignSelf: 'stretch', borderRadius: 3, overflow: 'hidden', marginRight: 8 },
   colorBarPart: { flex: 1 },
 });
