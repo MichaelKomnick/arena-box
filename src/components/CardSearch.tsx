@@ -39,7 +39,7 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card) => vo
   return (
     <View style={{ flex: 1 }}>
       <View style={{ padding: 12, gap: 8 }}>
-        <Input value={q} onChangeText={setQ} placeholder="Card name or number (e.g. Gojo, CGH-1-001)" returnKeyType="search" autoCorrect={false} autoCapitalize="none" />
+        <Input clearable value={q} onChangeText={setQ} placeholder="Card name or number (e.g. Gojo, CGH-1-001)" returnKeyType="search" autoCorrect={false} autoCapitalize="none" />
         {!ready ? (
           <Text style={[styles.muted, { color: colors.warn }]}>
             {syncStatus.running ? syncStatus.message ?? 'Downloading card data…' : 'Card data is still downloading. Connect to the internet to finish.'}

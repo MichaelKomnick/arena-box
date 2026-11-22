@@ -24,8 +24,29 @@ export function Button({ title, onPress, kind = 'primary', style, disabled }: { 
   );
 }
 
-export function Input(props: TextInputProps) {
-  return <TextInput placeholderTextColor={colors.muted} {...props} style={[styles.input, props.style]} />;
+/**
+ * Text box. clearable: shows a round ✕ at the right end while there's text, which empties it
+ * in one tap (used on every search field, so they all look and work the same).
+ */
+export function Input({ clearable, ...props }: TextInputProps & { clearable?: boolean }) {
+  const field = <TextInput placeholderTextColor={colors.muted} {...props} style={[styles.input, clearable && { paddingRight: 40 }, props.style]} />;
+  if (!clearable) return field;
+  return (
+    <View style={[{ justifyContent: 'center' }, props.style && { flex: (props.style as ViewStyle).flex }]}>
+      {field}
+      {props.value ? (
+        <Pressable
+          onPress={() => props.onChangeText?.('')}
+          hitSlop={10}
+          style={styles.clear}
+          accessibilityRole="button"
+          accessibilityLabel="Clear search"
+        >
+          <Text style={styles.clearTxt}>✕</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
 }
 
 export function Stepper({ value, onChange, label }: { value: number; onChange: (n: number) => void; label?: string }) {
@@ -138,6 +159,8 @@ export const styles = StyleSheet.create({
   // justifyContent centers the label vertically when a row of buttons is taller than this one.
   btn: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   btnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  clear: { position: 'absolute', right: 10, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
+  clearTxt: { color: colors.bg, fontSize: 12, fontWeight: '900' },
   input: { backgroundColor: colors.surface, color: colors.text, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11, fontSize: 16, borderWidth: 1, borderColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   name: { color: colors.text, fontSize: 16, fontWeight: '600' },
