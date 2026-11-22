@@ -49,6 +49,20 @@ export function Input({ clearable, ...props }: TextInputProps & { clearable?: bo
   );
 }
 
+/** Pill-shaped toggle used for tabs, sorts and filters (accent when active). */
+export function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: active ? colors.accent : colors.surface2, marginRight: 6 }}
+    >
+      <Text style={{ color: '#fff', fontWeight: '600', fontSize: 13 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export function Stepper({ value, onChange, label }: { value: number; onChange: (n: number) => void; label?: string }) {
   return (
     <View style={styles.stepper}>

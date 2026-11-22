@@ -3,7 +3,7 @@ import React, { useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CardSearch } from '../../src/components/CardSearch';
 import { DeckSetup } from '../../src/components/DeckSetup';
-import { Button, CardRow, Input, Stepper, styles } from '../../src/components/ui';
+import { Chip, Button, CardRow, Input, Stepper, styles } from '../../src/components/ui';
 import { DeckCardSheet } from '../../src/components/DeckCardSheet';
 import { cardColors, COLOR_SWATCH, DeckCard, deckCards, seriesList } from '../../src/deck/catalog';
 import { DECK_SIZE, MAX_COPIES } from '../../src/deck/validate';
@@ -121,11 +121,6 @@ export default function AddToDeck() {
     );
   }
 
-  const Chip = ({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) => (
-    <Pressable onPress={onPress} style={[s.chip, active && { backgroundColor: colors.accent }]}>
-      <Text style={s.chipTxt}>{label}</Text>
-    </Pressable>
-  );
 
   const renderItem = ({ item }: { item: Row }) => {
     const { card, group } = item;
@@ -221,8 +216,6 @@ export default function AddToDeck() {
 }
 
 const s = StyleSheet.create({
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: colors.surface2 },
-  chipTxt: { color: '#fff', fontWeight: '600', fontSize: 13 },
   setup: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 10, padding: 10 },
   colorBar: { width: 5, alignSelf: 'stretch', borderRadius: 3, overflow: 'hidden', marginRight: 8 },
   colorBarPart: { flex: 1 },

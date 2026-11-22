@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { DETAIL_LABELS } from '../catalog/sync';
+import { DETAIL_LABELS, detailText } from '../catalog/sync';
 import type { DeckCard } from '../deck/catalog';
 import { MAX_COPIES } from '../deck/validate';
 import { printingLabel } from '../scan/printings';
@@ -94,7 +94,7 @@ export function DeckCardSheet({
               {attrs.map(([k, v]) => (
                 <Text key={k} style={ui.text}>
                   <Text style={ui.muted}>{DETAIL_LABELS[k]}: </Text>
-                  {tidyText(v)}
+                  {tidyText(detailText(k, v))}
                 </Text>
               ))}
             </View>
