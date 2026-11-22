@@ -9,7 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { catalogComplete } from '../../src/catalog/sync';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { ScanReview } from '../../src/components/ScanReview';
-import { Button, CardImage, CardRow, styles as ui } from '../../src/components/ui';
+import { Button, CardImage, CardRow, CardRowGroup, cardRows, LayoutToggle, styles as ui, useCardLayout } from '../../src/components/ui';
 import { identifyFromText, ScanResult } from '../../src/scan/identify';
 import { readCardNumbers, shortNumber } from '../../src/scan/parse';
 import { recordAs, useStore } from '../../src/store/useStore';
@@ -108,6 +108,7 @@ export default function ScanScreen() {
   const catalogReady = catalogComplete();
   const logScan = useStore((s) => s.logScan);
   const [scanning, setScanning] = useState(true);
+  const layout = useCardLayout();
   const [status, setStatus] = useState('Point the camera at a card. Keep the card number (bottom left) in view.');
   const [pending, setPending] = useState<ScanResult | null>(null);
   const [session, setSession] = useState<Scanned[]>([]);
@@ -419,6 +420,7 @@ export default function ScanScreen() {
     <CardRow
       card={item.card}
       onPress={() => setChoosingRow(item)}
+      badge={item.unsure ? '⚠' : undefined} // Grid shows no text, so flag cards to check here too
       detail={
         <Text style={[s.small, { color: item.unsure ? colors.warn : colors.accent }]}>
           {item.unsure ? doubtLabel(item.unsure) : `${printingLabel(item.card)} · Change ›`}
@@ -592,7 +594,8 @@ export default function ScanScreen() {
         <SafeAreaView style={[ui.screen, { padding: 16 }]} edges={['top', 'bottom']}>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
             <Text style={[ui.h2, { flex: 1 }]}>Scanned Cards</Text>
-            <Pressable onPress={() => setSessionOpen(false)} hitSlop={10}>
+            <LayoutToggle />
+            <Pressable onPress={() => setSessionOpen(false)} hitSlop={10} style={{ marginLeft: 12 }}>
               <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 16 }}>Done</Text>
             </Pressable>
           </View>
@@ -600,9 +603,10 @@ export default function ScanScreen() {
             {sessionCount} cards · {formatPrice(sessionValue)} · added to your collection as you scanned. This list clears when you leave the Scan tab; past scans are in History.
           </Text>
           <FlatList
-            data={session}
-            keyExtractor={sessionKey}
-            renderItem={renderSessionRow}
+            data={cardRows(session, layout)}
+            keyExtractor={(row) => row.map(sessionKey).join('|')}
+            renderItem={({ item: row }) => <CardRowGroup items={row} render={(item) => renderSessionRow({ item })} />}
+            style={{ marginHorizontal: -16 }} // cards span the sheet's full width, like other lists
             ListEmptyComponent={<Text style={ui.empty}>Nothing scanned yet this time.</Text>}
           />
         </SafeAreaView>

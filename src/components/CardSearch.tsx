@@ -4,7 +4,7 @@ import { catalogComplete } from '../catalog/sync';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 import type { Card } from '../types';
-import { CardRow, Input, styles } from './ui';
+import { CardRow, CardRowGroup, cardRows, Input, LayoutToggle, styles, useCardLayout } from './ui';
 import { compareCards } from '../scan/parse';
 
 /** Most results shown at once; narrowing the search shows the rest. */
@@ -14,12 +14,13 @@ const MAX_RESULTS = 300;
  * Search the Union Arena catalog saved on the phone. Results update as you type:
  * every word must appear in the card's name, number or set (e.g. "rem 048", "gojo cgh").
  */
-export function CardSearch({ onPick, renderRight }: { onPick: (card: Card) => void; renderRight?: (card: Card) => React.ReactNode }) {
+export function CardSearch({ onPick, renderRight }: { onPick: (card: Card, results: Card[]) => void; renderRight?: (card: Card) => React.ReactNode }) {
   const cardCache = useStore((s) => s.cardCache);
   const collection = useStore((s) => s.collection);
   const syncStatus = useStore((s) => s.syncStatus);
   useStore((s) => s.catalogSourceAt); // re-render when the catalog finishes downloading
   const [q, setQ] = useState('');
+  const layout = useCardLayout();
   const query = useDeferredValue(q); // keep typing smooth while thousands of cards are filtered
 
   const { results, total } = useMemo(() => {
@@ -39,7 +40,10 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card) => vo
   return (
     <View style={{ flex: 1 }}>
       <View style={{ padding: 12, gap: 8 }}>
-        <Input clearable value={q} onChangeText={setQ} placeholder="Card name or number (e.g. Gojo, CGH-1-001)" returnKeyType="search" autoCorrect={false} autoCapitalize="none" />
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+          <Input clearable value={q} onChangeText={setQ} placeholder="Card name or number (e.g. Gojo, CGH-1-001)" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
+          <LayoutToggle />
+        </View>
         {!ready ? (
           <Text style={[styles.muted, { color: colors.warn }]}>
             {syncStatus.running ? syncStatus.message ?? 'Downloading card data…' : 'Card data is still downloading. Connect to the internet to finish.'}
@@ -52,13 +56,18 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card) => vo
         ) : null}
       </View>
       <FlatList
-        data={results}
-        keyExtractor={(c) => c.id}
-        renderItem={({ item }) => {
-          const own = collection[item.id];
-          const n = own ? own.qty + own.foilQty : 0;
-          return <CardRow card={item} onPress={() => onPick(item)} badge={n ? `×${n}` : undefined} right={renderRight?.(item)} />;
-        }}
+        data={cardRows(results, layout)}
+        keyExtractor={(row) => row.map((c) => c.id).join('|')}
+        renderItem={({ item: row }) => (
+          <CardRowGroup
+            items={row}
+            render={(item) => {
+              const own = collection[item.id];
+              const n = own ? own.qty + own.foilQty : 0;
+              return <CardRow card={item} onPress={() => onPick(item, results)} badge={n ? `×${n}` : undefined} right={renderRight?.(item)} />;
+            }}
+          />
+        )}
         ListEmptyComponent={
           <Text style={styles.empty}>
             {query.trim().length >= 2 ? 'No cards found.' : 'Search every Union Arena card. Tap a card to see details and add it to your collection.'}

@@ -3,7 +3,7 @@ import React, { useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CardSearch } from '../../src/components/CardSearch';
 import { DeckSetup } from '../../src/components/DeckSetup';
-import { Chip, Button, CardRow, Input, Stepper, styles } from '../../src/components/ui';
+import { Chip, Button, CardRow, CardRowGroup, cardRows, Input, LayoutToggle, Stepper, styles, useCardLayout } from '../../src/components/ui';
 import { DeckCardSheet } from '../../src/components/DeckCardSheet';
 import { COLOR_SWATCH, DeckCard, deckCards, seriesList } from '../../src/deck/catalog';
 import { DECK_SIZE, MAX_COPIES } from '../../src/deck/validate';
@@ -30,12 +30,14 @@ export default function AddToDeck() {
   const { decks, addToDeck, cardCache, collection, setDeckSetup } = useStore();
   const deck = decks.find((d) => d.id === deckId);
   const [q, setQ] = useState('');
+  const layout = useCardLayout();
   const query = useDeferredValue(q);
   const [type, setType] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [searchAll, setSearchAll] = useState(false);
   /** The card opened from the list, and which printing was tapped. */
-  const [open, setOpen] = useState<{ group: DeckCard; id: string } | null>(null);
+  /** The card pop-up: which card (index in the list shown) and which printing was tapped. */
+  const [open, setOpen] = useState<{ index: number; id: string } | null>(null);
   // Read outside the card sheet's Modal (a Modal doesn't get safe-area insets itself).
   const insets = useSafeAreaInsets();
 
@@ -55,6 +57,8 @@ export default function AddToDeck() {
       })
       .map((g) => ({ card: g.regular, group: g }));
   }, [pool, query, type]);
+  // The card pop-up swipes through these, in the order shown.
+  const shownGroups = useMemo(() => shown.map((r) => r.group), [shown]);
 
   // Copies per card number already in the deck (alt arts count toward the same number).
   const perNumber = useMemo(() => {
@@ -129,10 +133,22 @@ export default function AddToDeck() {
     const numberTotal = perNumber[key] ?? 0;
     const owned = ownedById[card.id] ?? 0;
     const a = (group.regular.attributes ?? {}) as Record<string, unknown>;
+    // − count + for this card (the 4-copy limit counts every printing of its number).
+    const stepper = (
+      <Stepper
+        value={inDeck}
+        onChange={(n) => {
+          const delta = n - inDeck;
+          if (delta > 0 && numberTotal >= MAX_COPIES) return; // 4 copies per card number
+          addToDeck(deck.id, card.id, delta);
+        }}
+      />
+    );
     return (
       <CardRow
         card={card}
-        onPress={() => setOpen({ group, id: card.id })}
+        onPress={() => setOpen({ index: shown.indexOf(item), id: card.id })}
+        gridRight={stepper}
         detail={
           <>
             {!group.colors.length ? (
@@ -145,7 +161,6 @@ export default function AddToDeck() {
             ) : null}
           </>
         }
-       
         left={
           <View style={s.colorBar}>
             {group.colors.length ? (
@@ -156,7 +171,7 @@ export default function AddToDeck() {
           </View>
         }
         right={
-          // Under the card: cost, BP and owned copies on the left, − count + on the right.
+          // Under the text (List): cost, BP and owned copies on the left, − count + on the right.
           <View style={s.controls}>
             <View style={{ flex: 1 }}>
               {a.energy != null || a.bp != null ? (
@@ -170,14 +185,7 @@ export default function AddToDeck() {
                 {numberTotal >= MAX_COPIES ? ' · max 4 in deck' : ''}
               </Text>
             </View>
-            <Stepper
-              value={inDeck}
-              onChange={(n) => {
-                const delta = n - inDeck;
-                if (delta > 0 && numberTotal >= MAX_COPIES) return; // 4 copies per card number
-                addToDeck(deck.id, card.id, delta);
-              }}
-            />
+            {stepper}
           </View>
         }
       />
@@ -188,10 +196,10 @@ export default function AddToDeck() {
     <View style={styles.screen}>
       {header}
       <FlatList
-        data={shown}
-        keyExtractor={(r) => r.card.id}
+        data={cardRows(shown, layout)}
+        keyExtractor={(row) => row.map((r) => r.card.id).join('|')}
         keyboardShouldPersistTaps="handled"
-        renderItem={renderItem}
+        renderItem={({ item: row }) => <CardRowGroup items={row} render={(item) => renderItem({ item })} />}
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
             <Pressable onPress={() => setEditing(true)} style={s.setup}>
@@ -200,7 +208,10 @@ export default function AddToDeck() {
               </Text>
               <Text style={{ color: colors.accent, fontWeight: '700' }}>Change</Text>
             </Pressable>
-            <Input clearable value={q} onChangeText={setQ} placeholder="Search name, number or effect text" autoCorrect={false} autoCapitalize="none" />
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <Input clearable value={q} onChangeText={setQ} placeholder="Search name, number or effect text" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
+              <LayoutToggle />
+            </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               <Chip label={`All (${pool.length})`} active={!type} onPress={() => setType(null)} />
               {types.map((t) => (
@@ -215,7 +226,8 @@ export default function AddToDeck() {
       />
       {setup}
       <DeckCardSheet
-        group={open?.group ?? null}
+        groups={shownGroups}
+        index={open?.index ?? null}
         initialId={open?.id}
         deck={deck}
         owned={ownedById}

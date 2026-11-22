@@ -6,12 +6,37 @@ import { printingLabel } from '../../src/scan/printings';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { Button, CardImage, Stepper, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
+import { cardSequence } from '../../src/cardSequence';
+import { CardPager } from '../../src/components/CardPager';
 import { colors, formatPrice } from '../../src/theme';
 import { timeAgo } from '../../src/time';
 import { tidyText } from '../../src/textFormat';
 
-export default function CardDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+/**
+ * A card's page. Opened from a list (see openCard), it swipes to the previous card (left) and the
+ * next (right) in that list's order; the header shows the card on screen.
+ */
+export default function CardScreen() {
+  const { id, seq, i } = useLocalSearchParams<{ id: string; seq?: string; i?: string }>();
+  const ids = cardSequence(seq);
+  const start = Number(i ?? 0);
+  const inList = !!ids && ids[start] === id;
+  const [index, setIndex] = useState(start);
+  const cardCache = useStore((s) => s.cardCache);
+  const shownId = inList ? ids![index] ?? id : id;
+  return (
+    <View style={styles.screen}>
+      <Stack.Screen options={{ title: cardCache[shownId]?.name ?? 'Card' }} />
+      {inList ? (
+        <CardPager items={ids!} initialIndex={start} keyOf={(x) => x} cardOf={(x) => cardCache[x]} onIndexChange={setIndex} renderPage={(cardId) => <CardDetail id={cardId} />} />
+      ) : (
+        <CardDetail id={id} />
+      )}
+    </View>
+  );
+}
+
+function CardDetail({ id }: { id: string }) {
   const { width } = useWindowDimensions();
   const { cardCache, collection, binders, setBinderQty, moveCard, addToCollection, decks, addToDeck } = useStore();
   const card = cardCache[id];
@@ -56,7 +81,6 @@ export default function CardDetail() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
-      <Stack.Screen options={{ title: card.name }} />
       <View style={{ alignItems: 'center' }}>
         <CardImage card={card} width={Math.min(width - 64, 340)} large />
       </View>

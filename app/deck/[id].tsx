@@ -4,10 +4,11 @@ import { Alert, FlatList, Pressable, Share, StyleSheet, Text, View } from 'react
 import { DeckSetup } from '../../src/components/DeckSetup';
 import { NamePrompt } from '../../src/components/NamePrompt';
 import { COLOR_SWATCH, seriesList } from '../../src/deck/catalog';
-import { Button, CardRow, HeaderButton, Input, Stepper, styles } from '../../src/components/ui';
+import { Button, CardRow, CardRowGroup, cardRows, HeaderButton, Input, LayoutToggle, Stepper, styles, useCardLayout } from '../../src/components/ui';
 import { analyzeDeck, DECK_SIZE, deckToText, ownedPerNumber } from '../../src/deck/validate';
 import { compareCards, shortNumber } from '../../src/scan/parse';
 import { ACTION_POINTS_PER_DECK, useStore } from '../../src/store/useStore';
+import { openCard } from '../../src/cardSequence';
 import { colors, formatPrice } from '../../src/theme';
 
 export default function DeckDetail() {
@@ -16,6 +17,7 @@ export default function DeckDetail() {
   const deck = decks.find((d) => d.id === id);
   const [editingSetup, setEditingSetup] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const layout = useCardLayout();
   const seriesName = deck?.series ? seriesList(cardCache).find((x) => x.code === deck.series)?.name ?? deck.series : undefined;
 
   const report = useMemo(() => (deck ? analyzeDeck(deck, cardCache, collection) : null), [deck, cardCache, collection]);
@@ -42,6 +44,9 @@ export default function DeckDetail() {
 
   if (!deck || !report) return <Text style={styles.empty}>Deck not found.</Text>;
 
+  // A card's page swipes through the deck's cards (or its Action Points) in the order shown.
+  const rowIds = rows.map((r) => r.card.id);
+  const apIds = apRows.map((r) => r.card.id);
   const missingCount = report.missing.reduce((a, m) => a + m.need, 0);
 
   function confirmDelete() {
@@ -83,8 +88,8 @@ export default function DeckDetail() {
         onClose={() => setRenaming(false)}
       />
       <FlatList
-        data={rows}
-        keyExtractor={(r) => r.card.id}
+        data={cardRows(rows, layout)}
+        keyExtractor={(row) => row.map((r) => r.card.id).join('|')}
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
             {/* Set and colors, shown only; change them with Edit (top right). */}
@@ -112,11 +117,12 @@ export default function DeckDetail() {
                 setEditingSetup(false);
               }}
             />
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
               <Text style={[styles.h2, { color: report.total === DECK_SIZE ? colors.good : colors.text }]}>
                 {report.total}/{DECK_SIZE} cards
               </Text>
-              <Text style={[styles.text, { color: colors.good }]}>{formatPrice(report.value)}</Text>
+              <Text style={[styles.text, { flex: 1, color: colors.good }]}>{formatPrice(report.value)}</Text>
+              <LayoutToggle />
             </View>
             {report.series.length ? <Text style={styles.muted}>Series: {report.series.join(', ')}</Text> : null}
             {report.problems.map((p) => (
@@ -135,15 +141,19 @@ export default function DeckDetail() {
             </View>
           </View>
         }
-        renderItem={({ item }) => {
+        renderItem={({ item: row }) => (
+          <CardRowGroup
+            items={row}
+            render={(item) => {
           // Any printing of the card counts (alt arts, promos).
           const have = ownedByNumber[shortNumber(item.card.number || item.card.name)] ?? 0;
           return (
             <CardRow
               card={item.card}
-              onPress={() => router.push(`/card/${item.card.id}`)}
+              onPress={() => openCard(rowIds, rowIds.indexOf(item.card.id))}
+              gridRight={<Stepper value={item.n} onChange={(n) => addToDeck(deck.id, item.card.id, n - item.n)} />}
               right={
-                // Under the card: owned copies on the left, − count + on the right.
+                // Under the text (List): owned copies on the left, − count + on the right.
                 <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                   <Text style={[styles.muted, { flex: 1, color: have >= item.n ? colors.good : colors.bad }]}>Own {have}</Text>
                   <Stepper value={item.n} onChange={(n) => addToDeck(deck.id, item.card.id, n - item.n)} />
@@ -151,7 +161,9 @@ export default function DeckDetail() {
               }
             />
           );
-        }}
+            }}
+          />
+        )}
         ListEmptyComponent={<Text style={styles.empty}>Tap “Add cards” to search and add cards to this deck.</Text>}
         ListFooterComponent={
           <View style={{ padding: 12, gap: 8 }}>
@@ -159,14 +171,17 @@ export default function DeckDetail() {
             <Text style={styles.h2}>
               Action Points ({apTotal}/{ACTION_POINTS_PER_DECK})
             </Text>
-            {apRows.map(({ card, n }) => (
-              <CardRow
-                key={card.id}
-                card={card}
-                onPress={() => router.push(`/card/${card.id}`)}
-                right={<Stepper value={n} onChange={(v) => addActionPoint(deck.id, card.id, v - n)} />}
-              />
-            ))}
+            <View style={{ marginHorizontal: -12 }}>
+              {cardRows(apRows, layout).map((row) => (
+                <CardRowGroup
+                  key={row.map((r) => r.card.id).join('|')}
+                  items={row}
+                  render={({ card, n }) => (
+                    <CardRow card={card} onPress={() => openCard(apIds, apIds.indexOf(card.id))} right={<Stepper value={n} onChange={(v) => addActionPoint(deck.id, card.id, v - n)} />} />
+                  )}
+                />
+              ))}
+            </View>
             <Button title="＋  Add Action Points" kind="ghost" onPress={() => router.push(`/deck/ap?deckId=${deck.id}`)} />
             <Text style={[styles.muted, { marginBottom: 6, marginTop: 8 }]}>Notes</Text>
             <Input value={deck.notes ?? ''} onChangeText={(t) => setDeckNotes(deck.id, t)} multiline style={{ minHeight: 80, textAlignVertical: 'top' }} placeholder="Strategy, sideboard ideas…" />

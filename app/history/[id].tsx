@@ -3,9 +3,10 @@ import React, { useMemo, useState } from 'react';
 import { Alert, SectionList, Text, View } from 'react-native';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { askAboutBinderCards, BinderCardsChoice, binderContents } from '../../src/components/binderCards';
-import { Button, CardRow, styles } from '../../src/components/ui';
+import { Button, CardRow, CardRowGroup, cardRows, LayoutToggle, styles, useCardLayout } from '../../src/components/ui';
 import type { CardChange, DeckCardChange, HistoryEntry } from '../../src/store/history';
 import { useStore } from '../../src/store/useStore';
+import { openCard } from '../../src/cardSequence';
 import { colors } from '../../src/theme';
 import { dayLabel, timeLabel } from '../../src/time';
 import type { Card } from '../../src/types';
@@ -24,6 +25,7 @@ export default function HistoryEntryScreen() {
   const decks = useStore((s) => s.decks);
   const undoChange = useStore((s) => s.undoChange);
   const collection = useStore((s) => s.collection);
+  const layout = useCardLayout();
   /** Picking the binder for the cards of a binder this undo removes. */
   const [movingOut, setMovingOut] = useState<{ id: string; name: string; what: string } | null>(null);
 
@@ -103,12 +105,47 @@ export default function HistoryEntryScreen() {
     ]);
   }
 
+  // Cards in the order listed: a card's page swipes through these.
+  const cardItems = sections.flatMap((sec) => sec.data).filter((x): x is Extract<Item, { kind: 'card' }> => x.kind === 'card' && !!x.card);
+
+  /** One item: a line of text (binder and deck changes) or a card with its changes. */
+  const renderItem = (item: Item) =>
+    item.kind === 'text' ? (
+      <View style={[styles.row, { paddingVertical: 12 }]}>
+        <Text style={styles.text}>{item.text}</Text>
+      </View>
+    ) : item.card ? (
+      <CardRow
+        card={item.card}
+        onPress={() => openCard(cardItems.map((x) => x.cardId), cardItems.indexOf(item))}
+        detail={item.lines.map((l) => (
+          <Text key={l} style={styles.muted}>
+            {l}
+          </Text>
+        ))}
+        right={<Delta n={item.delta} />}
+      />
+    ) : (
+      <View style={[styles.row, { paddingVertical: 12 }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.name}>Card no longer in the catalog</Text>
+          {item.lines.map((l) => (
+            <Text key={l} style={styles.muted}>
+              {l}
+            </Text>
+          ))}
+        </View>
+        <Delta n={item.delta} />
+      </View>
+    );
+
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ title: 'Change' }} />
       <SectionList
-        sections={sections}
-        keyExtractor={(x) => x.key}
+        // Card sections in the chosen layout (two per row in Grid); text sections one line each.
+        sections={sections.map((sec) => ({ ...sec, data: sec.data[0]?.kind === 'card' ? cardRows(sec.data, layout) : sec.data.map((x) => [x]) }))}
+        keyExtractor={(row) => row.map((x) => x.key).join('|')}
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={
           <View style={{ padding: 16, gap: 8 }}>
@@ -122,7 +159,10 @@ export default function HistoryEntryScreen() {
                 onPress={undoneBy ? () => router.push(`/history/${undoneBy.id}`) : undefined}
               />
             ) : null}
-            <Button title="Undo This Change" onPress={confirmUndo} disabled={!!entry.undoneBy} style={{ marginTop: 4 }} />
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 4 }}>
+              <Button title="Undo This Change" onPress={confirmUndo} disabled={!!entry.undoneBy} style={{ flex: 1 }} />
+              <LayoutToggle />
+            </View>
           </View>
         }
         renderSectionHeader={({ section }) => (
@@ -130,36 +170,8 @@ export default function HistoryEntryScreen() {
             <Text style={styles.h2}>{section.title}</Text>
           </View>
         )}
-        renderItem={({ item }) =>
-          item.kind === 'text' ? (
-            <View style={[styles.row, { paddingVertical: 12 }]}>
-              <Text style={styles.text}>{item.text}</Text>
-            </View>
-          ) : item.card ? (
-            <CardRow
-              card={item.card}
-              onPress={() => router.push(`/card/${item.cardId}`)}
-              detail={item.lines.map((l) => (
-                <Text key={l} style={styles.muted}>
-                  {l}
-                </Text>
-              ))}
-              right={<Delta n={item.delta} />}
-            />
-          ) : (
-            <View style={[styles.row, { paddingVertical: 12 }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.name}>Card no longer in the catalog</Text>
-                {item.lines.map((l) => (
-                  <Text key={l} style={styles.muted}>
-                    {l}
-                  </Text>
-                ))}
-              </View>
-              <Delta n={item.delta} />
-            </View>
-          )
-        }
+        // Text lines one per row; cards in the chosen layout (paired in Grid).
+        renderItem={({ item: row }) => (row[0]?.kind === 'text' ? <>{row.map((x) => <React.Fragment key={x.key}>{renderItem(x)}</React.Fragment>)}</> : <CardRowGroup items={row} render={renderItem} />)}
       />
       <BinderPicker
         visible={!!movingOut}
