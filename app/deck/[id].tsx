@@ -1,24 +1,41 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import React, { useMemo } from 'react';
-import { Alert, FlatList, Share, Text, View } from 'react-native';
-import { Button, CardRow, Input, Stepper, styles } from '../../src/components/ui';
-import { analyzeDeck, DECK_SIZE, deckToText } from '../../src/deck/validate';
-import { useStore } from '../../src/store/useStore';
+import React, { useMemo, useState } from 'react';
+import { Alert, FlatList, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { DeckSetup } from '../../src/components/DeckSetup';
+import { NamePrompt } from '../../src/components/NamePrompt';
+import { COLOR_SWATCH, seriesList } from '../../src/deck/catalog';
+import { Button, CardRow, HeaderButton, Input, Stepper, styles } from '../../src/components/ui';
+import { analyzeDeck, DECK_SIZE, deckToText, ownedPerNumber } from '../../src/deck/validate';
+import { compareCards, shortNumber } from '../../src/scan/parse';
+import { ACTION_POINTS_PER_DECK, useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 
 export default function DeckDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { decks, cardCache, collection, addToDeck, renameDeck, deleteDeck, setDeckNotes } = useStore();
+  const { decks, cardCache, collection, addToDeck, renameDeck, deleteDeck, setDeckNotes, setDeckSetup, addActionPoint } = useStore();
   const deck = decks.find((d) => d.id === id);
+  const [editingSetup, setEditingSetup] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const seriesName = deck?.series ? seriesList(cardCache).find((x) => x.code === deck.series)?.name ?? deck.series : undefined;
 
   const report = useMemo(() => (deck ? analyzeDeck(deck, cardCache, collection) : null), [deck, cardCache, collection]);
+  const ownedByNumber = useMemo(() => ownedPerNumber(cardCache, collection), [cardCache, collection]);
+  const apRows = useMemo(
+    () =>
+      Object.entries(deck?.actionPoints ?? {})
+        .map(([cid, n]) => ({ card: cardCache[cid], n }))
+        .filter((r) => r.card)
+        .sort((a, b) => compareCards(a.card, b.card)),
+    [deck?.actionPoints, cardCache]
+  );
+  const apTotal = apRows.reduce((a, r) => a + r.n, 0);
   const rows = useMemo(
     () =>
       deck
         ? Object.entries(deck.cards)
             .map(([cid, n]) => ({ card: cardCache[cid], n }))
             .filter((r) => r.card)
-            .sort((a, b) => a.card.number.localeCompare(b.card.number))
+            .sort((a, b) => compareCards(a.card, b.card))
         : [],
     [deck, cardCache]
   );
@@ -28,21 +45,73 @@ export default function DeckDetail() {
   const missingCount = report.missing.reduce((a, m) => a + m.need, 0);
 
   function confirmDelete() {
-    Alert.alert('Delete deck?', deck!.name, [
+    Alert.alert('Delete deck?', `${deck!.name}\n\nYou can undo this from History.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => (deleteDeck(deck!.id), router.back()) },
     ]);
   }
 
+  /** Deck settings, behind the header's Edit button so they can't be changed by accident. */
+  function openSettings() {
+    Alert.alert(deck!.name, undefined, [
+      { text: 'Change Name', onPress: () => setRenaming(true) },
+      { text: 'Change Set And Colors', onPress: () => setEditingSetup(true) },
+      { text: 'View History', onPress: () => router.push(`/history?deckId=${deck!.id}`) },
+      { text: 'Delete Deck', style: 'destructive', onPress: confirmDelete },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
+
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: deck.name }} />
+      <Stack.Screen
+        options={{
+          title: deck.name,
+          headerRight: () => <HeaderButton title="Edit" onPress={openSettings} label="Edit deck" />,
+        }}
+      />
+      <NamePrompt
+        visible={renaming}
+        title="Deck Name"
+        placeholder="Deck name"
+        confirmLabel="Save"
+        initial={deck.name}
+        onSubmit={(name) => {
+          renameDeck(deck.id, name);
+          setRenaming(false);
+        }}
+        onClose={() => setRenaming(false)}
+      />
       <FlatList
         data={rows}
         keyExtractor={(r) => r.card.id}
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
-            <Input value={deck.name} onChangeText={(t) => renameDeck(deck.id, t)} />
+            {/* Set and colors, shown only; change them with Edit (top right). */}
+            <View style={s.setup}>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={styles.name}>{seriesName ?? 'No set chosen'}</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                  {(deck.colors ?? []).map((c) => (
+                    <View key={c} style={s.colorTag}>
+                      <View style={[s.dot, { backgroundColor: COLOR_SWATCH[c] }]} />
+                      <Text style={styles.muted}>{c}</Text>
+                    </View>
+                  ))}
+                  {!deck.colors?.length ? <Text style={styles.muted}>No set yet: tap Edit to choose a set and colors.</Text> : null}
+                </View>
+              </View>
+            </View>
+            <DeckSetup
+              visible={editingSetup}
+              mode="edit"
+              initial={{ name: deck.name, series: deck.series, colors: deck.colors }}
+              onClose={() => setEditingSetup(false)}
+              onSubmit={(v) => {
+                setDeckSetup(deck.id, v.series, v.colors);
+                setEditingSetup(false);
+              }}
+            />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text style={[styles.h2, { color: report.total === DECK_SIZE ? colors.good : colors.text }]}>
                 {report.total}/{DECK_SIZE} cards
@@ -63,13 +132,12 @@ export default function DeckDetail() {
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Button title="+ Add Cards" onPress={() => router.push(`/deck/add?deckId=${deck.id}`)} style={{ flex: 1 }} />
               <Button title="Share" kind="ghost" onPress={() => Share.share({ message: deckToText(deck, cardCache) })} />
-              <Button title="Delete" kind="danger" onPress={confirmDelete} />
             </View>
           </View>
         }
         renderItem={({ item }) => {
-          const own = collection[item.card.id];
-          const have = (own?.qty ?? 0) + (own?.foilQty ?? 0);
+          // Any printing of the card counts (alt arts, promos).
+          const have = ownedByNumber[shortNumber(item.card.number || item.card.name)] ?? 0;
           return (
             <CardRow
               card={item.card}
@@ -85,8 +153,21 @@ export default function DeckDetail() {
         }}
         ListEmptyComponent={<Text style={styles.empty}>Tap “Add cards” to search and add cards to this deck.</Text>}
         ListFooterComponent={
-          <View style={{ padding: 12 }}>
-            <Text style={[styles.muted, { marginBottom: 6 }]}>Notes</Text>
+          <View style={{ padding: 12, gap: 8 }}>
+            {/* Action Points: 3 per deck, set aside, not part of the 50 cards. */}
+            <Text style={styles.h2}>
+              Action Points ({apTotal}/{ACTION_POINTS_PER_DECK})
+            </Text>
+            {apRows.map(({ card, n }) => (
+              <CardRow
+                key={card.id}
+                card={card}
+                onPress={() => router.push(`/card/${card.id}`)}
+                right={<Stepper value={n} onChange={(v) => addActionPoint(deck.id, card.id, v - n)} />}
+              />
+            ))}
+            <Button title="＋  Add Action Points" kind="ghost" onPress={() => router.push(`/deck/ap?deckId=${deck.id}`)} />
+            <Text style={[styles.muted, { marginBottom: 6, marginTop: 8 }]}>Notes</Text>
             <Input value={deck.notes ?? ''} onChangeText={(t) => setDeckNotes(deck.id, t)} multiline style={{ minHeight: 80, textAlignVertical: 'top' }} placeholder="Strategy, sideboard ideas…" />
           </View>
         }
@@ -94,3 +175,9 @@ export default function DeckDetail() {
     </View>
   );
 }
+
+const s = StyleSheet.create({
+  setup: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 12, padding: 12 },
+  colorTag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  dot: { width: 12, height: 12, borderRadius: 6 },
+});

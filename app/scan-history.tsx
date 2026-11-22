@@ -1,22 +1,10 @@
 import { router, Stack } from 'expo-router';
 import React, { useMemo } from 'react';
 import { Alert, Pressable, SectionList, Text, View } from 'react-native';
-import { CardImage, styles } from '../src/components/ui';
+import { CardImage, HeaderButton, styles } from '../src/components/ui';
 import { useStore } from '../src/store/useStore';
 import { colors, formatPrice } from '../src/theme';
-import type { ScanLogEntry } from '../src/types';
-
-function dayLabel(at: number) {
-  const d = new Date(at);
-  const today = new Date();
-  const yesterday = new Date();
-  yesterday.setDate(today.getDate() - 1);
-  if (d.toDateString() === today.toDateString()) return 'Today';
-  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
-}
-
-const timeLabel = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+import { byDay, timeLabel } from '../src/time';
 
 /** Every scan, newest first, grouped by day. */
 export default function ScanHistoryScreen() {
@@ -25,17 +13,7 @@ export default function ScanHistoryScreen() {
   const binders = useStore((s) => s.binders);
   const clearScanHistory = useStore((s) => s.clearScanHistory);
 
-  const sections = useMemo(() => {
-    const out: { title: string; count: number; data: ScanLogEntry[] }[] = [];
-    for (const e of history) {
-      const title = dayLabel(e.at);
-      let sec = out[out.length - 1];
-      if (!sec || sec.title !== title) out.push((sec = { title, count: 0, data: [] }));
-      sec.data.push(e);
-      sec.count += 1;
-    }
-    return out;
-  }, [history]);
+  const sections = useMemo(() => byDay(history), [history]);
 
   function confirmClear() {
     Alert.alert('Clear scan history?', 'This only removes the history list. Cards in your collection and review list stay.', [
@@ -50,9 +28,7 @@ export default function ScanHistoryScreen() {
         options={{
           headerRight: () =>
             history.length ? (
-              <Pressable onPress={confirmClear} hitSlop={10}>
-                <Text style={{ color: colors.bad, fontWeight: '600', fontSize: 16 }}>Clear</Text>
-              </Pressable>
+              <HeaderButton title="Clear" danger onPress={confirmClear} />
             ) : null,
         }}
       />
@@ -74,7 +50,7 @@ export default function ScanHistoryScreen() {
               onPress={() => card && router.push(`/card/${card.id}`)}
               style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface2 }]}
             >
-              <CardImage card={card} width={34} />
+              <CardImage card={card} width={56} />
               <View style={{ flex: 1, marginLeft: 12 }}>
                 <Text style={styles.name}>
                   {card?.name ?? 'Unknown card'}

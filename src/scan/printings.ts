@@ -22,8 +22,8 @@ const stars = (s?: string) => (s?.match(/[★☆*]/g) ?? []).length;
 /** Higher = less likely to be the plain card someone pulled from a pack. */
 export function variantScore(c: Card): number {
   let score = 0;
-  // Names look like "Rem (012)"; anything beyond the number in brackets is a variant label.
-  const labels = (c.name.match(/\([^)]*\)/g) ?? []).filter((x) => !/^\(\d{2,3}\)$/.test(x));
+  // Names look like "Rem (012)" or "Soei (1-021)"; anything beyond the number in brackets is a variant label.
+  const labels = (c.name.match(/\([^)]*\)/g) ?? []).filter((x) => !/^\((\d{1,2}-)?\d{2,3}\)$/.test(x));
   if (labels.length) score += 2;
   if (VARIANT_RE.test(`${c.name} ${c.rarity ?? ''} ${c.printing ?? ''}`)) score += 2;
   // Promo set prefixes (UAPR/UEPR).
@@ -104,7 +104,7 @@ function cardStamps(c: Card): Stamps {
 export function printingLabel(c: Card): string {
   const labels = (c.name.match(/\(([^)]*)\)/g) ?? [])
     .map((x) => x.slice(1, -1))
-    .filter((x) => !/^\d{2,3}$/.test(x));
+    .filter((x) => !/^(\d{1,2}-)?\d{2,3}$/.test(x)); // "012" or "1-021" is the number, not a label
   if (labels.length) return labels.join(' · ');
   const set = c.setName ?? '';
   if (/release event/i.test(set)) return 'Release Event';

@@ -9,3 +9,30 @@ export function timeAgo(at: number, now = Date.now()) {
   if (d < 14) return `${d} day${d === 1 ? '' : 's'} ago`;
   return new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
+
+/** Section heading for a day: "Today", "Yesterday", or "Tue, Nov 18" (with the year if not this year). */
+export function dayLabel(at: number) {
+  const d = new Date(at);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return 'Today';
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+}
+
+/** "3:41 PM" */
+export const timeLabel = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
+/** Group items (newest first) into day sections for a SectionList. */
+export function byDay<T extends { at: number }>(items: T[]) {
+  const out: { title: string; count: number; data: T[] }[] = [];
+  for (const e of items) {
+    const title = dayLabel(e.at);
+    let sec = out[out.length - 1];
+    if (!sec || sec.title !== title) out.push((sec = { title, count: 0, data: [] }));
+    sec.data.push(e);
+    sec.count += 1;
+  }
+  return out;
+}
