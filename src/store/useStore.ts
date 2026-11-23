@@ -4,7 +4,7 @@ import { persist, PersistStorage } from 'zustand/middleware';
 import { normalizeNumber, shortNumber } from '../scan/parse';
 import type { Binder, BinderQty, Card, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
 import { combine, describe, diff, HistoryEntry, isEmpty, Names, prune, remapHistory, revert, Tracked } from './history';
-import { CardFilter, EMPTY_FILTER } from '../filters';
+import { CardFilter, listDefault } from '../filters';
 
 /** Oldest scans drop off past this many, to keep saved data small. */
 const SCAN_HISTORY_LIMIT = 2000;
@@ -344,8 +344,8 @@ export const useStore = create<State>()(
       // null clears a list's filters (keeping its sort).
       setListFilter: (list, patch) =>
         set((s) => {
-          const cur = { ...EMPTY_FILTER, ...s.listFilters[list] };
-          const next = patch ? { ...cur, ...patch } : { ...EMPTY_FILTER, sort: cur.sort, reverse: cur.reverse };
+          const cur = { ...listDefault(list), ...s.listFilters[list] };
+          const next = patch ? { ...cur, ...patch } : { ...listDefault(list), sort: cur.sort, reverse: cur.reverse };
           return { listFilters: { ...s.listFilters, [list]: next } };
         }),
 

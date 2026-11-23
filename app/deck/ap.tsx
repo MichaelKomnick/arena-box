@@ -2,21 +2,22 @@ import { useLocalSearchParams } from 'expo-router';
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
-import { Hideable, ListControls, useFilteredRows } from '../../src/components/ListFilter';
+import { Hideable, ListControls, useFilteredRows, useListFilter, usePrintingsHide } from '../../src/components/ListFilter';
 import { CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCardLayout } from '../../src/components/ui';
-import { actionPointCards, seriesCode, seriesList } from '../../src/deck/catalog';
+import { actionPointCards, printingRows, seriesCode, seriesList } from '../../src/deck/catalog';
 import type { RowAccess } from '../../src/filters';
 import type { Card } from '../../src/types';
 import { ACTION_POINTS_PER_DECK, useStore } from '../../src/store/useStore';
 import { colors } from '../../src/theme';
 
-const ACCESS: RowAccess<Card> = { card: (c) => c };
+type Row = { card: Card; printings: Card[] };
+const ACCESS: RowAccess<Row> = { card: (r) => r.card };
 /**
  * Action Points have no color, cost, energy, trigger or type to filter by: only set and art type.
  * They're all named "Action Point Card" and their rarity only marks special printings (that's Art
  * Type), so they sort by number (the default) or value.
  */
-const HIDE: Hideable[] = ['colors', 'energy', 'generated', 'ap', 'types', 'raid', 'triggers', 'name', 'rarity', 'recent'];
+const HIDE: Hideable[] = ['colors', 'energy', 'generated', 'ap', 'types', 'raid', 'triggers', 'rarities', 'name', 'rarity', 'recent'];
 
 /**
  * Pick a deck's Action Point cards: 3 per deck, set aside (never drawn), from any set and
@@ -43,7 +44,13 @@ export default function AddActionPoints() {
       return words.every((w) => hay.includes(w));
     });
   }, [all, cardCache, query]);
-  const shown = useFilteredRows('actionPoints', typed, ACCESS, HIDE);
+  const hide = usePrintingsHide('actionPoints', HIDE);
+  const allPrintings = !useListFilter('actionPoints', hide).regularOnly;
+  // Every printing, or one row per Action Point (its regular printing) with Regular Only on.
+  const rows = useMemo(() => printingRows(typed, allPrintings), [typed, allPrintings]);
+  const printingCount = useMemo(() => new Map(rows.map((r) => [r.card.id, r.printings.length])), [rows]);
+  const filtered = useFilteredRows('actionPoints', rows, ACCESS, hide);
+  const shown = useMemo(() => filtered.map((r) => r.card), [filtered]);
   // A card's page swipes through the Action Points in this order.
   const ids = useMemo(() => shown.map((c) => c.id), [shown]);
 
@@ -66,7 +73,7 @@ export default function AddActionPoints() {
             <Text style={styles.muted}>Action Points from any set can be used. They're set aside, not part of the 50 cards.</Text>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               <Input clearable value={q} onChangeText={setQ} placeholder="Search by set or name (e.g. Slime, AP03)" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
-              <ListControls list="actionPoints" rows={typed} access={ACCESS} hide={HIDE} />
+              <ListControls list="actionPoints" rows={rows} access={ACCESS} hide={hide} printingsToggle />
             </View>
           </View>
         }
@@ -78,6 +85,7 @@ export default function AddActionPoints() {
               return (
                 <CardRow
                   card={item}
+                  altPrintings={allPrintings ? 0 : (printingCount.get(item.id) ?? 1) - 1}
                   onPress={() => openCard(ids, ids.indexOf(item.id))}
                   right={
                     <Stepper

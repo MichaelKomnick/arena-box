@@ -5,10 +5,12 @@ import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 import type { Card } from '../types';
 import { CardRow, CardRowGroup, cardRows, Input, styles, useCardLayout } from './ui';
-import { ListControls, useListFilter } from './ListFilter';
+import { ListControls, useListFilter, usePrintingsHide } from './ListFilter';
+import { printingRows } from '../deck/catalog';
 import { activeCount, applyFilter, RowAccess } from '../filters';
 
-const ACCESS: RowAccess<Card> = { card: (c) => c };
+type Row = { card: Card; printings: Card[] };
+const ACCESS: RowAccess<Row> = { card: (r) => r.card };
 
 /** Most results shown at once; narrowing the search shows the rest. */
 const MAX_RESULTS = 300;
@@ -35,8 +37,10 @@ export function CardSearch({
   const layout = useCardLayout();
   const query = useDeferredValue(q); // keep typing smooth while thousands of cards are filtered
 
-  const filter = useListFilter(filterList);
-  const filtering = activeCount(filter) > 0;
+  const hide = usePrintingsHide(filterList);
+  const filter = useListFilter(filterList, hide);
+  // Filters (not the Regular Only choice) show results without typing.
+  const filtering = activeCount({ ...filter, regularOnly: false }) > 0;
   // Cards the words match (every card when there are no words), before filters.
   const pool = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -47,12 +51,16 @@ export function CardSearch({
       return words.every((w) => hay.includes(w));
     });
   }, [query, cardCache]);
+  // Every printing, or one row per card (its regular printing) with Regular Only on.
+  const rows = useMemo(() => printingRows(pool, !filter.regularOnly), [pool, filter.regularOnly]);
+  // How many printings each listed card has (for "N alternate printings" in Regular Only).
+  const printingCount = useMemo(() => new Map(rows.map((r) => [r.card.id, r.printings.length])), [rows]);
   // Results need a search of 2+ letters or a filter; then filtered and sorted.
   const { results, total } = useMemo(() => {
     if (query.trim().length < 2 && !filtering) return { results: [] as Card[], total: 0 };
-    const all = applyFilter(pool, filter, ACCESS);
+    const all = applyFilter(rows, filter, ACCESS).map((r) => r.card);
     return { results: all.slice(0, MAX_RESULTS), total: all.length };
-  }, [pool, filter, filtering, query]);
+  }, [rows, filter, filtering, query]);
 
   const ready = catalogComplete();
 
@@ -61,7 +69,7 @@ export function CardSearch({
       <View style={{ padding: 12, gap: 8 }}>
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           <Input clearable value={q} onChangeText={setQ} placeholder="Card name or number (e.g. Gojo, CGH-1-001)" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
-          <ListControls list={filterList} rows={pool} access={ACCESS} />
+          <ListControls list={filterList} rows={rows} access={ACCESS} hide={hide} printingsToggle />
         </View>
         {!ready ? (
           <Text style={[styles.muted, { color: colors.warn }]}>
@@ -83,7 +91,15 @@ export function CardSearch({
             render={(item) => {
               const own = collection[item.id];
               const n = own ? own.qty + own.foilQty : 0;
-              return <CardRow card={item} onPress={() => onPick(item, results)} badge={n ? `×${n}` : undefined} right={renderRight?.(item)} />;
+              return (
+                <CardRow
+                  card={item}
+                  onPress={() => onPick(item, results)}
+                  badge={n ? `×${n}` : undefined}
+                  altPrintings={filter.regularOnly ? (printingCount.get(item.id) ?? 1) - 1 : 0}
+                  right={renderRight?.(item)}
+                />
+              );
             }}
           />
         )}

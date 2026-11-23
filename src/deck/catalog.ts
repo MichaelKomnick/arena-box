@@ -7,7 +7,7 @@
  * card picture and a list of fixes). Older data without it: the generated energy color
  * ("P" -> Purple), else the activation energy color (Events). Every card has one color at most.
  */
-import { baseName, compareCards, compareText, shortNumber } from '../scan/parse';
+import { baseName, compareCards, compareText, normalizeNumber, shortNumber } from '../scan/parse';
 import { variantScore } from '../scan/printings';
 import type { Card } from '../types';
 
@@ -105,6 +105,39 @@ export interface DeckCard {
   colors: string[];
 }
 
+/** A card and all its printings (regular first, then alt arts and promos). */
+export interface PrintingGroup {
+  regular: Card;
+  printings: Card[];
+}
+
+/**
+ * Group printings of one card: same number and name (the source data sometimes files a
+ * different card under another's number, hence the name too). Regular printing first.
+ *
+ * Action Points are all named "Action Point Card" and their art differs by product: the
+ * booster's FMA-1-AP01 (UE09BT) and the starter deck's (UE09ST) are different cards. So for
+ * them the product code before the "/" counts too; a booster's serial-numbered AP01★ shares it
+ * and stays an alternate printing. Other cards reprinted in a starter deck are the same card.
+ */
+export function printingGroups(cards: Card[]): PrintingGroup[] {
+  const groups = new Map<string, Card[]>();
+  for (const c of cards) {
+    const product = isActionPoint(c) ? normalizeNumber(c.number).split('/')[0] : '';
+    const key = `${product}|${shortNumber(c.number)}|${baseName(c.name)}`;
+    groups.set(key, [...(groups.get(key) ?? []), c]);
+  }
+  return [...groups.values()].map((group) => {
+    const printings = [...group].sort((a, b) => variantScore(a) - variantScore(b) || a.name.localeCompare(b.name));
+    return { regular: printings[0], printings };
+  });
+}
+
+/** A browsing list's rows: one per card (its regular printing), or every printing when `all`. */
+export function printingRows(cards: Card[], all: boolean): { card: Card; printings: Card[] }[] {
+  return printingGroups(cards).flatMap((g) => (all ? g.printings.map((p) => ({ card: p, printings: g.printings })) : [{ card: g.regular, printings: g.printings }]));
+}
+
 /**
  * Cards that fit a deck: the set, and any of the chosen colors. Printings of one card (number
  * and name) are grouped, regular printing first; the 4-copy limit counts the number across them.
@@ -114,16 +147,8 @@ export interface DeckCard {
  * files a different card under another's number, hence grouping by name too.
  */
 export function deckCards(cardCache: Record<string, Card>, series: string, colors: string[]): DeckCard[] {
-  const groups = new Map<string, Card[]>();
-  for (const c of Object.values(cardCache)) {
-    if (seriesCode(c) !== series || !isDeckCard(c)) continue;
-    const key = `${shortNumber(c.number)}|${baseName(c.name)}`;
-    groups.set(key, [...(groups.get(key) ?? []), c]);
-  }
   const out: DeckCard[] = [];
-  for (const group of groups.values()) {
-    const printings = [...group].sort((a, b) => variantScore(a) - variantScore(b) || a.name.localeCompare(b.name));
-    const regular = printings[0];
+  for (const { regular, printings } of printingGroups(Object.values(cardCache).filter((c) => seriesCode(c) === series && isDeckCard(c)))) {
     const cols = cardColors(regular).length ? cardColors(regular) : printings.flatMap(cardColors);
     // Cards with no known color are always offered (flagged in the list), so none go missing.
     if (colors.length && cols.length && !cols.some((x) => colors.includes(x))) continue;

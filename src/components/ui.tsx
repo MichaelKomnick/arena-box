@@ -142,6 +142,19 @@ export function idAndPrice(card: Card) {
   return `${id} · ${formatPrice(card.marketPrice)}`;
 }
 
+/**
+ * Under a card in Regular Only lists: "2 alternate printings · tap to see" (count = printings
+ * besides the one shown). Nothing for cards with a single printing.
+ */
+export function AltPrintingsNote({ count, center }: { count: number; center?: boolean }) {
+  if (count < 1) return null;
+  return (
+    <Text style={[styles.muted, { color: colors.accent }, center && { textAlign: 'center' }]}>
+      {count} alternate printing{count === 1 ? '' : 's'} · tap to see
+    </Text>
+  );
+}
+
 /** Card picture width in List layout. */
 export const ROW_IMAGE_WIDTH = 84;
 /** Space around and between cards in Grid layout. */
@@ -219,11 +232,14 @@ export function CardRow({
   badge,
   selected,
   detail,
+  altPrintings = 0,
   imageZoom = false,
 }: {
   card: Card;
+  /** Regular Only lists: how many other printings the card has ("2 alternate printings · tap to see", in both layouts). */
+  altPrintings?: number;
   imageZoom?: boolean;
-  /** Extra lines under the card's details, e.g. "2 alt arts · tap to see". */
+  /** Extra lines under the card's details, e.g. "2 alternate printings · tap to see". */
   detail?: React.ReactNode;
   /** Controls under the details, e.g. a stepper and an owned count. */
   right?: React.ReactNode;
@@ -255,6 +271,7 @@ export function CardRow({
           ) : null}
         </View>
         <Text style={[styles.muted, { textAlign: 'center', marginTop: 4 }]}>{idAndPrice(card)}</Text>
+        <AltPrintingsNote count={altPrintings} center />
         {controls ? <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 4 }}>{controls}</View> : null}
       </Pressable>
     );
@@ -279,6 +296,7 @@ export function CardRow({
           </View>
           {/* The set is in the number (FMA-1-099 is Fullmetal Alchemist), so no set name line. */}
           <Text style={styles.muted}>{idAndPrice(card)}</Text>
+          <AltPrintingsNote count={altPrintings} />
           {/* Labeled like the card page's details: gray label, then the text. */}
           {effect ? (
             <Text style={[styles.text, { fontSize: 13, marginTop: 4 }]}>

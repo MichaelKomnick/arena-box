@@ -1,11 +1,13 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import React, { useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { DETAIL_LABELS, detailText } from '../../src/catalog/sync';
 import { printingLabel } from '../../src/scan/printings';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { Button, CardImage, Stepper, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
+import { printingGroups } from '../../src/deck/catalog';
+import { shortNumber } from '../../src/scan/parse';
 import { cardSequence } from '../../src/cardSequence';
 import { CardPager } from '../../src/components/CardPager';
 import { colors, formatPrice } from '../../src/theme';
@@ -36,11 +38,24 @@ export default function CardScreen() {
   );
 }
 
+/**
+ * One card's page. A card with several printings (regular, alt arts, promos) shows them all in a
+ * strip; tapping one switches the page to it, with its own price and collection counts. Opened
+ * on an alt art, that printing is selected, as if you'd opened the regular one and tapped it.
+ */
 function CardDetail({ id }: { id: string }) {
   const { width } = useWindowDimensions();
   const { cardCache, collection, binders, setBinderQty, moveCard, addToCollection, decks, addToDeck } = useStore();
-  const card = cardCache[id];
-  const own = collection[id];
+  const [selectedId, setSelectedId] = useState(id);
+  // Every printing of this card: same number and name, regular first.
+  const printings = useMemo(() => {
+    const opened = cardCache[id];
+    if (!opened) return [];
+    const short = shortNumber(opened.number);
+    return printingGroups(Object.values(cardCache).filter((c) => shortNumber(c.number) === short)).find((g) => g.printings.some((p) => p.id === id))?.printings ?? [opened];
+  }, [cardCache, id]);
+  const card = cardCache[selectedId] ?? cardCache[id];
+  const own = card ? collection[card.id] : undefined;
   /** Binder picker: add a copy to a binder, or move all copies out of one. */
   const [picker, setPicker] = useState<{ mode: 'add' } | { mode: 'move'; from: string } | null>(null);
 
@@ -93,6 +108,32 @@ function CardDetail({ id }: { id: string }) {
       <Text style={[styles.h2, { color: colors.good, marginTop: 8 }]}>Market {formatPrice(card.marketPrice)}</Text>
       {card.priceAt ? <Text style={styles.muted}>Price updated {timeAgo(card.priceAt)}</Text> : null}
 
+      {printings.length > 1 ? (
+        <View style={{ marginTop: 16, gap: 8 }}>
+          <Text style={styles.h2}>Printings</Text>
+          <Text style={styles.muted}>Tap a picture to view that printing.</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+            {printings.map((p) => {
+              const on = p.id === card.id;
+              const n = collection[p.id] ? collection[p.id].qty + collection[p.id].foilQty : 0;
+              return (
+                <Pressable
+                  key={p.id}
+                  onPress={() => setSelectedId(p.id)}
+                  style={[ps.tile, on && { borderColor: colors.accent }]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`View ${printingLabel(p)}`}
+                >
+                  <CardImage card={p} width={96} zoom={false} />
+                  <Text style={ps.label}>{printingLabel(p)}</Text>
+                  <Text style={[styles.muted, { fontSize: 12, color: n ? colors.good : colors.muted }]}>own {n}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
       <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 16, marginTop: 16, gap: 12 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <Text style={styles.h2}>In your collection</Text>
@@ -145,3 +186,9 @@ function CardDetail({ id }: { id: string }) {
     </ScrollView>
   );
 }
+
+/** Printing tiles in the card page's Printings strip. */
+const ps = StyleSheet.create({
+  tile: { width: 112, alignItems: 'center', gap: 6, padding: 6, borderRadius: 10, borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.surface },
+  label: { color: colors.text, fontWeight: '700', fontSize: 12, textAlign: 'center' },
+});
