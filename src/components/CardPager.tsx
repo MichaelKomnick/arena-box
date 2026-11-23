@@ -2,10 +2,11 @@ import React, { useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { shortNumber } from '../scan/parse';
 import { colors } from '../theme';
+import { listName } from './ui';
 import type { Card } from '../types';
 
-/** "Rem (048) (SR★)" -> "Rem": a card's name without the number and printing in brackets. */
-export const plainName = (name: string) => name.replace(/\s*\([^)]*\)/g, '').trim() || name;
+/** "Rem (048) (SR★)" -> "Rem": a card's name without the number and printing in brackets ("Action Point Card" -> "Action Point", as in lists). */
+export const plainName = (name: string) => listName(name).replace(/\s*\([^)]*\)/g, '').trim() || listName(name);
 
 /**
  * Full-width pages side by side: swipe to the previous card (on the left) or the next one (on
@@ -55,24 +56,29 @@ export function CardPager<T>({
     <View style={{ flex: 1 }}>
       {items.length > 1 ? (
         <View style={s.bar}>
-          <Pressable onPress={() => go(index - 1)} disabled={!prev} style={[s.side, { alignItems: 'flex-start' }]} accessibilityRole="button" accessibilityLabel={prev ? `Previous card: ${plainName(prev.name)}, ${numberLine(prev)}` : undefined}>
+          {/* Arrow, then the card's name and number beside it (mirrored on the right). */}
+          <Pressable onPress={() => go(index - 1)} disabled={!prev} style={[s.side, { justifyContent: 'flex-start' }]} accessibilityRole="button" accessibilityLabel={prev ? `Previous card: ${plainName(prev.name)}, ${numberLine(prev)}` : undefined}>
             {prev ? (
               <>
                 <Text style={s.arrow}>‹</Text>
-                <Text style={s.name}>{plainName(prev.name)}</Text>
-                <Text style={s.number}>{numberLine(prev)}</Text>
+                <View style={s.details}>
+                  <Text style={s.name}>{plainName(prev.name)}</Text>
+                  <Text style={s.number}>{numberLine(prev)}</Text>
+                </View>
               </>
             ) : null}
           </Pressable>
           <Text style={s.count}>
             {index + 1} of {items.length}
           </Text>
-          <Pressable onPress={() => go(index + 1)} disabled={!next} style={[s.side, { alignItems: 'flex-end' }]} accessibilityRole="button" accessibilityLabel={next ? `Next card: ${plainName(next.name)}, ${numberLine(next)}` : undefined}>
+          <Pressable onPress={() => go(index + 1)} disabled={!next} style={[s.side, { justifyContent: 'flex-end' }]} accessibilityRole="button" accessibilityLabel={next ? `Next card: ${plainName(next.name)}, ${numberLine(next)}` : undefined}>
             {next ? (
               <>
+                <View style={[s.details, { alignItems: 'flex-end' }]}>
+                  <Text style={[s.name, { textAlign: 'right' }]}>{plainName(next.name)}</Text>
+                  <Text style={[s.number, { textAlign: 'right' }]}>{numberLine(next)}</Text>
+                </View>
                 <Text style={s.arrow}>›</Text>
-                <Text style={[s.name, { textAlign: 'right' }]}>{plainName(next.name)}</Text>
-                <Text style={[s.number, { textAlign: 'right' }]}>{numberLine(next)}</Text>
               </>
             ) : null}
           </Pressable>
@@ -114,7 +120,8 @@ const s = StyleSheet.create({
     borderBottomColor: colors.border,
     backgroundColor: colors.bg,
   },
-  side: { flex: 1, minHeight: 44, justifyContent: 'center' },
+  side: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  details: { flexShrink: 1 },
   arrow: { color: colors.accent, fontSize: 26, fontWeight: '700', lineHeight: 28 },
   name: { color: colors.muted, fontSize: 13, fontWeight: '600' },
   number: { color: colors.muted, fontSize: 11 },
