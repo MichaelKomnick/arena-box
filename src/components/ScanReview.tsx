@@ -110,7 +110,7 @@ export function CardEditor({
           renderItem={({ item: c }) => (
             <Pressable onPress={() => setSelected(c.id)} style={{ width: w }} accessibilityState={{ selected: c.id === selected }}>
               <View style={[s.chooseImg, c.id === selected && { borderColor: colors.accent }]}>
-                <CardImage card={c} width={w - 6} zoom={false} />
+                <CardImage card={c} width={w - 6} />
               </View>
               <Text style={s.chooseName}>{c.name}</Text>
               <Text style={[ui.muted, { color: colors.warn, fontWeight: '700' }]}>{printingLabel(c)}</Text>

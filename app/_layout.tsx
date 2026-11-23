@@ -3,7 +3,6 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { syncCatalog } from '../src/catalog/sync';
-import { CardViewer } from '../src/components/CardViewer';
 import { useStore } from '../src/store/useStore';
 import { colors } from '../src/theme';
 
@@ -49,7 +48,6 @@ export default function RootLayout() {
         <Stack.Screen name="deck/add" options={{ title: 'Add Cards' }} />
         <Stack.Screen name="deck/ap" options={{ title: 'Add Action Points' }} />
       </Stack>
-      <CardViewer />
     </>
   );
 }

@@ -125,7 +125,7 @@ function CardDetail({ id }: { id: string }) {
                   accessibilityState={{ selected: on }}
                   accessibilityLabel={`View ${printingLabel(p)}`}
                 >
-                  <CardImage card={p} width={96} zoom={false} />
+                  <CardImage card={p} width={96} />
                   <Text style={ps.label}>{printingLabel(p)}</Text>
                   <Text style={[styles.muted, { fontSize: 12, color: n ? colors.good : colors.muted }]}>own {n}</Text>
                 </Pressable>
