@@ -5,6 +5,7 @@ import { normalizeNumber, shortNumber } from '../scan/parse';
 import type { Binder, BinderQty, Card, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
 import { combine, describe, diff, HistoryEntry, isEmpty, Names, prune, remapHistory, revert, Tracked } from './history';
 import { CardFilter, listDefault } from '../filters';
+import { allowedAdd } from '../deck/rules';
 import { deckIdOf, deckLocation, deckSlots, inBinders, isDeckLocation, pulledEntries, pulledKey, slotStatus } from '../deck/copies';
 
 /** Oldest scans drop off past this many, to keep saved data small. */
@@ -264,7 +265,8 @@ interface State {
   /** Pull exactly these printings into these slots (one history entry), e.g. from the pull sheet. */
   pullChoices: (deckId: string, choices: { slot: string; cardId: string; n: number }[]) => number;
   setDeckNotes: (id: string, notes: string) => void;
-  addToDeck: (deckId: string, cardId: string, delta?: number) => void;
+  /** Add (or remove, delta < 0) copies. Never past 4 of a card number across printings; returns copies actually changed. */
+  addToDeck: (deckId: string, cardId: string, delta?: number) => number;
 
   importData: (json: string) => void;
 
@@ -756,17 +758,23 @@ export const useStore = create<State>()(
 
       setDeckPullMode: (deckId, pullMode) => set((s) => ({ decks: s.decks.map((d) => (d.id === deckId ? { ...d, pullMode } : d)) })),
       setDeckNotes: (id, notes) => set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, notes } : d)) })),
-      addToDeck: (deckId, cardId, delta = 1) =>
+      addToDeck: (deckId, cardId, delta = 1) => {
+        let changed = 0;
         set((s) => ({
           decks: s.decks.map((d) => {
             if (d.id !== deckId) return d;
+            // At most 4 copies of a card number, counting every printing of it.
+            const step = allowedAdd(d.cards, s.cardCache, cardId, delta);
             const cards = { ...d.cards };
-            const n = Math.max(0, (cards[cardId] ?? 0) + delta);
+            const n = Math.max(0, (cards[cardId] ?? 0) + step);
+            changed = n - (cards[cardId] ?? 0);
             if (n === 0) delete cards[cardId];
             else cards[cardId] = n;
-            return { ...d, cards, updatedAt: Date.now() };
+            return changed ? { ...d, cards, updatedAt: Date.now() } : d;
           }),
-        })),
+        }));
+        return changed;
+      },
 
       importData: (json) => {
         const data = JSON.parse(json);

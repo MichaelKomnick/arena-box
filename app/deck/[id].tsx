@@ -17,6 +17,8 @@ import { compareCards } from '../../src/scan/parse';
 import { ACTION_POINTS_PER_DECK, recordAs, useStore } from '../../src/store/useStore';
 import { MarkOwnedSheet } from '../../src/components/MarkOwnedSheet';
 import { openCard } from '../../src/cardSequence';
+import { addCardToDeck } from '../../src/deck/addCard';
+import { TriggerCounter } from '../../src/components/TriggerCounter';
 import { colors, formatPrice } from '../../src/theme';
 
 /** How the filters read a deck row. */
@@ -187,7 +189,7 @@ export default function DeckDetail() {
         value={needed}
         onChange={(v) => {
           if (kind === 'ap') addActionPoint(deck!.id, card.id, v - needed);
-          else addToDeck(deck!.id, card.id, v - needed);
+          else addCardToDeck(deck!.id, card.id, v - needed); // never past 4 of the card number
           // Fewer needed than are in the deck: offer to put the extra copies back.
           if (st && v < st.inDeck) returnCopies(card.id, st.inDeck - v, `Return ${st.inDeck - v} ${name}?`, `The deck now needs ${v} but has ${st.inDeck} in it.`);
         }}
@@ -293,9 +295,10 @@ export default function DeckDetail() {
               <ListControls list="deck" rows={allRows} access={ACCESS} hide={['sets', 'recent']} />
             </View>
             {rows.length !== allRows.length ? <Text style={styles.muted}>Showing {rows.length} of {allRows.length} different cards (filters on).</Text> : null}
+            <TriggerCounter cards={deck.cards} />
             {report.series.length ? <Text style={styles.muted}>Series: {report.series.join(', ')}</Text> : null}
             {report.problems.map((p) => (
-              <Text key={p} style={{ color: colors.warn }}>
+              <Text key={p} style={{ color: p.startsWith('Illegal') ? colors.bad : colors.warn, fontWeight: p.startsWith('Illegal') ? '700' : undefined }}>
                 ⚠ {p}
               </Text>
             ))}

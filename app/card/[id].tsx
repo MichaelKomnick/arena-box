@@ -7,6 +7,7 @@ import { BinderPicker } from '../../src/components/BinderPicker';
 import { Button, CardImage, Stepper, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
 import { MAX_COPIES } from '../../src/deck/validate';
+import { addCardToDeck } from '../../src/deck/addCard';
 import type { Card, Deck } from '../../src/types';
 import { printingGroups } from '../../src/deck/catalog';
 import { deckIdOf, isDeckLocation } from '../../src/deck/copies';
@@ -90,7 +91,7 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
       [
         ...decks.slice(0, 6).map((d) => ({
           text: `${d.name} (${Object.values(d.cards).reduce((a, b) => a + b, 0)})`,
-          onPress: () => addToDeck(d.id, card.id, 1),
+          onPress: () => addCardToDeck(d.id, card.id, 1),
         })),
         { text: 'Cancel', style: 'cancel' as const },
       ]
@@ -113,7 +114,7 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
       <Text style={[styles.h2, { color: colors.good, marginTop: 8 }]}>Market {formatPrice(card.marketPrice)}</Text>
       {card.priceAt ? <Text style={styles.muted}>Price updated {timeAgo(card.priceAt)}</Text> : null}
 
-      {deck ? <DeckCopies deck={deck} printings={printings} onChange={(cardId, delta) => addToDeck(deck.id, cardId, delta)} /> : null}
+      {deck ? <DeckCopies deck={deck} printings={printings} onChange={(cardId, delta) => addCardToDeck(deck.id, cardId, delta)} /> : null}
       {printings.length > 1 ? (
         <View style={{ marginTop: 16, gap: 8 }}>
           <Text style={styles.h2}>Printings</Text>
@@ -239,9 +240,7 @@ function DeckCopies({ deck, printings, onChange }: { deck: Deck; printings: Card
             <Stepper
               value={n}
               onChange={(v) => {
-                const delta = v - n;
-                if (delta > 0 && total >= MAX_COPIES) return; // 4 copies per card number
-                onChange(p.id, delta);
+                onChange(p.id, v - n); // never past 4 of the card number (says why if refused)
               }}
             />
           </View>

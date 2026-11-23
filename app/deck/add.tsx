@@ -6,6 +6,8 @@ import { Button, CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCar
 import { Hideable, ListControls, useFilteredRows, useListFilter, usePrintingsHide } from '../../src/components/ListFilter';
 import type { RowAccess } from '../../src/filters';
 import { openCard } from '../../src/cardSequence';
+import { addCardToDeck } from '../../src/deck/addCard';
+import { TriggerCounter } from '../../src/components/TriggerCounter';
 import { DeckCard, deckCards } from '../../src/deck/catalog';
 import { DECK_SIZE, MAX_COPIES } from '../../src/deck/validate';
 import { shortNumber } from '../../src/scan/parse';
@@ -80,9 +82,12 @@ export default function AddToDeck() {
   const hasSetup = !!deck.series && !!deck.colors?.length;
 
   const header = (
-    <Text style={[styles.text, { paddingHorizontal: 12, paddingTop: 10 }]}>
-      {deck.name}: <Text style={{ fontWeight: '800', color: total === DECK_SIZE ? colors.good : colors.text }}>{total}</Text>/{DECK_SIZE}
-    </Text>
+    <View style={{ paddingHorizontal: 12, paddingTop: 10, gap: 2 }}>
+      <Text style={styles.text}>
+        {deck.name}: <Text style={{ fontWeight: '800', color: total === DECK_SIZE ? colors.good : colors.text }}>{total}</Text>/{DECK_SIZE}
+      </Text>
+      <TriggerCounter cards={deck.cards} />
+    </View>
   );
 
   if (searchAll) {
@@ -91,7 +96,7 @@ export default function AddToDeck() {
         {header}
         <CardSearch
           onPick={(c, results) => openCard(results.map((x) => x.id), results.indexOf(c), deck.id)}
-          renderRight={(c) => <Stepper value={deck.cards[c.id] ?? 0} onChange={(n) => addToDeck(deck.id, c.id, n - (deck.cards[c.id] ?? 0))} />}
+          renderRight={(c) => <Stepper value={deck.cards[c.id] ?? 0} onChange={(n) => addCardToDeck(deck.id, c.id, n - (deck.cards[c.id] ?? 0))} />}
         />
       </View>
     );
@@ -120,9 +125,7 @@ export default function AddToDeck() {
       <Stepper
         value={inDeck}
         onChange={(n) => {
-          const delta = n - inDeck;
-          if (delta > 0 && numberTotal >= MAX_COPIES) return; // 4 copies per card number
-          addToDeck(deck.id, card.id, delta);
+          addCardToDeck(deck.id, card.id, n - inDeck); // never past 4 of the card number
         }}
       />
     );
