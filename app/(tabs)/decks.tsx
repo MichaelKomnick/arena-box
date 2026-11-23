@@ -32,7 +32,6 @@ export default function DecksScreen() {
         keyExtractor={(d) => d.id}
         renderItem={({ item }) => {
           const r = analyzeDeck(item, cardCache, collection);
-          const ok = r.problems.length === 0;
           return (
             <Pressable onPress={() => router.push(`/deck/${item.id}`)} style={({ pressed }) => [styles.row, { paddingVertical: 14 }, pressed && { backgroundColor: colors.surface2 }]}>
               <View style={{ flex: 1 }}>
@@ -44,10 +43,10 @@ export default function DecksScreen() {
                 </View>
                 <Text style={styles.muted}>
                   {(item.series && seriesList(cardCache).find((x) => x.code === item.series)?.name) || r.series.join(', ') || 'No set yet'} · {r.total}/{DECK_SIZE}
-                  {r.missing.length ? ` · missing ${r.missing.reduce((a, m) => a + m.need, 0)}` : ''}
                 </Text>
               </View>
-              <Text style={{ color: ok ? colors.good : colors.warn, fontWeight: '700' }}>{ok ? 'Legal' : 'Incomplete'}</Text>
+              {/* Only says when a deck is incomplete (the app can't know about banned cards, so it never calls a deck legal). */}
+              {r.total !== DECK_SIZE ? <Text style={{ color: colors.warn, fontWeight: '700' }}>Incomplete</Text> : null}
             </Pressable>
           );
         }}

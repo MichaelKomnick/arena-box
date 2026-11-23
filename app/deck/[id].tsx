@@ -4,7 +4,7 @@ import { Alert, FlatList, Pressable, Share, StyleSheet, Text, View } from 'react
 import { DeckSetup } from '../../src/components/DeckSetup';
 import { NamePrompt } from '../../src/components/NamePrompt';
 import { COLOR_SWATCH, isActionPoint, seriesList } from '../../src/deck/catalog';
-import { Button, CardRow, CardRowGroup, cardRows, HeaderButton, Input, listName, Stepper, styles, useCardLayout } from '../../src/components/ui';
+import { Button, CardRow, CardRowGroup, cardRows, SettingsButton, Input, listName, Stepper, styles, useCardLayout } from '../../src/components/ui';
 import { ListControls, useFilteredRows } from '../../src/components/ListFilter';
 import type { RowAccess } from '../../src/filters';
 import type { Card } from '../../src/types';
@@ -19,7 +19,7 @@ import { MarkOwnedSheet } from '../../src/components/MarkOwnedSheet';
 import { openCard } from '../../src/cardSequence';
 import { addCardToDeck } from '../../src/deck/addCard';
 import { TriggerCounter } from '../../src/components/TriggerCounter';
-import { colors, formatPrice } from '../../src/theme';
+import { colors, formatPrice, marketValueText } from '../../src/theme';
 
 /** How the filters read a deck row. */
 const ACCESS: RowAccess<{ card: Card; n: number }> = { card: (r) => r.card };
@@ -242,7 +242,7 @@ export default function DeckDetail() {
       <Stack.Screen
         options={{
           title: deck.name,
-          headerRight: () => <HeaderButton title="Edit" onPress={openSettings} label="Edit deck" />,
+          headerRight: () => <SettingsButton onPress={openSettings} label="Deck settings" />,
         }}
       />
       <NamePrompt
@@ -262,7 +262,7 @@ export default function DeckDetail() {
         keyExtractor={(row) => row.map((r) => r.card.id).join('|')}
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
-            {/* Set and colors, shown only; change them with Edit (top right). */}
+            {/* Set and colors, shown only; change them in the deck's settings (gear, top right). */}
             <View style={s.setup}>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={styles.name}>{seriesName ?? 'No set chosen'}</Text>
@@ -273,7 +273,7 @@ export default function DeckDetail() {
                       <Text style={styles.muted}>{c}</Text>
                     </View>
                   ))}
-                  {!deck.colors?.length ? <Text style={styles.muted}>No set yet: tap Edit to choose a set and colors.</Text> : null}
+                  {!deck.colors?.length ? <Text style={styles.muted}>No set yet: tap the settings gear (⚙) at the top to choose a set and colors.</Text> : null}
                 </View>
               </View>
             </View>
@@ -291,14 +291,14 @@ export default function DeckDetail() {
               <Text style={[styles.h2, { color: report.total === DECK_SIZE ? colors.good : colors.text }]}>
                 {report.total}/{DECK_SIZE} cards
               </Text>
-              <Text style={[styles.text, { flex: 1, color: colors.good }]}>{formatPrice(report.value)}</Text>
+              <Text style={[styles.text, { flex: 1, color: colors.good }]}>{marketValueText(report.value)}</Text>
               <ListControls list="deck" rows={allRows} access={ACCESS} hide={['sets', 'recent']} />
             </View>
             {rows.length !== allRows.length ? <Text style={styles.muted}>Showing {rows.length} of {allRows.length} different cards (filters on).</Text> : null}
             <TriggerCounter cards={deck.cards} />
             {report.series.length ? <Text style={styles.muted}>Series: {report.series.join(', ')}</Text> : null}
             {report.problems.map((p) => (
-              <Text key={p} style={{ color: p.startsWith('Illegal') ? colors.bad : colors.warn, fontWeight: p.startsWith('Illegal') ? '700' : undefined }}>
+              <Text key={p} style={{ color: p.startsWith('Too many') ? colors.bad : colors.warn, fontWeight: p.startsWith('Too many') ? '700' : undefined }}>
                 ⚠ {p}
               </Text>
             ))}
@@ -311,7 +311,7 @@ export default function DeckDetail() {
                   {summary.notOwned ? ` · ${summary.notOwned} not owned` : ''}
                 </Text>
                 {canPullAll ? <Button title={`Pull All Available (${canPullAll})`} kind="ghost" onPress={() => pullWithChoice(deckSlots(deck))} style={{ marginTop: 6 }} /> : null}
-                <Text style={styles.muted}>Pulling: {pullMode === 'any' ? 'any printing (others stand in until you get yours)' : 'exact printings only'}. Change it with Edit.</Text>
+                <Text style={styles.muted}>Pulling: {pullMode === 'any' ? 'any printing (others stand in until you get yours)' : 'exact printings only'}. Change it in the deck's settings (⚙).</Text>
               </View>
             ) : null}
             <View style={{ flexDirection: 'row', gap: 8 }}>

@@ -4,7 +4,7 @@ import { Alert, FlatList, Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
 import { ListControls, useFilteredRows } from '../../src/components/ListFilter';
 import { NamePrompt } from '../../src/components/NamePrompt';
-import { CardRow, CardRowGroup, cardRows, HeaderButton, Stepper, styles, useCardLayout } from '../../src/components/ui';
+import { CardRow, CardRowGroup, cardRows, SettingsButton, Stepper, styles, useCardLayout } from '../../src/components/ui';
 import type { RowAccess } from '../../src/filters';
 import { joinNames, missingCards, missingPrintings } from '../../src/lists/missing';
 import { useStore } from '../../src/store/useStore';
@@ -67,7 +67,7 @@ export default function ListScreen() {
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title, headerRight: own ? () => <HeaderButton title="Edit" onPress={openSettings} label="Edit list" /> : undefined }} />
+      <Stack.Screen options={{ title, headerRight: own ? () => <SettingsButton onPress={openSettings} label="List settings" /> : undefined }} />
       {own ? (
         <NamePrompt
           visible={renaming}

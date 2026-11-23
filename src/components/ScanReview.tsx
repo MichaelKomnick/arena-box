@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { baseName, shortNumber } from '../scan/parse';
 import { printingLabel, variantScore } from '../scan/printings';
 import { useStore } from '../store/useStore';
-import { colors, formatPrice } from '../theme';
+import { colors, formatPrice, priceText, marketValueText } from '../theme';
 import type { Card, Doubt, QueueItem } from '../types';
 import { BinderPicker } from './BinderPicker';
 import { Button, CardImage, CardRow, CardRowGroup, cardRows, LayoutToggle, Stepper, styles as ui, useCardLayout } from './ui';
@@ -116,7 +116,7 @@ export function CardEditor({
               <Text style={[ui.muted, { color: colors.warn, fontWeight: '700' }]}>{printingLabel(c)}</Text>
               <Text style={ui.muted}>{c.number}</Text>
               <Text style={ui.muted}>
-                {c.rarity ?? ''} {formatPrice(c.marketPrice)}
+                {c.rarity ?? ''} · {priceText(c.marketPrice)}
               </Text>
             </Pressable>
           )}
@@ -240,7 +240,7 @@ export function ScanReview({
             📋 Scanned Cards{unsure ? <Text style={{ color: colors.warn }}> ⚠</Text> : null}
           </Text>
           <Text style={[s.small, { color: colors.muted }]}>
-            {total} card{total === 1 ? '' : 's'} · <Text style={{ color: colors.good }}>{formatPrice(value)}</Text>
+            {total} card{total === 1 ? '' : 's'} · <Text style={{ color: colors.good }}>{marketValueText(value)}</Text>
           </Text>
         </Pressable>
         <Button title="Add To Binder" onPress={() => setPicking(true)} disabled={!total} />
@@ -261,7 +261,7 @@ export function ScanReview({
             </Pressable>
           </View>
           <Text style={ui.muted}>
-            {total} cards · {formatPrice(value)} · not in your collection until you add them. Tap a card to change which card or printing it is.
+            {total} cards · {marketValueText(value)} · not in your collection until you add them. Tap a card to change which card or printing it is.
           </Text>
           <FlatList
             data={cardRows(queue.filter((q) => cardCache[q.cardId]), layout)}

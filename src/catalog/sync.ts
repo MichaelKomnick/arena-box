@@ -146,9 +146,7 @@ async function runSync(force: boolean) {
     if (changed.length || st().pricesHash !== manifest.prices.hash) {
       setSyncStatus({ running: true, message: 'Updating prices…' });
       const body = await getJson<{ prices: Record<string, { normal?: number; foil?: number }> }>(manifest.prices.file);
-      const prices: Record<string, number | undefined> = {};
-      for (const [id, p] of Object.entries(body.prices)) prices[id] = p.normal ?? p.foil;
-      st().applyPrices(prices, parseSourceTime(manifest.sourceUpdatedAt));
+      st().applyPrices(body.prices, parseSourceTime(manifest.sourceUpdatedAt));
     }
     setCatalogState({ catalogCheckedAt: Date.now(), catalogSourceAt: manifest.sourceUpdatedAt, pricesHash: manifest.prices.hash });
 

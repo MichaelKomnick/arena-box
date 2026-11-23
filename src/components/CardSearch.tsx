@@ -12,9 +12,6 @@ import { applyFilter, changedCount, listDefault, RowAccess } from '../filters';
 type Row = { card: Card; printings: Card[] };
 const ACCESS: RowAccess<Row> = { card: (r) => r.card };
 
-/** Most results shown at once; narrowing the search shows the rest. */
-const MAX_RESULTS = 300;
-
 /**
  * Search the Union Arena catalog saved on the phone. Results update as you type:
  * every word must appear in the card's name, number or set (e.g. "rem 048", "gojo cgh").
@@ -61,7 +58,7 @@ export function CardSearch({
   const { results, total } = useMemo(() => {
     if (query.trim().length < 2 && !filtering) return { results: [] as Card[], total: 0 };
     const all = applyFilter(rows, filter, ACCESS).map((r) => r.card);
-    return { results: all.slice(0, MAX_RESULTS), total: all.length };
+    return { results: all, total: all.length };
   }, [rows, filter, filtering, query]);
 
   const ready = catalogComplete();
@@ -78,11 +75,7 @@ export function CardSearch({
             {syncStatus.running ? syncStatus.message ?? 'Downloading card data…' : 'Card data is still downloading. Connect to the internet to finish.'}
           </Text>
         ) : null}
-        {total > MAX_RESULTS ? (
-          <Text style={styles.muted}>
-            Showing {MAX_RESULTS} of {total.toLocaleString()} matches. Add a word (like a set or number) to narrow it down.
-          </Text>
-        ) : null}
+        {total ? <Text style={styles.muted}>{total.toLocaleString()} {total === 1 ? 'match' : 'matches'}</Text> : null}
       </View>
       <FlatList
         data={cardRows(results, layout)}

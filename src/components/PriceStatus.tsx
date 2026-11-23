@@ -45,7 +45,7 @@ export function PriceStatus({ cardIds }: { cardIds: string[] }) {
   }
 
   const label =
-    oldest.at == null ? 'Prices not downloaded yet' : `Prices updated ${timeAgo(oldest.at)}${oldest.missing ? ' (some cards have no price)' : ''}`;
+    oldest.at == null ? 'Market Prices not downloaded yet' : `TCGplayer Market Prices updated ${timeAgo(oldest.at)}${oldest.missing ? ' (some cards have no price)' : ''}`;
 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

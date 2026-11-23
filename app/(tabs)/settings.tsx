@@ -46,7 +46,7 @@ export default function SettingsScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }}>
       <Text style={styles.h2}>Card Data</Text>
       <Text style={styles.muted}>
-        ArenaBox keeps every Union Arena card on this phone, so scanning and search work instantly, even offline. Card data and TCGplayer prices update once a day.
+        ArenaBox keeps every Union Arena card on this phone, so scanning and search work instantly, even offline. Card data and TCGplayer Market Prices (TCGplayer's estimate from recent sales) update once a day.
       </Text>
       <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 14, gap: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

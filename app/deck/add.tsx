@@ -28,7 +28,7 @@ interface Row {
  * Add cards to a deck. With a set and colors chosen, it lists every card of that set in those
  * colors, like every other card list (search, filters, List/Grid), with − count + on each card.
  * Tapping a card opens its page (all printings, swiping). Starts on Regular Only (one row per
- * card). Without a set (chosen only in the deck's Edit menu), it offers to search all cards.
+ * card). Without a set (chosen only in the deck's settings), it offers to search all cards.
  */
 export default function AddToDeck() {
   const { deckId } = useLocalSearchParams<{ deckId: string }>();
@@ -102,12 +102,12 @@ export default function AddToDeck() {
     );
   }
 
-  // Older decks without a set: the set and colors are chosen in the deck's Edit menu only.
+  // Older decks without a set: the set and colors are chosen in the deck's settings only.
   if (!hasSetup) {
     return (
       <View style={[styles.screen, { padding: 16, gap: 12 }]}>
         {header}
-        <Text style={styles.text}>This deck has no set and colors yet. Go back and choose them with Edit → Change Set And Colors to see every card that fits it.</Text>
+        <Text style={styles.text}>This deck has no set and colors yet. Go back and choose them in the deck's settings (⚙) → Change Set And Colors to see every card that fits it.</Text>
         <Button title="Search All Cards Instead" kind="ghost" onPress={() => setSearchAll(true)} />
       </View>
     );

@@ -5,6 +5,7 @@ import { AppState } from 'react-native';
 import { syncCatalog } from '../src/catalog/sync';
 import { useStore } from '../src/store/useStore';
 import { colors } from '../src/theme';
+import { StackHeader } from '../src/components/BackHeader';
 
 /** Sync the card catalog when the app opens or comes back to the foreground. */
 function useCatalogSync() {
@@ -30,9 +31,10 @@ export default function RootLayout() {
           headerStyle: { backgroundColor: colors.surface },
           headerTintColor: colors.text,
           contentStyle: { backgroundColor: colors.bg },
-          // Back buttons show only the arrow. On iOS 27 a back button with text ("‹ Search") goes
-          // blank and stops responding after iOS shrinks and re-grows that text a few times, which
-          // card pages (titled with card names of every length) cause. Apple feedback FB24801640.
+          // The app draws its own header (BackHeader): arrow-only back button, title, the screen's
+          // buttons. No system glass bubbles, and it avoids an iOS 27 bug where a system back
+          // button with text goes blank and unresponsive (Apple feedback FB24801640).
+          header: (props) => <StackHeader {...props} />,
           headerBackButtonDisplayMode: 'minimal',
         }}
       >
