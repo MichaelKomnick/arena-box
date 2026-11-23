@@ -240,6 +240,24 @@ export default function ScanScreen() {
     [auto, commit, queueCard, logScan, setGuide]
   );
 
+  /**
+   * The held card's number (or text) is in view again: is it actually a different printing, by
+   * its artwork (regular Rem 020 then Rem 020 SR★)? Only when the printings' art differs and the
+   * photo clearly matches one the held card isn't. On any doubt or failure: no (still held).
+   */
+  const otherPrintingByArt = useCallback(
+    async (h: Held, printings: Card[], uri: string) => {
+      if (!frame.current || !hasDifferentArt(printings)) return false;
+      try {
+        const art = await matchArt(uri, cropToOutline, printings);
+        return !!art.sure && !art.sure.some((c) => h.ids.has(c.id));
+      } catch {
+        return false;
+      }
+    },
+    [cropToOutline]
+  );
+
   /** Returns true when a card is in view but not matched yet, so the next attempt should come right away. */
   const scanOnce = useCallback(async (): Promise<boolean> => {
     if (busy.current || !camera.current) return false;
@@ -266,12 +284,16 @@ export default function ScanScreen() {
         setStatus(`Same card as the last scan. To add another copy, use + in Scanned Cards.`);
       };
       if (h) {
-        // Same card as the last scan: skip it without any lookup.
-        if (numbers.some((n) => h.numbers.has(n))) {
-          showHeld(h);
-          return false;
+        const sameNumber = numbers.find((n) => h.numbers.has(n));
+        if (sameNumber) {
+          // Same number as the last scan: unless the art shows a different printing, it's the held card.
+          const otherPrinting = await otherPrintingByArt(h, useStore.getState().findCachedByNumber(sameNumber), uri);
+          if (!otherPrinting) {
+            showHeld(h);
+            return false;
+          }
         }
-        // A different card number: the user moved on.
+        // A different card (number, or printing by its art): the user moved on.
         if (numbers.length) held.current = null;
       }
 
@@ -290,12 +312,18 @@ export default function ScanScreen() {
           // cards that only the number tells apart (Rem 012 vs Rem 048, identical text), this
           // could be the next card: keep reading until the number is legible.
           if (new Set(result.matches.map((c) => shortNumber(c.number))).size === 1) {
-            showHeld(h);
-            return false;
+            // Same card by its text; a different printing by its art is the next card.
+            if (await otherPrintingByArt(h, result.matches, uri)) {
+              held.current = null;
+            } else {
+              showHeld(h);
+              return false;
+            }
+          } else {
+            setGuide('reading', 'Reading the card number… hold steady');
+            setStatus('Several cards share this name and text; reading the number to tell which one.');
+            return true;
           }
-          setGuide('reading', 'Reading the card number… hold steady');
-          setStatus('Several cards share this name and text; reading the number to tell which one.');
-          return true;
         } else if (result.matches.length) {
           // Recognized a different card: the user moved on.
           held.current = null;
