@@ -4,6 +4,7 @@ import { persist, PersistStorage } from 'zustand/middleware';
 import { normalizeNumber, shortNumber } from '../scan/parse';
 import type { Binder, BinderQty, Card, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
 import { combine, describe, diff, HistoryEntry, isEmpty, Names, prune, remapHistory, revert, Tracked } from './history';
+import { CardFilter, EMPTY_FILTER } from '../filters';
 
 /** Oldest scans drop off past this many, to keep saved data small. */
 const SCAN_HISTORY_LIMIT = 2000;
@@ -152,6 +153,9 @@ interface State {
   /** How card lists show cards: 'list' (small picture with text) or 'grid' (two pictures per row). Shared by every list. */
   cardLayout: 'list' | 'grid';
   setCardLayout: (layout: 'list' | 'grid') => void;
+  /** Each kind of card list's filters and sort ('search', 'set', 'binders', 'addCards', 'deck'), remembered. */
+  listFilters: Record<string, CardFilter>;
+  setListFilter: (list: string, patch: Partial<CardFilter> | null) => void;
 
   cacheCards: (cards: Card[]) => void;
   /** Record catalog sync results (set fingerprints, check time, source time…). */
@@ -336,6 +340,14 @@ export const useStore = create<State>()(
       changeHistory: [],
       cardLayout: 'list',
       setCardLayout: (cardLayout) => set({ cardLayout }),
+      listFilters: {},
+      // null clears a list's filters (keeping its sort).
+      setListFilter: (list, patch) =>
+        set((s) => {
+          const cur = { ...EMPTY_FILTER, ...s.listFilters[list] };
+          const next = patch ? { ...cur, ...patch } : { ...EMPTY_FILTER, sort: cur.sort, reverse: cur.reverse };
+          return { listFilters: { ...s.listFilters, [list]: next } };
+        }),
 
       cacheCards: (cards) =>
         set((s) => {

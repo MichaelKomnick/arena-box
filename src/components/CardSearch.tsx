@@ -4,8 +4,11 @@ import { catalogComplete } from '../catalog/sync';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 import type { Card } from '../types';
-import { CardRow, CardRowGroup, cardRows, Input, LayoutToggle, styles, useCardLayout } from './ui';
-import { compareCards } from '../scan/parse';
+import { CardRow, CardRowGroup, cardRows, Input, styles, useCardLayout } from './ui';
+import { ListControls, useListFilter } from './ListFilter';
+import { activeCount, applyFilter, RowAccess } from '../filters';
+
+const ACCESS: RowAccess<Card> = { card: (c) => c };
 
 /** Most results shown at once; narrowing the search shows the rest. */
 const MAX_RESULTS = 300;
@@ -14,7 +17,16 @@ const MAX_RESULTS = 300;
  * Search the Union Arena catalog saved on the phone. Results update as you type:
  * every word must appear in the card's name, number or set (e.g. "rem 048", "gojo cgh").
  */
-export function CardSearch({ onPick, renderRight }: { onPick: (card: Card, results: Card[]) => void; renderRight?: (card: Card) => React.ReactNode }) {
+export function CardSearch({
+  onPick,
+  renderRight,
+  filterList = 'search',
+}: {
+  onPick: (card: Card, results: Card[]) => void;
+  renderRight?: (card: Card) => React.ReactNode;
+  /** Which remembered filters to use (see ListControls). */
+  filterList?: string;
+}) {
   const cardCache = useStore((s) => s.cardCache);
   const collection = useStore((s) => s.collection);
   const syncStatus = useStore((s) => s.syncStatus);
@@ -23,17 +35,24 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card, resul
   const layout = useCardLayout();
   const query = useDeferredValue(q); // keep typing smooth while thousands of cards are filtered
 
-  const { results, total } = useMemo(() => {
+  const filter = useListFilter(filterList);
+  const filtering = activeCount(filter) > 0;
+  // Cards the words match (every card when there are no words), before filters.
+  const pool = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (query.trim().length < 2) return { results: [] as Card[], total: 0 };
-    const all = Object.values(cardCache)
-      .filter((c) => {
-        const hay = `${c.name} ${c.number} ${c.setName ?? ''}`.toLowerCase();
-        return words.every((w) => hay.includes(w));
-      })
-      .sort(compareCards);
-    return { results: all.slice(0, MAX_RESULTS), total: all.length };
+    const all = Object.values(cardCache);
+    if (query.trim().length < 2) return all;
+    return all.filter((c) => {
+      const hay = `${c.name} ${c.number} ${c.setName ?? ''}`.toLowerCase();
+      return words.every((w) => hay.includes(w));
+    });
   }, [query, cardCache]);
+  // Results need a search of 2+ letters or a filter; then filtered and sorted.
+  const { results, total } = useMemo(() => {
+    if (query.trim().length < 2 && !filtering) return { results: [] as Card[], total: 0 };
+    const all = applyFilter(pool, filter, ACCESS);
+    return { results: all.slice(0, MAX_RESULTS), total: all.length };
+  }, [pool, filter, filtering, query]);
 
   const ready = catalogComplete();
 
@@ -42,7 +61,7 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card, resul
       <View style={{ padding: 12, gap: 8 }}>
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
           <Input clearable value={q} onChangeText={setQ} placeholder="Card name or number (e.g. Gojo, CGH-1-001)" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
-          <LayoutToggle />
+          <ListControls list={filterList} rows={pool} access={ACCESS} />
         </View>
         {!ready ? (
           <Text style={[styles.muted, { color: colors.warn }]}>
@@ -70,7 +89,7 @@ export function CardSearch({ onPick, renderRight }: { onPick: (card: Card, resul
         )}
         ListEmptyComponent={
           <Text style={styles.empty}>
-            {query.trim().length >= 2 ? 'No cards found.' : 'Search every Union Arena card. Tap a card to see details and add it to your collection.'}
+            {query.trim().length >= 2 || filtering ? 'No cards found. Try fewer words or filters.' : 'Search every Union Arena card, or use the filter button. Tap a card to see details and add it to your collection.'}
           </Text>
         }
         keyboardShouldPersistTaps="handled"

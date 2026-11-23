@@ -3,7 +3,9 @@ import React, { useDeferredValue, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { CardSearch } from '../../src/components/CardSearch';
 import { DeckSetup } from '../../src/components/DeckSetup';
-import { Chip, Button, CardRow, CardRowGroup, cardRows, Input, LayoutToggle, Stepper, styles, useCardLayout } from '../../src/components/ui';
+import { Button, CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCardLayout } from '../../src/components/ui';
+import { ListControls, useFilteredRows } from '../../src/components/ListFilter';
+import type { RowAccess } from '../../src/filters';
 import { DeckCardSheet } from '../../src/components/DeckCardSheet';
 import { COLOR_SWATCH, DeckCard, deckCards, seriesList } from '../../src/deck/catalog';
 import { DECK_SIZE, MAX_COPIES } from '../../src/deck/validate';
@@ -14,6 +16,9 @@ import type { Card } from '../../src/types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /** A list row: a card shown as its regular printing; its other printings are in the card sheet. */
+/** How the filters read a row: its card, and every printing for Art Type (a card counts if any printing matches). */
+const ACCESS: RowAccess<Row> = { card: (r) => r.card, printings: (r) => r.group.printings };
+
 interface Row {
   card: Card;
   group: DeckCard;
@@ -32,7 +37,6 @@ export default function AddToDeck() {
   const [q, setQ] = useState('');
   const layout = useCardLayout();
   const query = useDeferredValue(q);
-  const [type, setType] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [searchAll, setSearchAll] = useState(false);
   /** The card opened from the list, and which printing was tapped. */
@@ -45,18 +49,18 @@ export default function AddToDeck() {
     () => (deck?.series && deck.colors?.length ? deckCards(cardCache, deck.series, deck.colors) : []),
     [cardCache, deck?.series, deck?.colors]
   );
-  const types = useMemo(() => [...new Set(pool.map((g) => String((g.regular.attributes as any)?.type ?? '')).filter(Boolean))].sort(), [pool]);
-  const shown: Row[] = useMemo(() => {
+  // Cards the search words match, then the remembered filters and sort (name order by default).
+  const typed: Row[] = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return pool
       .filter((g) => {
         const c = g.regular;
-        if (type && (c.attributes as any)?.type !== type) return false;
         const hay = `${g.printings.map((p) => p.name).join(' ')} ${c.number} ${(c.attributes as any)?.text ?? ''}`.toLowerCase();
         return words.every((w) => hay.includes(w));
       })
       .map((g) => ({ card: g.regular, group: g }));
-  }, [pool, query, type]);
+  }, [pool, query]);
+  const shown = useFilteredRows('addCards', typed, ACCESS);
   // The card pop-up swipes through these, in the order shown.
   const shownGroups = useMemo(() => shown.map((r) => r.group), [shown]);
 
@@ -210,13 +214,7 @@ export default function AddToDeck() {
             </Pressable>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               <Input clearable value={q} onChangeText={setQ} placeholder="Search name, number or effect text" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
-              <LayoutToggle />
-            </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              <Chip label={`All (${pool.length})`} active={!type} onPress={() => setType(null)} />
-              {types.map((t) => (
-                <Chip key={t} label={t} active={type === t} onPress={() => setType(type === t ? null : t)} />
-              ))}
+              <ListControls list="addCards" rows={typed} access={ACCESS} hide={['sets', 'recent']} />
             </View>
           </View>
         }
