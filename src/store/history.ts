@@ -22,11 +22,14 @@ export interface CardChange {
   f1: number;
 }
 
-/** Copies of one card in one deck (or its Action Points), before and after. */
+/** Copies of one card in one deck (or its Action Points, or its real copies' record), before and after. */
 export interface DeckCardChange {
   deckId: string;
+  /** A card id; for pulled, the deck's "slot|card|from" key (see deck/copies.ts). */
   cardId: string;
   ap?: boolean;
+  /** A change to which real copies fill the deck (deck.pulled). */
+  pulled?: boolean;
   n0: number;
   n1: number;
 }
@@ -39,7 +42,7 @@ export interface BinderChange {
 }
 
 /** A deck's settings: everything except its cards. */
-export type DeckInfo = Omit<Deck, 'cards' | 'actionPoints' | 'updatedAt'>;
+export type DeckInfo = Omit<Deck, 'cards' | 'actionPoints' | 'pulled' | 'updatedAt'>;
 
 /** A deck created, deleted, or with changed name, set, colors or notes. */
 export interface DeckChange {
@@ -79,7 +82,7 @@ export interface Tracked {
 }
 
 const deckInfo = (d: Deck): DeckInfo => {
-  const { cards, actionPoints, updatedAt, ...info } = d;
+  const { cards, actionPoints, pulled, updatedAt, ...info } = d;
   return info;
 };
 const sameInfo = (a: DeckInfo, b: DeckInfo) =>
@@ -126,13 +129,14 @@ export function diff(a: Tracked, b: Tracked): Changes {
       const y = after.get(id);
       if (x === y) continue;
       if (!x || !y || !sameInfo(deckInfo(x), deckInfo(y))) decks.push({ id, before: x && deckInfo(x), after: y && deckInfo(y) });
-      for (const ap of [false, true]) {
-        const m0 = (ap ? x?.actionPoints : x?.cards) ?? {};
-        const m1 = (ap ? y?.actionPoints : y?.cards) ?? {};
+      for (const kind of ['cards', 'ap', 'pulled'] as const) {
+        const pick = (d?: Deck) => (kind === 'ap' ? d?.actionPoints : kind === 'pulled' ? d?.pulled : d?.cards) ?? {};
+        const m0 = pick(x);
+        const m1 = pick(y);
         for (const cid of new Set([...Object.keys(m0), ...Object.keys(m1)])) {
           const n0 = m0[cid] ?? 0;
           const n1 = m1[cid] ?? 0;
-          if (n0 !== n1) deckCards.push({ deckId: id, cardId: cid, ...(ap ? { ap: true } : {}), n0, n1 });
+          if (n0 !== n1) deckCards.push({ deckId: id, cardId: cid, ...(kind === 'ap' ? { ap: true } : kind === 'pulled' ? { pulled: true } : {}), n0, n1 });
         }
       }
     }
@@ -148,9 +152,10 @@ export function combine(first: Changes, second: Changes): Changes {
     const p = cards.get(k);
     cards.set(k, p ? { ...p, q1: c.q1, f1: c.f1 } : { ...c });
   }
-  const deckCards = new Map(first.deckCards.map((c) => [`${c.deckId}|${c.cardId}|${!!c.ap}`, { ...c }]));
+  const deckKey = (c: DeckCardChange) => `${c.deckId}|${c.cardId}|${!!c.ap}|${!!c.pulled}`;
+  const deckCards = new Map(first.deckCards.map((c) => [deckKey(c), { ...c }]));
   for (const c of second.deckCards) {
-    const k = `${c.deckId}|${c.cardId}|${!!c.ap}`;
+    const k = deckKey(c);
     const p = deckCards.get(k);
     deckCards.set(k, p ? { ...p, n1: c.n1 } : { ...c });
   }
@@ -243,7 +248,8 @@ export function describe(action: string, c: Changes, names: Names): string {
     return `Changed ${plural(ids.size, 'card')} in ${placesPhrase([...net.keys()], names, 'binder')}`;
   }
 
-  if (c.deckCards.length) {
+  if (c.deckCards.some((x) => !x.pulled)) {
+    c = { ...c, deckCards: c.deckCards.filter((x) => !x.pulled) };
     const deckIds = [...new Set(c.deckCards.map((x) => x.deckId))];
     const where = placesPhrase(deckIds, names, 'deck');
     const ap = c.deckCards.every((x) => x.ap);
@@ -266,7 +272,7 @@ export function touchesBinder(e: HistoryEntry, binderId: string) {
   return e.cards.some((c) => c.binderId === binderId) || e.binders.some((b) => b.id === binderId);
 }
 export function touchesDeck(e: HistoryEntry, deckId: string) {
-  return e.deckCards.some((c) => c.deckId === deckId) || e.decks.some((d) => d.id === deckId);
+  return e.deckCards.some((c) => c.deckId === deckId) || e.decks.some((d) => d.id === deckId) || e.cards.some((c) => c.binderId === `deck:${deckId}`);
 }
 
 /** Drop entries older than HISTORY_DAYS and past HISTORY_LIMIT (newest first). */
@@ -292,7 +298,8 @@ export function revert(
   let binders = [...now.binders];
   const decks = new Map(now.decks.map((d) => [d.id, d]));
   const collection = { ...now.collection };
-  const binderExists = (id: string) => binders.some((b) => b.id === id);
+  // A deck counts as a place for copies ("deck:<id>") while the deck exists.
+  const binderExists = (id: string) => binders.some((b) => b.id === id) || (id.startsWith('deck:') && decks.has(id.slice(5)));
 
   // 1. Bring back deleted binders and decks, and undo renames and setting changes.
   for (const b of e.binders) {
@@ -304,7 +311,7 @@ export function revert(
   for (const d of e.decks) {
     if (!d.before) continue;
     const cur = decks.get(d.id);
-    if (!cur) decks.set(d.id, { ...d.before, cards: {}, actionPoints: {}, updatedAt: at });
+    if (!cur) decks.set(d.id, { ...d.before, cards: {}, actionPoints: {}, pulled: {}, updatedAt: at });
     else if (d.after) {
       const next = { ...cur };
       if (cur.name === d.after.name) next.name = d.before.name;
@@ -342,15 +349,17 @@ export function revert(
   for (const c of e.deckCards) {
     const d = decks.get(c.deckId);
     if (!d) {
-      if (c.n0 > c.n1) problems.push(`${names.card(c.cardId)?.name ?? 'A card'} couldn't go back into ${names.deck(c.deckId) ?? 'its deck'} (the deck was deleted)`);
+      if (c.n0 > c.n1 && !c.pulled) problems.push(`${names.card(c.cardId)?.name ?? 'A card'} couldn't go back into ${names.deck(c.deckId) ?? 'its deck'} (the deck was deleted)`);
       continue;
     }
-    const map = { ...(c.ap ? d.actionPoints : d.cards) };
+    // The record of real copies follows the copies themselves (reported with the collection).
+    const field = c.pulled ? 'pulled' : c.ap ? 'actionPoints' : 'cards';
+    const map = { ...d[field] };
     const n = (map[c.cardId] ?? 0) + (c.n0 - c.n1);
-    if (n < 0) problems.push(`${-n} ${names.card(c.cardId)?.name ?? 'card'} ${n === -1 ? 'was' : 'were'} no longer in ${d.name}`);
+    if (n < 0 && !c.pulled) problems.push(`${-n} ${names.card(c.cardId)?.name ?? 'card'} ${n === -1 ? 'was' : 'were'} no longer in ${d.name}`);
     if (n > 0) map[c.cardId] = n;
     else delete map[c.cardId];
-    decks.set(d.id, { ...d, ...(c.ap ? { actionPoints: map } : { cards: map }), updatedAt: at });
+    decks.set(d.id, { ...d, [field]: map, updatedAt: at });
   }
 
   // 3. Remove binders and decks the change created. Cards added to such a binder since then go

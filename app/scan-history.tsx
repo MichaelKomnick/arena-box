@@ -68,7 +68,6 @@ export default function ScanHistoryScreen() {
             <CardRow
               card={card}
               onPress={() => openCard(shownScans.map((e) => e.cardId), shownScans.indexOf(item))}
-              gridRight={null}
               right={
                 <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
                   <Text style={[styles.muted, item.queued && { color: colors.warn }]}>

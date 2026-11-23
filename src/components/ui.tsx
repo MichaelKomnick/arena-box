@@ -206,18 +206,16 @@ export function CardRowGroup<T>({ items, render }: { items: T[]; render: (item: 
 /**
  * A card in a list, in the layout chosen with LayoutToggle (every card list uses this, so they
  * all look alike):
- * - List: small picture on the left; name, "FMA-1-099 C · $1.23", effect and trigger text,
- *   then the list's controls (right) under the text.
- * - Grid: the picture (two per row, see CardRowGroup), "FMA-1-099 C · $1.23" under it, then the
- *   controls (gridRight if given, e.g. only − count +; null for none).
+ * - List: small picture on the left; name, "FMA-1-099 C · $1.23", alternate printings, Effect
+ *   and Trigger text, the list's lines (detail), then the list's controls (right).
+ * - Grid: the picture big (two per row, see CardRowGroup), then exactly the same except the
+ *   Effect and Trigger text. Both layouts always offer the same info and actions.
  *
  * left: a selection check or color bar (before the text in List, over the picture's edge in Grid).
- * the row does.
  */
 export function CardRow({
   card,
   right,
-  gridRight,
   left,
   onPress,
   onLongPress,
@@ -233,8 +231,6 @@ export function CardRow({
   detail?: React.ReactNode;
   /** Controls under the details, e.g. a stepper and an owned count. */
   right?: React.ReactNode;
-  /** Controls in Grid (no text there): defaults to right; null shows none. */
-  gridRight?: React.ReactNode;
   /** A selection check or a color bar. */
   left?: React.ReactNode;
   onPress?: () => void;
@@ -248,7 +244,6 @@ export function CardRow({
 
   if (layout === 'grid') {
     const imageWidth = Math.floor((width - 2 * GRID_PAD - GRID_GAP) / 2);
-    const controls = gridRight !== undefined ? gridRight : right;
     return (
       <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={350} style={(st) => [{ borderRadius: 8, paddingBottom: 4 }, pressStyle(st)]}>
         <View>
@@ -260,9 +255,15 @@ export function CardRow({
             </View>
           ) : null}
         </View>
-        <Text style={[styles.muted, { textAlign: 'center', marginTop: 4 }]}>{idAndPrice(card)}</Text>
-        <AltPrintingsNote count={altPrintings} center />
-        {controls ? <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 4 }}>{controls}</View> : null}
+        {/* Everything List shows except the Effect and Trigger text. */}
+        <View style={{ marginTop: 6 }}>
+          <Text style={styles.name}>{listName(card.name)}</Text>
+          <Text style={styles.muted}>{idAndPrice(card)}</Text>
+          <AltPrintingsNote count={altPrintings} />
+          {detail}
+        </View>
+        {/* Controls centered under the card in Grid (List keeps them at the right). */}
+        {right ? <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 6 }}>{right}</View> : null}
       </Pressable>
     );
   }

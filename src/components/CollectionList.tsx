@@ -2,7 +2,8 @@ import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BinderPicker } from './BinderPicker';
-import { useStore } from '../store/useStore';
+import { DEFAULT_BINDER_ID, useStore } from '../store/useStore';
+import { deckIdOf, isDeckLocation } from '../deck/copies';
 import { openCard } from '../cardSequence';
 import { colors, formatPrice } from '../theme';
 import type { Card } from '../types';
@@ -126,7 +127,12 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
       } else adjustCopies(row.card.id, bid, delta);
     };
     if (binderId) return apply(binderId);
-    const holding = Object.keys(collection[row.card.id]?.binders ?? {});
+    // Binders only: copies in decks are changed from the deck.
+    const holding = Object.keys(collection[row.card.id]?.binders ?? {}).filter((b) => !isDeckLocation(b));
+    if (!holding.length) {
+      if (delta > 0) return apply(DEFAULT_BINDER_ID);
+      return Alert.alert('In a deck', `Every ${row.card.name} you own is in a deck. Return it from the deck to change it here.`);
+    }
     if (holding.length === 1) return apply(holding[0]);
     Alert.alert(delta > 0 ? 'Add a copy to which binder?' : 'Remove a copy from which binder?', row.card.name, [
       ...holding.map((bid) => ({ text: `${binderName(bid)} (${(collection[row.card.id]?.binders[bid]?.qty ?? 0) + (collection[row.card.id]?.binders[bid]?.foilQty ?? 0)})`, onPress: () => apply(bid) })),
@@ -188,6 +194,7 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
             <CardRow
               card={item.card}
               selected={isSel}
+              detail={binderId ? null : <InDecks cardId={item.card.id} />}
               onPress={() => (selected ? toggle(item.card.id) : openCard(shownIds, shownIds.indexOf(item.card.id)))}
               onLongPress={() => (selected ? toggle(item.card.id) : setSelected(new Set([item.card.id])))}
               left={
@@ -247,3 +254,13 @@ const cs = StyleSheet.create({
   step: { fontWeight: '800', fontSize: 22, paddingHorizontal: 8 },
   count: { color: colors.text, fontWeight: '700', fontSize: 16, minWidth: 22, textAlign: 'center' },
 });
+
+/** All Cards: where a card's copies in decks are ("2 in "Purple FMA" deck"). */
+function InDecks({ cardId }: { cardId: string }) {
+  const entry = useStore((s) => s.collection[cardId]);
+  const decks = useStore((s) => s.decks);
+  const parts = Object.entries(entry?.binders ?? {})
+    .filter(([loc]) => isDeckLocation(loc))
+    .map(([loc, q]) => `${q.qty + q.foilQty} in "${decks.find((d) => d.id === deckIdOf(loc))?.name ?? 'Deleted'}" deck`);
+  return parts.length ? <Text style={[styles.muted, { color: colors.accent }]}>🃏 {parts.join(' · ')}</Text> : null;
+}

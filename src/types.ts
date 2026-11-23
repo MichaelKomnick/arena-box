@@ -61,6 +61,13 @@ export interface Deck {
   cards: Record<string, number>;
   /** Action Point cards (3 per deck, set aside, not part of the 50): cardId -> copies. */
   actionPoints?: Record<string, number>;
+  /**
+   * Real copies in the deck (see deck/copies.ts): "slot|card|from" -> copies. The copies
+   * themselves sit in the collection under "deck:<id>".
+   */
+  pulled?: Record<string, number>;
+  /** Pulling fills a slot with its own printing only ('exact') or any printing ('any', default). */
+  pullMode?: 'any' | 'exact';
   createdAt: number;
   updatedAt: number;
 }

@@ -90,7 +90,7 @@ export default function AddToDeck() {
       <View style={styles.screen}>
         {header}
         <CardSearch
-          onPick={(c, results) => openCard(results.map((x) => x.id), results.indexOf(c))}
+          onPick={(c, results) => openCard(results.map((x) => x.id), results.indexOf(c), deck.id)}
           renderRight={(c) => <Stepper value={deck.cards[c.id] ?? 0} onChange={(n) => addToDeck(deck.id, c.id, n - (deck.cards[c.id] ?? 0))} />}
         />
       </View>
@@ -129,7 +129,7 @@ export default function AddToDeck() {
     return (
       <CardRow
         card={card}
-        onPress={() => openCard(ids, shown.indexOf(item))}
+        onPress={() => openCard(ids, shown.indexOf(item), deck.id)}
         badge={owned ? `×${owned}` : undefined}
         altPrintings={allPrintings ? 0 : group.printings.length - 1}
         detail={

@@ -7,6 +7,7 @@ import { Button, CardRow, CardRowGroup, cardRows, LayoutToggle, styles, useCardL
 import type { CardChange, DeckCardChange, HistoryEntry } from '../../src/store/history';
 import { useStore } from '../../src/store/useStore';
 import { openCard } from '../../src/cardSequence';
+import { deckIdOf, isDeckLocation } from '../../src/deck/copies';
 import { colors } from '../../src/theme';
 import { dayLabel, timeLabel } from '../../src/time';
 import type { Card } from '../../src/types';
@@ -33,6 +34,7 @@ export default function HistoryEntryScreen() {
     if (!entry) return [];
     // Names as they are now, else as the change recorded them (for deleted binders and decks).
     const binderName = (bid: string) =>
+      (isDeckLocation(bid) ? `"${decks.find((d) => d.id === deckIdOf(bid))?.name ?? entry.decks.find((d) => d.id === deckIdOf(bid))?.before?.name ?? 'Deleted'}" deck` : undefined) ??
       binders.find((b) => b.id === bid)?.name ?? entry.binders.find((b) => b.id === bid)?.before?.name ?? entry.binders.find((b) => b.id === bid)?.after?.name ?? 'Deleted binder';
     const deckName = (did: string) =>
       decks.find((d) => d.id === did)?.name ?? entry.decks.find((d) => d.id === did)?.before?.name ?? entry.decks.find((d) => d.id === did)?.after?.name ?? 'Deleted deck';
@@ -65,7 +67,8 @@ export default function HistoryEntryScreen() {
     });
     if (collection.length) out.push({ title: 'Collection', data: collection.map((x) => ({ ...x, card: cardCache[x.cardId] })) });
 
-    const inDecks = groupByCard(entry.deckCards, (c: DeckCardChange) => ({
+    // The record of which copies fill a deck isn't listed; the copies' moves show under Collection.
+    const inDecks = groupByCard(entry.deckCards.filter((c) => !c.pulled), (c: DeckCardChange) => ({
       line: `${deckName(c.deckId)}${c.ap ? ' (Action Points)' : ''}: ${c.n0} → ${c.n1}`,
       delta: c.n1 - c.n0,
     }));
