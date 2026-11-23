@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { DETAIL_LABELS, detailText } from '../../src/catalog/sync';
@@ -6,7 +6,10 @@ import { printingLabel } from '../../src/scan/printings';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { Button, CardImage, Stepper, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
+import { MAX_COPIES } from '../../src/deck/validate';
+import type { Card, Deck } from '../../src/types';
 import { printingGroups } from '../../src/deck/catalog';
+import { deckIdOf, isDeckLocation } from '../../src/deck/copies';
 import { shortNumber } from '../../src/scan/parse';
 import { cardSequence } from '../../src/cardSequence';
 import { CardPager } from '../../src/components/CardPager';
@@ -19,7 +22,7 @@ import { tidyText } from '../../src/textFormat';
  * next (right) in that list's order; the header shows the card on screen.
  */
 export default function CardScreen() {
-  const { id, seq, i } = useLocalSearchParams<{ id: string; seq?: string; i?: string }>();
+  const { id, seq, i, deckId } = useLocalSearchParams<{ id: string; seq?: string; i?: string; deckId?: string }>();
   const ids = cardSequence(seq);
   const start = Number(i ?? 0);
   const inList = !!ids && ids[start] === id;
@@ -30,9 +33,9 @@ export default function CardScreen() {
     <View style={styles.screen}>
       <Stack.Screen options={{ title: cardCache[shownId]?.name ?? 'Card' }} />
       {inList ? (
-        <CardPager items={ids!} initialIndex={start} keyOf={(x) => x} cardOf={(x) => cardCache[x]} onIndexChange={setIndex} renderPage={(cardId) => <CardDetail id={cardId} />} />
+        <CardPager items={ids!} initialIndex={start} keyOf={(x) => x} cardOf={(x) => cardCache[x]} onIndexChange={setIndex} renderPage={(cardId) => <CardDetail id={cardId} deckId={deckId} />} />
       ) : (
-        <CardDetail id={id} />
+        <CardDetail id={id} deckId={deckId} />
       )}
     </View>
   );
@@ -43,7 +46,7 @@ export default function CardScreen() {
  * strip; tapping one switches the page to it, with its own price and collection counts. Opened
  * on an alt art, that printing is selected, as if you'd opened the regular one and tapped it.
  */
-function CardDetail({ id }: { id: string }) {
+function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
   const { width } = useWindowDimensions();
   const { cardCache, collection, binders, setBinderQty, moveCard, addToCollection, decks, addToDeck } = useStore();
   const [selectedId, setSelectedId] = useState(id);
@@ -55,6 +58,8 @@ function CardDetail({ id }: { id: string }) {
     return printingGroups(Object.values(cardCache).filter((c) => shortNumber(c.number) === short)).find((g) => g.printings.some((p) => p.id === id))?.printings ?? [opened];
   }, [cardCache, id]);
   const card = cardCache[selectedId] ?? cardCache[id];
+  // Opened from a deck (Add Cards, or the deck's list): − count + for that deck, per printing.
+  const deck = deckId ? decks.find((d) => d.id === deckId) : undefined;
   const own = card ? collection[card.id] : undefined;
   /** Binder picker: add a copy to a binder, or move all copies out of one. */
   const [picker, setPicker] = useState<{ mode: 'add' } | { mode: 'move'; from: string } | null>(null);
@@ -108,6 +113,7 @@ function CardDetail({ id }: { id: string }) {
       <Text style={[styles.h2, { color: colors.good, marginTop: 8 }]}>Market {formatPrice(card.marketPrice)}</Text>
       {card.priceAt ? <Text style={styles.muted}>Price updated {timeAgo(card.priceAt)}</Text> : null}
 
+      {deck ? <DeckCopies deck={deck} printings={printings} onChange={(cardId, delta) => addToDeck(deck.id, cardId, delta)} /> : null}
       {printings.length > 1 ? (
         <View style={{ marginTop: 16, gap: 8 }}>
           <Text style={styles.h2}>Printings</Text>
@@ -159,6 +165,24 @@ function CardDetail({ id }: { id: string }) {
             </View>
           </View>
         ))}
+        {/* Copies in decks: managed from the deck (Return, Pull…), listed here so the total adds up. */}
+        {Object.entries(own?.binders ?? {})
+          .filter(([loc]) => isDeckLocation(loc))
+          .map(([loc, q]) => {
+            const d = decks.find((x) => x.id === deckIdOf(loc));
+            return (
+              <View key={loc} style={{ flexDirection: 'row', alignItems: 'center', paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
+                <Text style={[styles.name, { flex: 1 }]}>
+                  🃏 "{d?.name ?? 'Deleted'}" deck ×{q.qty + q.foilQty}
+                </Text>
+                {d ? (
+                  <Pressable onPress={() => router.push(`/deck/${d.id}`)} hitSlop={8}>
+                    <Text style={{ color: colors.accent, fontWeight: '700' }}>Open Deck</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            );
+          })}
         <Button title={held.length ? 'Add To Another Binder' : 'Add To a Binder'} kind="ghost" onPress={() => setPicker({ mode: 'add' })} />
       </View>
       <BinderPicker
@@ -192,3 +216,37 @@ const ps = StyleSheet.create({
   tile: { width: 112, alignItems: 'center', gap: 6, padding: 6, borderRadius: 10, borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.surface },
   label: { color: colors.text, fontWeight: '700', fontSize: 12, textAlign: 'center' },
 });
+
+/**
+ * Opened from a deck: how many of each printing are in it, with − count + (like Add Cards'
+ * rows), so adding a printing doesn't need Add To Deck. The 4-copy limit counts every printing.
+ */
+function DeckCopies({ deck, printings, onChange }: { deck: Deck; printings: Card[]; onChange: (cardId: string, delta: number) => void }) {
+  const total = printings.reduce((a, p) => a + (deck.cards[p.id] ?? 0), 0);
+  return (
+    <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 16, marginTop: 16, gap: 10 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+        <Text style={[styles.h2, { flex: 1 }]}>In "{deck.name}"</Text>
+        <Text style={[styles.muted, total >= MAX_COPIES && { color: colors.good }]}>
+          {total} of {MAX_COPIES} copies
+        </Text>
+      </View>
+      {printings.map((p) => {
+        const n = deck.cards[p.id] ?? 0;
+        return (
+          <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <Text style={[styles.text, { flex: 1 }]}>{printingLabel(p).replace(/\*/g, '★')}</Text>
+            <Stepper
+              value={n}
+              onChange={(v) => {
+                const delta = v - n;
+                if (delta > 0 && total >= MAX_COPIES) return; // 4 copies per card number
+                onChange(p.id, delta);
+              }}
+            />
+          </View>
+        );
+      })}
+    </View>
+  );
+}

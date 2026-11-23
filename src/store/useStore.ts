@@ -5,6 +5,7 @@ import { normalizeNumber, shortNumber } from '../scan/parse';
 import type { Binder, BinderQty, Card, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
 import { combine, describe, diff, HistoryEntry, isEmpty, Names, prune, remapHistory, revert, Tracked } from './history';
 import { CardFilter, listDefault } from '../filters';
+import { deckIdOf, deckLocation, deckSlots, inBinders, isDeckLocation, pulledEntries, pulledKey, slotStatus } from '../deck/copies';
 
 /** Oldest scans drop off past this many, to keep saved data small. */
 const SCAN_HISTORY_LIMIT = 2000;
@@ -96,6 +97,32 @@ function withTotals(cardId: string, binders: Record<string, BinderQty>, addedAt:
     foilQty += b.foilQty;
   }
   return qty + foilQty > 0 ? { cardId, qty, foilQty, addedAt, binders: clean } : null;
+}
+
+/**
+ * Move n copies of a printing from one place to another (a binder, or "deck:<id>"): regular
+ * copies first, then older foil ones. from null adds new copies; to null removes them.
+ * Returns the new collection and how many copies actually moved.
+ */
+function moveCopies(collection: Record<string, CollectionEntry>, cardId: string, from: string | null, to: string | null, n: number, now: number) {
+  const e = collection[cardId];
+  const binders = { ...e?.binders };
+  let moved = n;
+  let foil = 0;
+  if (from) {
+    const src = binders[from];
+    const have = (src?.qty ?? 0) + (src?.foilQty ?? 0);
+    moved = Math.min(n, have);
+    if (!src || moved <= 0) return { collection, moved: 0 };
+    const plain = Math.min(moved, src.qty);
+    foil = moved - plain;
+    binders[from] = { ...src, qty: src.qty - plain, foilQty: src.foilQty - foil };
+  }
+  if (to && moved > 0) {
+    const dst = binders[to];
+    binders[to] = { qty: (dst?.qty ?? 0) + moved - foil, foilQty: (dst?.foilQty ?? 0) + foil, addedAt: dst?.addedAt ?? now };
+  }
+  return { collection: putEntry(collection, cardId, withTotals(cardId, binders, e?.addedAt ?? now)), moved };
 }
 
 function putEntry(collection: Record<string, CollectionEntry>, cardId: string, entry: CollectionEntry | null) {
@@ -210,7 +237,32 @@ interface State {
   /** Change a deck's set and colors (cards already in it stay). */
   setDeckSetup: (id: string, series: string, colors: string[]) => void;
   renameDeck: (id: string, name: string) => void;
-  deleteDeck: (id: string) => void;
+  /**
+   * Delete a deck. Copies in it go back to the binders they came from, unless told otherwise:
+   * { moveTo } puts them in one binder, { deleteCards: true } removes them from the collection.
+   */
+  deleteDeck: (id: string, cards?: { moveTo?: string; deleteCards?: boolean }) => void;
+  /**
+   * Put real copies into a deck slot from binders: the slot's printing first, then (pull setting
+   * "Any Printing") other printings as stand-ins. n defaults to what the slot still needs.
+   * Only cardId: just that printing; fromBinderId: just that binder. Returns copies pulled.
+   */
+  pullToDeck: (deckId: string, slotId: string, n?: number, opts?: { cardId?: string; fromBinderId?: string; mode?: 'any' | 'exact' }) => number;
+  /**
+   * Take copies out of a deck (slotId null: every slot; n null: all), stand-ins first. They go
+   * back to the binder they came from (Unsorted if that's gone), or to { binderId }, or
+   * { remove: true } removes them from the collection (sold, lost). Returns copies taken out.
+   */
+  returnFromDeck: (deckId: string, slotId: string | null, n: number | null, to?: { binderId?: string; remove?: boolean; standInsOnly?: boolean }) => number;
+  /** Copies you have in hand but never added: add them to the collection straight into the deck. */
+  markOwnedInDeck: (deckId: string, slotId: string, cardId: string, n: number) => void;
+  /** Replace a stand-in with a copy of the slot's own printing from a binder (the stand-in goes home). */
+  swapInExact: (deckId: string, slotId: string) => boolean;
+  setDeckPullMode: (deckId: string, mode: 'any' | 'exact') => void;
+  /** Fill every slot (cards and Action Points) from binders with any printing (one history entry). Returns copies pulled. */
+  pullAllToDeck: (deckId: string) => number;
+  /** Pull exactly these printings into these slots (one history entry), e.g. from the pull sheet. */
+  pullChoices: (deckId: string, choices: { slot: string; cardId: string; n: number }[]) => number;
   setDeckNotes: (id: string, notes: string) => void;
   addToDeck: (deckId: string, cardId: string, delta?: number) => void;
 
@@ -232,7 +284,14 @@ const tracked = (s: Tracked): Tracked => ({ collection: s.collection, binders: s
 function namesFor(cardCache: Record<string, Card>, ...states: Tracked[]): Names {
   return {
     card: (id) => cardCache[id],
-    binder: (id) => states.map((t) => t.binders.find((b) => b.id === id)?.name).find(Boolean),
+    // A deck as a place for copies reads as the deck: "Purple FMA" deck.
+    binder: (id) =>
+      isDeckLocation(id)
+        ? (() => {
+            const name = states.map((t) => t.decks.find((d) => d.id === deckIdOf(id))?.name).find(Boolean);
+            return name ? `"${name}" deck` : 'a deleted deck';
+          })()
+        : states.map((t) => t.binders.find((b) => b.id === id)?.name).find(Boolean),
     deck: (id) => states.map((t) => t.decks.find((d) => d.id === id)?.name).find(Boolean),
   };
 }
@@ -277,6 +336,12 @@ const RECORDED: Record<string, { action: string; mergeKey?: (...args: any[]) => 
   deleteDeck: { action: 'deck' },
   addToDeck: { action: 'deck', mergeKey: (deckId, cardId) => `deck:${deckId}:${cardId}` },
   addActionPoint: { action: 'deck', mergeKey: (deckId, cardId) => `ap:${deckId}:${cardId}` },
+  pullToDeck: { action: 'deck' },
+  returnFromDeck: { action: 'deck' },
+  markOwnedInDeck: { action: 'deck' },
+  swapInExact: { action: 'deck' },
+  pullAllToDeck: { action: 'deck' },
+  pullChoices: { action: 'deck' },
   importData: { action: 'import' },
 };
 
@@ -389,7 +454,13 @@ export const useStore = create<State>()(
           const decks = s.decks.map((d) => {
             const cards: Record<string, number> = {};
             for (const [id, n] of Object.entries(d.cards)) cards[to(id)] = (cards[to(id)] ?? 0) + n;
-            return { ...d, cards };
+            const pulled: Record<string, number> = {};
+            for (const [key, n] of Object.entries(d.pulled ?? {})) {
+              const [slot, card, from] = key.split('|');
+              const k = pulledKey(to(slot), to(card), from ?? '');
+              pulled[k] = (pulled[k] ?? 0) + n;
+            }
+            return { ...d, cards, pulled };
           });
           const scanQueue = s.scanQueue.map((q) => ({ ...q, cardId: to(q.cardId), optionIds: [...new Set(q.optionIds.map(to))] }));
           const scanHistory = s.scanHistory.map((h) => ({ ...h, cardId: to(h.cardId) }));
@@ -450,7 +521,8 @@ export const useStore = create<State>()(
             const e = collection[cardId];
             if (!e) continue;
             const binders = { ...e.binders };
-            const sources = fromBinderId ? [fromBinderId] : Object.keys(binders).filter((b) => b !== toBinderId);
+            // Copies in decks stay in their decks (return them from the deck instead).
+            const sources = fromBinderId ? [fromBinderId] : Object.keys(binders).filter((b) => b !== toBinderId && !isDeckLocation(b));
             for (const from of sources) {
               const q = binders[from];
               if (!q || from === toBinderId) continue;
@@ -469,7 +541,9 @@ export const useStore = create<State>()(
             const e = collection[cardId];
             if (!e) continue;
             if (!binderId) {
-              collection = putEntry(collection, cardId, null);
+              // Every binder, but copies in decks stay in their decks.
+              const kept = Object.fromEntries(Object.entries(e.binders).filter(([b]) => isDeckLocation(b)));
+              collection = putEntry(collection, cardId, withTotals(cardId, kept, e.addedAt));
               continue;
             }
             const binders = { ...e.binders };
@@ -581,7 +655,106 @@ export const useStore = create<State>()(
       setDeckSetup: (id, series, colors) =>
         set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, series, colors, updatedAt: Date.now() } : d)) })),
       renameDeck: (id, name) => set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, name, updatedAt: Date.now() } : d)) })),
-      deleteDeck: (id) => set((s) => ({ decks: s.decks.filter((d) => d.id !== id) })),
+      deleteDeck: (id, cards = {}) => {
+        // Its copies leave first (to their binders by default), then the deck.
+        get().returnFromDeck(id, null, null, { binderId: cards.moveTo, remove: cards.deleteCards });
+        set((s) => ({ decks: s.decks.filter((d) => d.id !== id) }));
+      },
+
+      pullToDeck: (deckId, slotId, n, opts = {}) => {
+        let pulled = 0;
+        set((s) => {
+          const deck = s.decks.find((d) => d.id === deckId);
+          const st = deck && slotStatus(deck, slotId, s.cardCache, s.collection);
+          if (!deck || !st) return {};
+          const mode = opts.mode ?? deck.pullMode ?? 'any';
+          let want = n ?? Math.max(0, st.needed - st.inDeck);
+          const now = Date.now();
+          const loc = deckLocation(deckId);
+          // The slot's own printing first, then the others (regular first) as stand-ins.
+          const order = opts.cardId
+            ? st.printings.filter((p) => p.card.id === opts.cardId)
+            : [...st.printings.filter((p) => p.card.id === slotId), ...(mode === 'any' ? st.printings.filter((p) => p.card.id !== slotId) : [])];
+          let collection = s.collection;
+          const pulledMap = { ...deck.pulled };
+          for (const { card } of order) {
+            for (const b of inBinders(collection, card.id)) {
+              if (want <= 0) break;
+              if (opts.fromBinderId && b.binderId !== opts.fromBinderId) continue;
+              const r = moveCopies(collection, card.id, b.binderId, loc, Math.min(want, b.n), now);
+              collection = r.collection;
+              want -= r.moved;
+              pulled += r.moved;
+              const key = pulledKey(slotId, card.id, b.binderId);
+              pulledMap[key] = (pulledMap[key] ?? 0) + r.moved;
+            }
+          }
+          if (!pulled) return {};
+          return { collection, decks: s.decks.map((d) => (d.id === deckId ? { ...d, pulled: pulledMap, updatedAt: now } : d)) };
+        });
+        return pulled;
+      },
+
+      returnFromDeck: (deckId, slotId, n, to = {}) => {
+        let taken = 0;
+        set((s) => {
+          const deck = s.decks.find((d) => d.id === deckId);
+          if (!deck) return {};
+          const now = Date.now();
+          const loc = deckLocation(deckId);
+          const exists = (b: string) => s.binders.some((x) => x.id === b);
+          // Stand-ins come out first, so the slot keeps its own printing.
+          const entries = pulledEntries(deck)
+            .filter((p) => slotId == null || p.slot === slotId)
+            .filter((p) => !to.standInsOnly || p.cardId !== p.slot)
+            .sort((a, b) => Number(a.cardId === a.slot) - Number(b.cardId === b.slot));
+          let want = n ?? Infinity;
+          let collection = s.collection;
+          const pulledMap = { ...deck.pulled };
+          for (const p of entries) {
+            if (want <= 0) break;
+            const dest = to.remove ? null : to.binderId && exists(to.binderId) ? to.binderId : p.from && exists(p.from) ? p.from : DEFAULT_BINDER_ID;
+            const r = moveCopies(collection, p.cardId, loc, dest, Math.min(want, p.n), now);
+            collection = r.collection;
+            const key = pulledKey(p.slot, p.cardId, p.from);
+            // Copies already gone from the deck (e.g. deleted elsewhere) are forgotten too.
+            const out = Math.min(want, p.n);
+            pulledMap[key] = p.n - out;
+            if (pulledMap[key] <= 0) delete pulledMap[key];
+            want -= out;
+            taken += r.moved;
+          }
+          return { collection, decks: s.decks.map((d) => (d.id === deckId ? { ...d, pulled: pulledMap, updatedAt: now } : d)) };
+        });
+        return taken;
+      },
+
+      markOwnedInDeck: (deckId, slotId, cardId, n) =>
+        set((s) => {
+          const deck = s.decks.find((d) => d.id === deckId);
+          if (!deck || n <= 0) return {};
+          const now = Date.now();
+          const { collection } = moveCopies(s.collection, cardId, null, deckLocation(deckId), n, now);
+          const key = pulledKey(slotId, cardId, '');
+          return { collection, decks: s.decks.map((d) => (d.id === deckId ? { ...d, pulled: { ...d.pulled, [key]: (d.pulled?.[key] ?? 0) + n }, updatedAt: now } : d)) };
+        }),
+
+      swapInExact: (deckId, slotId) => {
+        const s = get();
+        const deck = s.decks.find((d) => d.id === deckId);
+        const st = deck && slotStatus(deck, slotId, s.cardCache, s.collection);
+        if (!st || !st.standIns || !st.availableExact) return false;
+        s.returnFromDeck(deckId, slotId, 1, { standInsOnly: true });
+        return get().pullToDeck(deckId, slotId, 1, { cardId: slotId }) > 0;
+      },
+
+      pullAllToDeck: (deckId) => {
+        const deck = get().decks.find((d) => d.id === deckId);
+        return deck ? deckSlots(deck).reduce((a, slot) => a + get().pullToDeck(deckId, slot, undefined, { mode: 'any' }), 0) : 0;
+      },
+      pullChoices: (deckId, choices) => choices.reduce((a, c) => a + (c.n > 0 ? get().pullToDeck(deckId, c.slot, c.n, { cardId: c.cardId }) : 0), 0),
+
+      setDeckPullMode: (deckId, pullMode) => set((s) => ({ decks: s.decks.map((d) => (d.id === deckId ? { ...d, pullMode } : d)) })),
       setDeckNotes: (id, notes) => set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, notes } : d)) })),
       addToDeck: (deckId, cardId, delta = 1) =>
         set((s) => ({
