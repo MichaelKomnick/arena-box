@@ -5,6 +5,7 @@ import { colors, formatPrice } from '../theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useStore } from '../store/useStore';
 import { tidyText } from '../textFormat';
+import { shortNumber } from '../scan/parse';
 import { showCard } from './CardViewer';
 import type { Card } from '../types';
 
@@ -67,16 +68,17 @@ export function Input({ clearable, ...props }: TextInputProps & { clearable?: bo
   );
 }
 
-/** Pill-shaped toggle used for tabs, sorts and filters (accent when active). */
-export function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+/** Pill-shaped toggle used for tabs, sorts and filters (accent when active). disabled: darker and crossed out (e.g. a filter option that would leave no cards). */
+export function Chip({ label, active, onPress, disabled }: { label: string; active: boolean; onPress: () => void; disabled?: boolean }) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: active ? colors.accent : colors.surface2, marginRight: 6 }}
+      accessibilityState={{ selected: active, disabled }}
+      style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: active ? colors.accent : colors.surface2, marginRight: 6, opacity: disabled ? 0.35 : 1 }}
     >
-      <Text style={{ color: '#fff', fontWeight: '600', fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: '#fff', fontWeight: '600', fontSize: 13, textDecorationLine: disabled ? 'line-through' : 'none' }}>{label}</Text>
     </Pressable>
   );
 }
@@ -126,6 +128,12 @@ export function CardImage({ card, width, large, zoom = true }: { card?: Card; wi
       {face}
     </Pressable>
   );
+}
+
+/** "FMA-1-099 C · $1.23": the short card number, rarity and price, shown on every card in a list. */
+export function idAndPrice(card: Card) {
+  const id = [shortNumber(card.number), card.rarity].filter(Boolean).join(' ');
+  return `${id} · ${formatPrice(card.marketPrice)}`;
 }
 
 /** Card picture width in List layout. */
@@ -186,10 +194,10 @@ export function CardRowGroup<T>({ items, render }: { items: T[]; render: (item: 
 /**
  * A card in a list, in the layout chosen with LayoutToggle (every card list uses this, so they
  * all look alike):
- * - List: small picture on the left; name, printing details, effect and trigger text, then the
- *   list's controls (right) under the text.
- * - Grid: just the picture (two per row, see CardRowGroup), with the controls under it
- *   (gridRight if given, e.g. only − count +; null for none).
+ * - List: small picture on the left; name, "FMA-1-099 C · $1.23", effect and trigger text,
+ *   then the list's controls (right) under the text.
+ * - Grid: the picture (two per row, see CardRowGroup), "FMA-1-099 C · $1.23" under it, then the
+ *   controls (gridRight if given, e.g. only − count +; null for none).
  *
  * left: a selection check or color bar (before the text in List, over the picture's edge in Grid).
  * imageZoom: true makes tapping the picture open the zoom viewer instead of doing what tapping
@@ -240,7 +248,8 @@ export function CardRow({
             </View>
           ) : null}
         </View>
-        {controls ? <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 6 }}>{controls}</View> : null}
+        <Text style={[styles.muted, { textAlign: 'center', marginTop: 4 }]}>{idAndPrice(card)}</Text>
+        {controls ? <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 4 }}>{controls}</View> : null}
       </Pressable>
     );
   }
@@ -262,12 +271,8 @@ export function CardRow({
               </View>
             ) : null}
           </View>
-          <Text style={styles.muted}>
-            {card.number} {card.rarity ? `· ${card.rarity}` : ''}
-          </Text>
-          <Text style={styles.muted}>
-            {card.setName ?? ''} {card.marketPrice != null ? `· ${formatPrice(card.marketPrice)}` : ''}
-          </Text>
+          {/* The set is in the number (FMA-1-099 is Fullmetal Alchemist), so no set name line. */}
+          <Text style={styles.muted}>{idAndPrice(card)}</Text>
           {/* Labeled like the card page's details: gray label, then the text. */}
           {effect ? (
             <Text style={[styles.text, { fontSize: 13, marginTop: 4 }]}>

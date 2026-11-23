@@ -65,7 +65,7 @@ export const DETAIL_LABELS: Record<string, string> = {
   energy: 'Required energy',
   ap: 'AP cost',
   bp: 'BP',
-  generatedEnergy: 'Energy color',
+  generatedEnergy: 'Energy produced',
   trigger: 'Trigger',
   affinities: 'Affinities',
   text: 'Effect',
@@ -73,7 +73,7 @@ export const DETAIL_LABELS: Record<string, string> = {
 
 const ENERGY_NAMES: Record<string, string> = { P: 'Purple', R: 'Red', U: 'Blue', B: 'Blue', G: 'Green', Y: 'Yellow' };
 
-/** A detail's value as text: energy letters spelled out ("PP" -> "Purple ×2", "P+" -> "Purple +"). */
+/** A detail's value as text: energy letters spelled out, always with the amount ("P" -> "Purple ×1", "PP" -> "Purple ×2", "P+" -> "Purple ×1 +"). */
 export function detailText(key: string, value: unknown): string {
   const v = String(value);
   if (key !== 'generatedEnergy') return v;
@@ -81,7 +81,7 @@ export function detailText(key: string, value: unknown): string {
   const name = m && ENERGY_NAMES[m[1]];
   if (!name) return v;
   const count = v.trim().replace('+', '').length;
-  return `${name}${count > 1 ? ` ×${count}` : ''}${m[2] ? ' +' : ''}`;
+  return `${name} ×${count}${m[2] ? ' +' : ''}`;
 }
 
 function toCard(c: FeedCard, set: FeedSet): Card {

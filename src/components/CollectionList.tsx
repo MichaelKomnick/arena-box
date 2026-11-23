@@ -7,10 +7,10 @@ import { openCard } from '../cardSequence';
 import { colors, formatPrice } from '../theme';
 import type { Card } from '../types';
 import { PriceStatus } from './PriceStatus';
-import { Chip, Button, CardRow, CardRowGroup, cardRows, Input, LayoutToggle, styles, useCardLayout } from './ui';
-import { compareCards, compareNumbers } from '../scan/parse';
+import { Button, CardRow, CardRowGroup, cardRows, Input, styles, useCardLayout } from './ui';
+import { ListControls, useFilteredRows } from './ListFilter';
+import type { RowAccess } from '../filters';
 
-type Sort = 'name' | 'value' | 'recent' | 'number';
 
 interface Row {
   card: Card;
@@ -18,6 +18,13 @@ interface Row {
   foilQty: number;
   addedAt: number;
 }
+
+/** How the filters read a row; Value sorts by what the copies are worth, Recently Added by date added. */
+const ACCESS: RowAccess<Row> = {
+  card: (r) => r.card,
+  value: (r) => (r.card.marketPrice ?? 0) * (r.qty + r.foilQty),
+  addedAt: (r) => r.addedAt,
+};
 
 /** Cards in one binder, or the whole collection when binderId is omitted. */
 export function useCollectionRows(binderId?: string): Row[] {
@@ -51,26 +58,12 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
   const rows = useCollectionRows(binderId);
   const [filter, setFilter] = useState('');
   const layout = useCardLayout();
-  // Name order by default, like every other card list (Scanned Cards and History excepted).
-  const [sort, setSort] = useState<Sort>('name');
-  const [series, setSeries] = useState<string | null>(null);
-
-  const allSeries = useMemo(() => [...new Set(rows.map((r) => r.card.series).filter(Boolean) as string[])].sort(), [rows]);
-
-  const shown = useMemo(() => {
+  // Cards the text box matches, then the remembered filters and sort (name order by default).
+  const typed = useMemo(() => {
     const t = filter.trim().toLowerCase();
-    const out = rows.filter(
-      (r) => (!series || r.card.series === series) && (!t || r.card.name.toLowerCase().includes(t) || r.card.number.toLowerCase().includes(t))
-    );
-    const n = (r: Row) => r.qty + r.foilQty;
-    out.sort((a, b) => {
-      if (sort === 'name') return compareCards(a.card, b.card);
-      if (sort === 'number') return compareNumbers(a.card.number, b.card.number);
-      if (sort === 'value') return (b.card.marketPrice ?? 0) * n(b) - (a.card.marketPrice ?? 0) * n(a);
-      return b.addedAt - a.addedAt;
-    });
-    return out;
-  }, [rows, filter, sort, series]);
+    return t ? rows.filter((r) => r.card.name.toLowerCase().includes(t) || r.card.number.toLowerCase().includes(t)) : rows;
+  }, [rows, filter]);
+  const shown = useFilteredRows('binders', typed, ACCESS);
 
   const binders = useStore((s) => s.binders);
   const collection = useStore((s) => s.collection);
@@ -180,22 +173,9 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
             </View>
             <PriceStatus cardIds={cardIds} />
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <Input clearable value={filter} onChangeText={setFilter} placeholder="Filter cards" autoCorrect={false} style={{ flex: 1 }} />
-              <LayoutToggle />
+              <Input clearable value={filter} onChangeText={setFilter} placeholder="Search these cards" autoCorrect={false} style={{ flex: 1 }} />
+              <ListControls list="binders" rows={typed} access={ACCESS} />
             </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>
-              {(['name', 'number', 'value', 'recent'] as Sort[]).map((s) => (
-                <Chip key={s} label={s[0].toUpperCase() + s.slice(1)} active={sort === s} onPress={() => setSort(s)} />
-              ))}
-            </View>
-            {allSeries.length > 1 ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 6 }}>
-                <Chip label="All series" active={!series} onPress={() => setSeries(null)} />
-                {allSeries.map((s) => (
-                  <Chip key={s} label={s} active={series === s} onPress={() => setSeries(series === s ? null : s)} />
-                ))}
-              </View>
-            ) : null}
           </View>
         }
         renderItem={({ item: row }) => (

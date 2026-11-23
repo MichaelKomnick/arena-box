@@ -4,12 +4,18 @@ import { Alert, FlatList, Pressable, Share, StyleSheet, Text, View } from 'react
 import { DeckSetup } from '../../src/components/DeckSetup';
 import { NamePrompt } from '../../src/components/NamePrompt';
 import { COLOR_SWATCH, seriesList } from '../../src/deck/catalog';
-import { Button, CardRow, CardRowGroup, cardRows, HeaderButton, Input, LayoutToggle, Stepper, styles, useCardLayout } from '../../src/components/ui';
+import { Button, CardRow, CardRowGroup, cardRows, HeaderButton, Input, Stepper, styles, useCardLayout } from '../../src/components/ui';
+import { ListControls, useFilteredRows } from '../../src/components/ListFilter';
+import type { RowAccess } from '../../src/filters';
+import type { Card } from '../../src/types';
 import { analyzeDeck, DECK_SIZE, deckToText, ownedPerNumber } from '../../src/deck/validate';
 import { compareCards, shortNumber } from '../../src/scan/parse';
 import { ACTION_POINTS_PER_DECK, useStore } from '../../src/store/useStore';
 import { openCard } from '../../src/cardSequence';
 import { colors, formatPrice } from '../../src/theme';
+
+/** How the filters read a deck row. */
+const ACCESS: RowAccess<{ card: Card; n: number }> = { card: (r) => r.card };
 
 export default function DeckDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,7 +37,7 @@ export default function DeckDetail() {
     [deck?.actionPoints, cardCache]
   );
   const apTotal = apRows.reduce((a, r) => a + r.n, 0);
-  const rows = useMemo(
+  const allRows = useMemo(
     () =>
       deck
         ? Object.entries(deck.cards)
@@ -41,6 +47,9 @@ export default function DeckDetail() {
         : [],
     [deck, cardCache]
   );
+
+  // The deck's cards with its remembered filters and sort (name order by default).
+  const rows = useFilteredRows('deck', allRows, ACCESS);
 
   if (!deck || !report) return <Text style={styles.empty}>Deck not found.</Text>;
 
@@ -122,8 +131,9 @@ export default function DeckDetail() {
                 {report.total}/{DECK_SIZE} cards
               </Text>
               <Text style={[styles.text, { flex: 1, color: colors.good }]}>{formatPrice(report.value)}</Text>
-              <LayoutToggle />
+              <ListControls list="deck" rows={allRows} access={ACCESS} hide={['sets', 'recent']} />
             </View>
+            {rows.length !== allRows.length ? <Text style={styles.muted}>Showing {rows.length} of {allRows.length} different cards (filters on).</Text> : null}
             {report.series.length ? <Text style={styles.muted}>Series: {report.series.join(', ')}</Text> : null}
             {report.problems.map((p) => (
               <Text key={p} style={{ color: colors.warn }}>
