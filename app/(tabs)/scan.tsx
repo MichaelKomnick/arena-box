@@ -13,7 +13,7 @@ import { Button, CardImage, CardRow, CardRowGroup, cardRows, LayoutToggle, style
 import { identifyFromText, ScanResult } from '../../src/scan/identify';
 import { readCardNumbers, shortNumber } from '../../src/scan/parse';
 import { recordAs, useStore } from '../../src/store/useStore';
-import { colors, formatPrice } from '../../src/theme';
+import { colors, formatPrice, priceText, marketValueText } from '../../src/theme';
 import type { Card, Doubt } from '../../src/types';
 import { pickPrinting, printingLabel } from '../../src/scan/printings';
 import { Crop, hasDifferentArt, matchArt } from '../../src/scan/art';
@@ -554,7 +554,7 @@ export default function ScanScreen() {
                     <Text style={s.small}>{item.name}</Text>
                     <Text style={[s.small, { color: colors.warn, fontWeight: '700' }]}>{printingLabel(item)}</Text>
                     <Text style={[s.small, { color: colors.muted }]}>
-                      {item.rarity} {formatPrice(item.marketPrice)}
+                      {item.rarity} · {priceText(item.marketPrice)}
                     </Text>
                   </Pressable>
                 )}
@@ -582,7 +582,7 @@ export default function ScanScreen() {
                     📋 Scanned Cards
                   </Text>
                   <Text style={[s.small, { color: colors.muted }]}>
-                    {sessionCount} card{sessionCount === 1 ? '' : 's'} · <Text style={{ color: colors.good }}>{formatPrice(sessionValue)}</Text>
+                    {sessionCount} card{sessionCount === 1 ? '' : 's'} · <Text style={{ color: colors.good }}>{marketValueText(sessionValue)}</Text>
                   </Text>
                 </Pressable>
               </View>
@@ -600,7 +600,7 @@ export default function ScanScreen() {
             </Pressable>
           </View>
           <Text style={[ui.muted, { marginBottom: 10 }]}>
-            {sessionCount} cards · {formatPrice(sessionValue)} · added to your collection as you scanned. This list clears when you leave the Scan tab; past scans are in History.
+            {sessionCount} cards · {marketValueText(sessionValue)} · added to your collection as you scanned. This list clears when you leave the Scan tab; past scans are in History.
           </Text>
           <FlatList
             data={cardRows(session, layout)}

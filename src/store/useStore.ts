@@ -198,7 +198,8 @@ interface State {
   /** Record catalog sync results (set fingerprints, check time, source time…). */
   setCatalogState: (patch: Partial<Pick<State, 'catalogSets' | 'catalogCheckedAt' | 'catalogSourceAt' | 'pricesHash' | 'needsIdMigration'>>) => void;
   /** Apply today's prices (card id -> market price) in one update. */
-  applyPrices: (prices: Record<string, number | undefined>, at: number) => void;
+  /** Apply today's TCGplayer Market Prices: card id -> Normal and/or Foil price. */
+  applyPrices: (prices: Record<string, { normal?: number; foil?: number }>, at: number) => void;
   /**
    * Move saved data from old card IDs to new ones (collection, decks, review list,
    * history) and drop the listed old cards from the card cache.
@@ -461,9 +462,11 @@ export const useStore = create<State>()(
       applyPrices: (prices, at) =>
         set((s) => {
           const cardCache = { ...s.cardCache };
-          for (const [id, price] of Object.entries(prices)) {
+          for (const [id, p] of Object.entries(prices)) {
             const c = cardCache[id];
-            if (c) cardCache[id] = { ...c, marketPrice: price, priceAt: at };
+            // Main price: Normal, or Foil for cards that only come as foil. foilPrice: a foil
+            // version of the same card (Action Points), shown next to the Normal price.
+            if (c) cardCache[id] = { ...c, marketPrice: p.normal ?? p.foil, foilPrice: p.normal != null ? p.foil : undefined, priceAt: at };
           }
           return { cardCache };
         }),
@@ -852,7 +855,7 @@ export const useStore = create<State>()(
     }),
     {
       name: 'arenabox-store',
-      version: 3,
+      version: 4,
       storage: splitStorage(),
       migrate: (persisted: any, version) => {
         // v1 -> v2: binders. Existing cards go into Unsorted.
@@ -870,6 +873,8 @@ export const useStore = create<State>()(
           delete persisted.catalogCheckedAt;
           persisted.needsIdMigration = Object.keys(persisted.cardCache ?? {}).length > 0;
         }
+        // v3 -> v4: cards keep their Foil price too; fetch prices again to get it.
+        if (version < 4 && persisted) delete persisted.pricesHash;
         return persisted;
       },
       // Not saved: sync progress, and list filters (they reset when the app restarts).

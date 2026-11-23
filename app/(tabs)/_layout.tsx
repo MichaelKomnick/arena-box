@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import { Text } from 'react-native';
 import { colors } from '../../src/theme';
+import { TabHeader } from '../../src/components/BackHeader';
 
 const icon = (glyph: string) => ({ color }: { color: string }) => <Text style={{ color, fontSize: 20 }}>{glyph}</Text>;
 
@@ -10,7 +11,8 @@ export default function TabsLayout() {
       screenOptions={{
         headerStyle: { backgroundColor: colors.surface },
         headerTintColor: colors.text,
-        headerRightContainerStyle: { paddingRight: 16 }, // header buttons (e.g. History) line up like other screens'
+        // Same app-drawn header as every other screen (no system glass bubbles).
+        header: (props) => <TabHeader {...props} />,
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,

@@ -5,7 +5,7 @@ import { BinderPicker } from './BinderPicker';
 import { DEFAULT_BINDER_ID, useStore } from '../store/useStore';
 import { deckIdOf, isDeckLocation } from '../deck/copies';
 import { openCard } from '../cardSequence';
-import { colors, formatPrice } from '../theme';
+import { colors, formatPrice, marketValueText } from '../theme';
 import type { Card } from '../types';
 import { PriceStatus } from './PriceStatus';
 import { Button, CardRow, CardRowGroup, cardRows, Input, styles, useCardLayout } from './ui';
@@ -175,7 +175,7 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
               <Text style={styles.text}>
                 <Text style={{ fontWeight: '800' }}>{totals.count}</Text> cards · {totals.unique} unique
               </Text>
-              <Text style={[styles.text, { color: colors.good, fontWeight: '700' }]}>{formatPrice(totals.value)}</Text>
+              <Text style={[styles.text, { color: colors.good, fontWeight: '700' }]}>{marketValueText(totals.value)}</Text>
             </View>
             <PriceStatus cardIds={cardIds} />
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>

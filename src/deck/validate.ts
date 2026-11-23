@@ -49,7 +49,7 @@ export function analyzeDeck(deck: Deck, cardCache: Record<string, Card>, owned: 
   for (const [num, n] of Object.entries(byNumber)) if (n > MAX_COPIES) problems.push(`${num}: ${n} copies (max ${MAX_COPIES}).`);
   if (series.size > 1) problems.push(`Mixed series: ${[...series].join(', ')}. Decks must use one series.`);
   const triggers = triggerCounts(deck.cards, cardCache);
-  for (const t of LIMITED_TRIGGERS) if (triggers[t] > TRIGGER_LIMIT) problems.push(`Illegal deck: ${triggers[t]} ${t} trigger cards (at most ${TRIGGER_LIMIT}).`);
+  for (const t of LIMITED_TRIGGERS) if (triggers[t] > TRIGGER_LIMIT) problems.push(`Too many ${t} triggers: ${triggers[t]} cards. A deck can have at most ${TRIGGER_LIMIT}; remove ${triggers[t] - TRIGGER_LIMIT}.`);
 
   return { total, series: [...series], problems, missing, value };
 }

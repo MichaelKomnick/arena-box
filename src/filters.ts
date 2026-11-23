@@ -55,7 +55,7 @@ export const EMPTY_FILTER: CardFilter = {
 export const SORTS: { key: SortKey; label: string; desc?: boolean; low: string; high: string }[] = [
   { key: 'name', label: 'Name', low: 'A To Z', high: 'Z To A' },
   { key: 'number', label: 'Number', low: 'Low To High', high: 'High To Low' },
-  { key: 'value', label: 'Value', desc: true, low: 'Low To High', high: 'High To Low' },
+  { key: 'value', label: 'Market Price', desc: true, low: 'Low To High', high: 'High To Low' },
   { key: 'energy', label: 'Energy Cost', low: 'Low To High', high: 'High To Low' },
   { key: 'ap', label: 'AP Cost', low: 'Low To High', high: 'High To Low' },
   { key: 'generated', label: 'Energy Produced', low: 'Low To High', high: 'High To Low' },

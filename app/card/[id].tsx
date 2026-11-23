@@ -121,8 +121,19 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
       </Text>
       <Text style={styles.muted}>{card.setName}</Text>
       <Text style={[styles.muted, { color: colors.warn, fontWeight: '700' }]}>Printing: {printingLabel(card)}</Text>
-      <Text style={[styles.h2, { color: colors.good, marginTop: 8 }]}>Market {formatPrice(card.marketPrice)}</Text>
-      {card.priceAt ? <Text style={styles.muted}>Price updated {timeAgo(card.priceAt)}</Text> : null}
+      {/* TCGplayer Market Price: an estimate from recent TCGplayer sales, not a guaranteed price. */}
+      <Text style={[styles.muted, { marginTop: 8 }]}>TCGplayer Market Price</Text>
+      {card.foilPrice != null ? (
+        <Text style={[styles.h2, { color: colors.good }]}>
+          Normal {formatPrice(card.marketPrice)} · Foil {formatPrice(card.foilPrice)}
+        </Text>
+      ) : (
+        <Text style={[styles.h2, { color: colors.good }]}>{formatPrice(card.marketPrice)}</Text>
+      )}
+      <Text style={styles.muted}>
+        TCGplayer's estimate from recent sales on its site; cards can sell for more or less.
+        {card.priceAt ? ` Updated ${timeAgo(card.priceAt)}.` : ''}
+      </Text>
 
       {deck ? <DeckCopies deck={deck} printings={printings} onChange={(cardId, delta) => addCardToDeck(deck.id, cardId, delta)} /> : null}
       {printings.length > 1 ? (

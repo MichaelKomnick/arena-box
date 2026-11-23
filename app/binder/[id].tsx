@@ -5,7 +5,7 @@ import { askAboutBinderCards, binderContents } from '../../src/components/binder
 import { Alert, Text, View } from 'react-native';
 import { CollectionList } from '../../src/components/CollectionList';
 import { NamePrompt } from '../../src/components/NamePrompt';
-import { HeaderButton, HistoryButton, styles } from '../../src/components/ui';
+import { HistoryButton, SettingsButton, styles } from '../../src/components/ui';
 import { DEFAULT_BINDER_ID, useStore } from '../../src/store/useStore';
 
 /** One binder's cards, or every card when id is "all". */
@@ -67,7 +67,7 @@ export default function BinderScreen() {
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: binder.name || 'Binder', headerRight: () => <HeaderButton title="Edit" onPress={openSettings} label="Edit binder" /> }} />
+      <Stack.Screen options={{ title: binder.name || 'Binder', headerRight: () => <SettingsButton onPress={openSettings} label="Binder settings" /> }} />
       <NamePrompt
         visible={renaming}
         title="Binder Name"

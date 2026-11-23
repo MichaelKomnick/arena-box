@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, TextInputProps, useWindowDimensions, View, ViewStyle } from 'react-native';
-import { colors, formatPrice } from '../theme';
+import { colors, formatPrice, priceText } from '../theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useStore } from '../store/useStore';
 import { tidyText } from '../textFormat';
@@ -35,6 +35,16 @@ export function HeaderButton({ title, onPress, danger, label }: { title: string;
   return (
     <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={label ?? title}>
       <Text style={{ color: danger ? colors.bad : colors.accent, fontWeight: '600', fontSize: 16 }}>{title}</Text>
+    </Pressable>
+  );
+}
+
+/** A settings gear for the header's right side (a deck's, binder's or list's settings menu). */
+export function SettingsButton({ onPress, label }: { onPress: () => void; label: string }) {
+  return (
+    // A fixed square so the icon sits centered (the glyph alone is measured off-center).
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={label} style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
+      <Ionicons name="settings-outline" size={22} color={colors.accent} style={{ lineHeight: 22, textAlign: 'center' }} />
     </Pressable>
   );
 }
@@ -154,10 +164,10 @@ export function CardImage({ card, width, large }: { card?: Card; width: number; 
  */
 export const listName = (name: string) => name.replace(/^Action Point Card\b/i, 'Action Point');
 
-/** "FMA-1-099 C · $1.23": the short card number, rarity and price, shown on every card in a list. */
+/** "FMA-1-099 C · $1.23" (or "· Normal $0.10 · Foil $158.22" when it also comes in foil): number, rarity and TCGplayer Market Price, on every card in a list. */
 export function idAndPrice(card: Card) {
   const id = [shortNumber(card.number), card.rarity].filter(Boolean).join(' ');
-  return `${id} · ${formatPrice(card.marketPrice)}`;
+  return `${id} · ${priceText(card.marketPrice, card.foilPrice)}`;
 }
 
 /**

@@ -7,7 +7,7 @@ import { styles } from './ui';
 
 /**
  * "Triggers: Color 2/4 · Final 4/4 · Special 5/4" for a deck's cards. A deck may have at most
- * 4 of each; a count over that shows in red (the deck isn't legal).
+ * 4 of each; a count over that shows in red.
  */
 export function TriggerCounter({ cards }: { cards: Record<string, number> }) {
   const cardCache = useStore((s) => s.cardCache);

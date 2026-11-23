@@ -9,7 +9,13 @@ export interface Card {
   setName?: string;
   /** Series code derived from the card number, e.g. "CGH", "JJK" */
   series?: string;
+  /** TCGplayer Market Price (USD) of the card's main version: Normal, or Foil when it only comes as foil. */
   marketPrice?: number;
+  /**
+   * TCGplayer Market Price of the foil version, when the same card (same ID) also comes in foil,
+   * e.g. Action Points (AP01 Normal $0.54, Foil $29.23).
+   */
+  foilPrice?: number;
   printing?: string;
   tcgplayerUrl?: string;
   attributes?: Record<string, unknown>;

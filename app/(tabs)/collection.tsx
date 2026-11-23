@@ -65,7 +65,10 @@ export default function CollectionScreen() {
           {stats.count} cards · {stats.unique} unique
         </Text>
       </View>
-      <Text style={{ color: colors.good, fontWeight: '700' }}>{formatPrice(stats.value)}</Text>
+      <View style={{ alignItems: 'flex-end' }}>
+        <Text style={{ color: colors.good, fontWeight: '700' }}>{formatPrice(stats.value)}</Text>
+        <Text style={[styles.muted, { fontSize: 11 }]}>market value</Text>
+      </View>
     </Pressable>
   );
 
@@ -141,7 +144,7 @@ function ListsView() {
           <View style={{ padding: 12, gap: 10 }}>
             <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, borderLeftWidth: 4, borderLeftColor: colors.warn }}>
               <Text style={[styles.text, { fontWeight: '700' }]}>Lists don't count toward your collection.</Text>
-              <Text style={styles.muted}>Cards on a list aren't owned, and aren't in your binders, totals or value.</Text>
+              <Text style={styles.muted}>Cards on a list aren't owned, and aren't in your binders, totals or market value.</Text>
             </View>
             <Button title="＋  New List" onPress={() => setNaming(true)} />
           </View>
