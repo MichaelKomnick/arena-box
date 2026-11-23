@@ -2,7 +2,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import React from 'react';
-import { ActivityIndicator, Alert, Linking, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, ScrollView, Switch, Text, View } from 'react-native';
 import { catalogProgress, parseSourceTime, syncCatalog } from '../../src/catalog/sync';
 import { Button, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
@@ -13,6 +13,8 @@ export default function SettingsScreen() {
   const importData = useStore((s) => s.importData);
   const cardCount = useStore((s) => Object.keys(s.cardCache).length);
   const syncStatus = useStore((s) => s.syncStatus);
+  const apMatchDeckSet = useStore((s) => s.apMatchDeckSet);
+  const setApMatchDeckSet = useStore((s) => s.setApMatchDeckSet);
   const catalogCheckedAt = useStore((s) => s.catalogCheckedAt);
   const catalogSourceAt = useStore((s) => s.catalogSourceAt);
   useStore((s) => s.catalogSets); // re-render as sets finish downloading
@@ -60,6 +62,15 @@ export default function SettingsScreen() {
         </Text>
       </View>
       <Button title={syncStatus.running ? 'Checking' : 'Check For New Cards Now'} kind="ghost" disabled={syncStatus.running} onPress={() => void syncCatalog(true)} />
+
+      <Text style={[styles.h2, { marginTop: 16 }]}>Deck Building</Text>
+      <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[styles.text, { fontWeight: '600' }]}>Action Points From The Deck's Set</Text>
+          <Text style={styles.muted}>Add Action Points starts filtered to the deck's set, to keep them on theme. You can still pick any set in its filter.</Text>
+        </View>
+        <Switch value={apMatchDeckSet} onValueChange={setApMatchDeckSet} trackColor={{ true: colors.accent, false: colors.surface2 }} accessibilityLabel="Action Points from the deck's set" />
+      </View>
 
       <Text style={[styles.h2, { marginTop: 16 }]}>Backup</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>

@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import React, { useDeferredValue, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
 import { Hideable, ListControls, useFilteredRows, useListFilter, usePrintingsHide } from '../../src/components/ListFilter';
@@ -32,6 +32,12 @@ export default function AddActionPoints() {
   const [q, setQ] = useState('');
   const query = useDeferredValue(q);
   const layout = useCardLayout();
+  // Opening it starts on the deck's set (most players keep Action Points on theme); Settings can turn this off.
+  const matchSet = useStore((s) => s.apMatchDeckSet);
+  const setListFilter = useStore((s) => s.setListFilter);
+  useEffect(() => {
+    if (matchSet && deck?.series) setListFilter('actionPoints', { sets: [deck.series] });
+  }, [deckId]);
 
   const all = useMemo(() => actionPointCards(cardCache), [cardCache]);
   // Action Points the search words match (name, number or set), then filters and sort.
