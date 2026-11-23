@@ -16,6 +16,8 @@ export function useListFilter(list: string, hide: Hideable[] = []): CardFilter {
   const saved = useStore((s) => s.listFilters[list]);
   return useMemo(() => {
     const f = { ...EMPTY_FILTER, ...saved };
+    // Older saves: Raid was on/off (true = Raid Cards Only).
+    if (typeof f.raid === 'boolean') f.raid = f.raid ? 'only' : null;
     // Older saves used "+" alone for Energy Produced; keep only today's options (1, 1+, 2…).
     f.generated = f.generated.filter((v) => GENERATED_VALUES.includes(v));
     // A sort this list doesn't offer (e.g. Name for Action Points) falls back to its first one.
@@ -133,15 +135,17 @@ function FilterSheet<T>({ list, rows, access, hide, onClose }: { list: string; r
           {group('Set', 'sets', options.sets, (v) => setNames.get(v) ?? v)}
           {group('Color', 'colors', options.colors)}
           {group('Card Type', 'types', options.types)}
-          {group('Trigger', 'triggers', options.triggers)}
           {options.raid && !hide.includes('raid') ? (
             <View style={{ gap: 8 }}>
               <Text style={s.label}>Raid</Text>
               <View style={s.chips}>
-                <Chip label="Raid Cards Only" active={filter.raid} disabled={!filter.raid && !available.raid} onPress={() => set({ raid: !filter.raid })} />
+                {/* One or the other (or neither); tapping the one that's on turns it off. */}
+                <Chip label="Raid Cards Only" active={filter.raid === 'only'} disabled={filter.raid !== 'only' && !available.raid} onPress={() => set({ raid: filter.raid === 'only' ? null : 'only' })} />
+                <Chip label="Non-Raid Cards Only" active={filter.raid === 'none'} disabled={filter.raid !== 'none' && !available.nonRaid} onPress={() => set({ raid: filter.raid === 'none' ? null : 'none' })} />
               </View>
             </View>
           ) : null}
+          {group('Trigger', 'triggers', options.triggers)}
           {group('Energy Cost', 'energy', options.energy)}
           {group('AP Cost', 'ap', options.ap)}
           {group('Energy Produced', 'generated', options.generated)}

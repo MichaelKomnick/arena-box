@@ -7,6 +7,8 @@ import { cardColors, isActionPoint, seriesCode } from './deck/catalog';
 import { compareCards, compareNumbers, shortNumber } from './scan/parse';
 import type { Card } from './types';
 
+export type RaidFilter = 'only' | 'none' | null;
+
 export type SortKey = 'name' | 'number' | 'value' | 'energy' | 'ap' | 'generated' | 'rarity' | 'recent';
 
 export interface CardFilter {
@@ -20,8 +22,8 @@ export interface CardFilter {
   /** Action point cost ("1", "2"). */
   ap: string[];
   types: string[];
-  /** Only cards with a [Raid] ability. */
-  raid: boolean;
+  /** 'only': cards with a Raid ability; 'none': cards without one; null: either. */
+  raid: RaidFilter;
   triggers: string[];
   art: string[];
   sort: SortKey;
@@ -36,7 +38,7 @@ export const EMPTY_FILTER: CardFilter = {
   generated: [],
   ap: [],
   types: [],
-  raid: false,
+  raid: null,
   triggers: [],
   art: [],
   sort: 'name',
@@ -160,7 +162,7 @@ export function matches<T>(row: T, f: CardFilter, a: RowAccess<T>): boolean {
   }
   if (f.ap.length && !f.ap.includes(String(num(attr(c, 'ap')) ?? ''))) return false;
   if (f.types.length && !f.types.includes(cardType(c))) return false;
-  if (f.raid && !isRaid(c)) return false;
+  if (f.raid && isRaid(c) !== (f.raid === 'only')) return false;
   if (f.triggers.length && !f.triggers.includes(triggerKind(c))) return false;
   if (f.art.length) {
     const prints = a.printings?.(row) ?? [c];
@@ -206,6 +208,7 @@ export function filterOptions<T>(rows: T[], a: RowAccess<T>) {
   const sets = new Set<string>();
   const colors = new Set<string>();
   let raid = false;
+  let nonRaid = false;
   for (const r of rows) {
     const c = a.card(r);
     const e = num(attr(c, 'energy'));
@@ -222,7 +225,8 @@ export function filterOptions<T>(rows: T[], a: RowAccess<T>) {
     const cols = cardColors(c);
     if (cols.length) cols.forEach((x) => colors.add(x));
     else if (!isActionPoint(c)) colors.add('Unknown');
-    if (!raid && isRaid(c)) raid = true;
+    if (isRaid(c)) raid = true;
+    else nonRaid = true;
   }
   const byText = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
   return {
@@ -232,7 +236,9 @@ export function filterOptions<T>(rows: T[], a: RowAccess<T>) {
     generated: GENERATED_VALUES.filter((x) => generatedSet.has(x)),
     ap: [...ap].sort((x, y) => x - y).map(String),
     types: ['Character', 'Event', 'Action Point', 'Site', 'Other'].filter((x) => types.has(x)),
+    /** The Raid group shows when the list has Raid cards; its two options say which kinds exist. */
     raid,
+    nonRaid,
     triggers: ['Active', 'Raid', 'Special', 'Final', 'Color', 'Draw', 'Get', 'Other', 'None'].filter((x) => triggers.has(x)),
     art: ART_TYPES.filter((x) => art.has(x)),
   };
@@ -248,13 +254,15 @@ const GROUPS: FilterGroup[] = ['colors', 'sets', 'energy', 'generated', 'ap', 't
  * choices, not its own. The sheet grays out the rest (e.g. Energy Cost 15 for Purple FMA cards).
  */
 export function availableOptions<T>(rows: T[], f: CardFilter, a: RowAccess<T>) {
-  const out = {} as Record<FilterGroup, Set<string>> & { raid: boolean };
+  const out = {} as Record<FilterGroup, Set<string>> & { raid: boolean; nonRaid: boolean };
   for (const g of GROUPS) {
     const others = { ...f, [g]: [] };
     const subset = activeCount(others) ? rows.filter((r) => matches(r, others, a)) : rows;
     out[g] = new Set(filterOptions(subset, a)[g]);
   }
-  const noRaid = { ...f, raid: false };
-  out.raid = filterOptions(activeCount(noRaid) ? rows.filter((r) => matches(r, noRaid, a)) : rows, a).raid;
+  const noRaid = { ...f, raid: null };
+  const rest = filterOptions(activeCount(noRaid) ? rows.filter((r) => matches(r, noRaid, a)) : rows, a);
+  out.raid = rest.raid;
+  out.nonRaid = rest.nonRaid;
   return out;
 }
