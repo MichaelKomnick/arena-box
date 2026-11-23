@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { DeckSetup } from '../../src/components/DeckSetup';
 import { NamePrompt } from '../../src/components/NamePrompt';
-import { COLOR_SWATCH, seriesList } from '../../src/deck/catalog';
+import { COLOR_SWATCH, isActionPoint, seriesList } from '../../src/deck/catalog';
 import { Button, CardRow, CardRowGroup, cardRows, HeaderButton, Input, listName, Stepper, styles, useCardLayout } from '../../src/components/ui';
 import { ListControls, useFilteredRows } from '../../src/components/ListFilter';
 import type { RowAccess } from '../../src/filters';
@@ -365,6 +365,15 @@ export default function DeckDetail() {
       <MarkOwnedSheet
         status={marking ? slotStatus(deck, marking, cardCache, collection) : null}
         name={marking ? listName(cardCache[marking]?.name ?? '') : ''}
+        onChooseOther={
+          marking && cardCache[marking] && isActionPoint(cardCache[marking])
+            ? () => {
+                const slot = marking;
+                setMarking(null);
+                router.push(`/deck/ap?deckId=${deck.id}&standInFor=${slot}`);
+              }
+            : undefined
+        }
         onClose={() => setMarking(null)}
         onSubmit={(counts) => {
           const slot = marking!;

@@ -14,12 +14,15 @@ import { Button, CardImage, Stepper, styles as ui } from './ui';
 export function MarkOwnedSheet({
   status,
   name,
+  onChooseOther,
   onSubmit,
   onClose,
 }: {
   /** The deck card being marked (null: closed). */
   status: SlotStatus | null;
   name: string;
+  /** Action Points: opens the Add Action Points screen to pick other Action Points as stand-ins. */
+  onChooseOther?: () => void;
   onSubmit: (counts: Record<string, number>) => void;
   onClose: () => void;
 }) {
@@ -53,12 +56,23 @@ export function MarkOwnedSheet({
                 <CardImage card={c} width={56} />
                 <View style={{ flex: 1 }}>
                   <Text style={ui.name}>{printingLabel(c).replace(/\*/g, '★')}</Text>
-                  {c.id === status.slot.id ? <Text style={ui.muted}>The printing this deck asks for</Text> : <Text style={ui.muted}>Stands in until you get the deck's printing</Text>}
+                  {c.id === status.slot.id ? (
+                    <Text style={ui.muted}>The printing this deck asks for</Text>
+                  ) : (
+                    <Text style={ui.muted}>Stands in until you get the deck's printing</Text>
+                  )}
                 </View>
                 <Stepper value={n} onChange={(v) => v >= 0 && (v <= n || chosen < missing) && setCounts((p) => ({ ...p, [c.id]: v }))} />
               </View>
             );
           })}
+          {onChooseOther ? (
+            <View style={{ gap: 6, marginTop: 6 }}>
+              <Text style={ui.name}>Other Action Points</Text>
+              <Text style={ui.muted}>Any Action Point can stand in until you get this one. Pick them from every set, the same way as Add Action Points.</Text>
+              <Button title="Choose From All Action Points" kind="ghost" onPress={onChooseOther} />
+            </View>
+          ) : null}
         </ScrollView>
         <Button title={chosen ? `Mark ${chosen} As Owned` : 'Mark As Owned'} disabled={!chosen} onPress={() => onSubmit(counts)} />
         <Text style={[ui.muted, { textAlign: 'center' }]}>

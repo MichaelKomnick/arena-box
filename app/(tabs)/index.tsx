@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { CardSearch } from '../../src/components/CardSearch';
-import { Chip, Input, styles } from '../../src/components/ui';
+import { Input, Segmented, styles } from '../../src/components/ui';
 import { COLOR_SWATCH, seriesList } from '../../src/deck/catalog';
 import { useStore } from '../../src/store/useStore';
 import { openCard } from '../../src/cardSequence';
@@ -13,9 +13,16 @@ export default function SearchScreen() {
   const [tab, setTab] = useState<'cards' | 'sets'>('cards');
   return (
     <View style={styles.screen}>
-      <View style={{ flexDirection: 'row', paddingHorizontal: 12, paddingTop: 12 }}>
-        <Chip label="Cards" active={tab === 'cards'} onPress={() => setTab('cards')} />
-        <Chip label="Sets" active={tab === 'sets'} onPress={() => setTab('sets')} />
+      {/* Same full-width switch as the Collection tab's Binders | Lists. */}
+      <View style={{ paddingHorizontal: 12, paddingTop: 12 }}>
+        <Segmented
+          options={[
+            { key: 'cards', label: 'Cards' },
+            { key: 'sets', label: 'Sets' },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
       </View>
       {tab === 'cards' ? <CardSearch onPick={(c, results) => openCard(results.map((x) => x.id), results.indexOf(c))} /> : <SetList />}
     </View>

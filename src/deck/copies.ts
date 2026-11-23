@@ -9,7 +9,7 @@
  */
 import { shortNumber } from '../scan/parse';
 import type { Card, CollectionEntry, Deck } from '../types';
-import { printingGroups } from './catalog';
+import { isActionPoint, printingGroups } from './catalog';
 
 export const deckLocation = (deckId: string) => `deck:${deckId}`;
 export const isDeckLocation = (key: string) => key.startsWith('deck:');
@@ -91,6 +91,11 @@ export interface SlotStatus {
   notOwned: number;
   /** Owned per printing: in binders and in decks. */
   printings: { card: Card; inBinders: number; inDecks: number }[];
+  /**
+   * Other cards that can stand in for this slot, after its own printings: for an Action Point,
+   * any other Action Point you own, from any set (e.g. Denji's while you collect Power's).
+   */
+  others: { card: Card; inBinders: number; inDecks: number }[];
 }
 
 export function slotStatus(deck: Deck, slotId: string, cardCache: Record<string, Card>, collection: Record<string, CollectionEntry>): SlotStatus | null {
@@ -106,8 +111,16 @@ export function slotStatus(deck: Deck, slotId: string, cardCache: Record<string,
     inBinders: inBinders(collection, card.id).reduce((a, x) => a + x.n, 0),
     inDecks: inDecks(collection, card.id),
   }));
+  // Action Points: any other Action Point you own can stand in.
+  const own = new Set(printings.map((p) => p.card.id));
+  const others = isActionPoint(slot)
+    ? Object.keys(collection)
+        .filter((id) => !own.has(id) && cardCache[id] && isActionPoint(cardCache[id]))
+        .map((id) => ({ card: cardCache[id], inBinders: inBinders(collection, id).reduce((a, x) => a + x.n, 0), inDecks: inDecks(collection, id) }))
+        .filter((o) => o.inBinders + o.inDecks > 0)
+    : [];
   const availableExact = printings.find((p) => p.card.id === slotId)?.inBinders ?? 0;
-  const availableOther = printings.filter((p) => p.card.id !== slotId).reduce((a, p) => a + p.inBinders, 0);
+  const availableOther = [...printings.filter((p) => p.card.id !== slotId), ...others].reduce((a, p) => a + p.inBinders, 0);
   return {
     slot,
     needed,
@@ -119,6 +132,7 @@ export function slotStatus(deck: Deck, slotId: string, cardCache: Record<string,
     toCollect: Math.max(0, needed - exact - availableExact),
     notOwned: Math.max(0, needed - exact - standIns - availableExact - availableOther),
     printings,
+    others,
   };
 }
 
@@ -164,12 +178,14 @@ export interface PullChoice {
 
 /**
  * What a pull would take for a slot (any printing): the slot's own printing first, then the
- * others in order, up to what it still needs. choice: true when there's something to decide,
- * i.e. copies of more than one printing are available and more than the slot needs.
+ * others in order, up to what it still needs. choice: true when there's something to decide:
+ * copies of more than one printing are available and more than the slot needs, or the pull
+ * would use other Action Points as stand-ins.
  */
 export function defaultPull(st: SlotStatus): { picks: PullChoice[]; choice: boolean } {
   let want = Math.max(0, st.needed - st.inDeck);
-  const avail = [st.printings.find((p) => p.card.id === st.slot.id), ...st.printings.filter((p) => p.card.id !== st.slot.id)].filter(
+  // The slot's own printing, its other printings, then (Action Points) other Action Points.
+  const avail = [st.printings.find((p) => p.card.id === st.slot.id), ...st.printings.filter((p) => p.card.id !== st.slot.id), ...st.others].filter(
     (p): p is SlotStatus['printings'][number] => !!p && p.inBinders > 0
   );
   const total = avail.reduce((a, p) => a + p.inBinders, 0);
@@ -180,5 +196,7 @@ export function defaultPull(st: SlotStatus): { picks: PullChoice[]; choice: bool
     picks.push({ slot: st.slot.id, cardId: p.card.id, n });
     want -= n;
   }
-  return { picks, choice: avail.length > 1 && total > Math.max(0, st.needed - st.inDeck) };
+  // Other Action Points as stand-ins are always a choice (which set's art you play is yours to pick).
+  const otherIds = new Set(st.others.map((o) => o.card.id));
+  return { picks, choice: (avail.length > 1 && total > Math.max(0, st.needed - st.inDeck)) || picks.some((p) => otherIds.has(p.cardId)) };
 }

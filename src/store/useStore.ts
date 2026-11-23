@@ -710,8 +710,8 @@ export const useStore = create<State>()(
           const loc = deckLocation(deckId);
           // The slot's own printing first, then the others (regular first) as stand-ins.
           const order = opts.cardId
-            ? st.printings.filter((p) => p.card.id === opts.cardId)
-            : [...st.printings.filter((p) => p.card.id === slotId), ...(mode === 'any' ? st.printings.filter((p) => p.card.id !== slotId) : [])];
+            ? [...st.printings, ...st.others].filter((p) => p.card.id === opts.cardId)
+            : [...st.printings.filter((p) => p.card.id === slotId), ...(mode === 'any' ? [...st.printings.filter((p) => p.card.id !== slotId), ...st.others] : [])];
           let collection = s.collection;
           const pulledMap = { ...deck.pulled };
           for (const { card } of order) {
