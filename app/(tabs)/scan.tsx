@@ -549,7 +549,7 @@ export default function ScanScreen() {
                 contentContainerStyle={{ gap: 10 }}
                 renderItem={({ item, index }) => (
                   <Pressable onPress={() => (accept(item, pending.number, pending.matches), setPending(null), setScanning(true))} style={{ width: 92 }}>
-                    <CardImage card={item} width={92} zoom={false} />
+                    <CardImage card={item} width={92} />
                     {index === 0 ? <Text style={[s.small, { color: colors.good, fontWeight: '700' }]}>Best guess</Text> : null}
                     <Text style={s.small}>{item.name}</Text>
                     <Text style={[s.small, { color: colors.warn, fontWeight: '700' }]}>{printingLabel(item)}</Text>

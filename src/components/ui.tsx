@@ -6,7 +6,6 @@ import { Ionicons } from '@expo/vector-icons';
 import { useStore } from '../store/useStore';
 import { tidyText } from '../textFormat';
 import { shortNumber } from '../scan/parse';
-import { showCard } from './CardViewer';
 import type { Card } from '../types';
 
 export function Button({ title, onPress, kind = 'primary', style, disabled }: { title: string; onPress: () => void; kind?: 'primary' | 'ghost' | 'danger'; style?: ViewStyle; disabled?: boolean }) {
@@ -99,11 +98,11 @@ export function Stepper({ value, onChange, label }: { value: number; onChange: (
 }
 
 /**
- * A card picture. Tap it to open the full-screen viewer (zoom: false where a tap means
- * "pick this card"). If the picture can't load (offline, never cached), the card's name and
- * key details show in its place. large: TCGplayer's high-resolution image instead of 200 px.
+ * A card picture (no tap action of its own: tapping it does what tapping its row or tile does).
+ * If the picture can't load (offline, never cached), the card's name and key details show in its
+ * place. large: TCGplayer's high-resolution image instead of 200 px.
  */
-export function CardImage({ card, width, large, zoom = true }: { card?: Card; width: number; large?: boolean; zoom?: boolean }) {
+export function CardImage({ card, width, large }: { card?: Card; width: number; large?: boolean }) {
   const [failed, setFailed] = useState(false);
   const height = width * 1.4;
   let face: React.ReactNode;
@@ -115,19 +114,13 @@ export function CardImage({ card, width, large, zoom = true }: { card?: Card; wi
           {card?.name ?? '?'}
         </Text>
         {width >= 70 && a.energy != null ? <Text style={[styles.muted, { fontSize: 10 }]}>Cost {String(a.energy)}{a.bp != null ? ` · ${a.bp} BP` : ''}</Text> : null}
-        {width >= 70 ? <Text style={[styles.muted, { fontSize: 10 }]}>{zoom ? 'Tap for text' : ''}</Text> : null}
       </View>
     );
   } else {
     const uri = large ? card.imageUrl.replace('_200w', '_in_1000x1000') : card.imageUrl;
     face = <Image source={uri} style={{ width, height, borderRadius: 6 }} contentFit="cover" transition={150} onError={() => setFailed(true)} />;
   }
-  if (!zoom || !card) return <>{face}</>;
-  return (
-    <Pressable onPress={() => showCard(card.id)} hitSlop={4} accessibilityRole="imagebutton" accessibilityLabel={`Show ${card.name} full screen`}>
-      {face}
-    </Pressable>
-  );
+  return <>{face}</>;
 }
 
 /**
@@ -219,7 +212,6 @@ export function CardRowGroup<T>({ items, render }: { items: T[]; render: (item: 
  *   controls (gridRight if given, e.g. only − count +; null for none).
  *
  * left: a selection check or color bar (before the text in List, over the picture's edge in Grid).
- * imageZoom: true makes tapping the picture open the zoom viewer instead of doing what tapping
  * the row does.
  */
 export function CardRow({
@@ -233,12 +225,10 @@ export function CardRow({
   selected,
   detail,
   altPrintings = 0,
-  imageZoom = false,
 }: {
   card: Card;
   /** Regular Only lists: how many other printings the card has ("2 alternate printings · tap to see", in both layouts). */
   altPrintings?: number;
-  imageZoom?: boolean;
   /** Extra lines under the card's details, e.g. "2 alternate printings · tap to see". */
   detail?: React.ReactNode;
   /** Controls under the details, e.g. a stepper and an owned count. */
@@ -262,7 +252,7 @@ export function CardRow({
     return (
       <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={350} style={(st) => [{ borderRadius: 8, paddingBottom: 4 }, pressStyle(st)]}>
         <View>
-          <CardImage card={card} width={imageWidth} large zoom={imageZoom} />
+          <CardImage card={card} width={imageWidth} large />
           {left ? <View style={styles.gridLeft}>{left}</View> : null}
           {badge ? (
             <View style={[styles.badge, styles.gridBadge]}>
@@ -284,7 +274,7 @@ export function CardRow({
     <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={350} style={(st) => [styles.tile, pressStyle(st)]}>
       <View style={{ flexDirection: 'row', alignItems: 'stretch' }}>
         {left}
-        <CardImage card={card} width={ROW_IMAGE_WIDTH} zoom={imageZoom} />
+        <CardImage card={card} width={ROW_IMAGE_WIDTH} />
         <View style={{ flex: 1, marginLeft: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
             <Text style={[styles.name, { flex: 1 }]}>{listName(card.name)}</Text>
