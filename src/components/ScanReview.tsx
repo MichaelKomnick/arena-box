@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {FlatList, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { baseName, shortNumber } from '../scan/parse';
 import { printingLabel, variantScore } from '../scan/printings';
@@ -8,6 +8,7 @@ import { colors, formatPrice, priceText, marketValueText } from '../theme';
 import type { Card, Doubt, QueueItem } from '../types';
 import { BinderPicker } from './BinderPicker';
 import { Button, CardImage, CardRow, CardRowGroup, cardRows, LayoutToggle, Stepper, styles as ui, useCardLayout } from './ui';
+import { AppMenuHost, showMenu } from './AppMenu';
 
 
 /** Cards a scan could be: the scan's own matches, other printings, and same-name versions. */
@@ -182,7 +183,7 @@ export function ScanReview({
   const addLabel = `Add ${total} Card${total === 1 ? '' : 's'} To Binder`;
 
   function confirmClear() {
-    Alert.alert('Clear scanned cards?', `${total} scanned card${total === 1 ? '' : 's'} will be discarded. Nothing in your collection changes.`, [
+    showMenu('Clear scanned cards?', `${total} scanned card${total === 1 ? '' : 's'} will be discarded. Nothing in your collection changes.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', style: 'destructive', onPress: () => (clearQueue(), setOpen(false)) },
     ]);
@@ -279,6 +280,8 @@ export function ScanReview({
           ) : null}
         </SafeAreaView>
         {open && editor}
+        {/* Menus opened while this sheet is up (e.g. Clear) appear inside it. */}
+        {open && <AppMenuHost />}
         {open && <BinderPicker visible={picking} title={`Add ${total} card${total === 1 ? '' : 's'} to…`} onPick={addTo} onClose={() => setPicking(false)} />}
       </Modal>
     </View>

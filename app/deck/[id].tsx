@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import {FlatList, Pressable, Share, StyleSheet, Text, View} from 'react-native';
 import { DeckSetup } from '../../src/components/DeckSetup';
 import { NamePrompt } from '../../src/components/NamePrompt';
 import { COLOR_SWATCH, isActionPoint, seriesList } from '../../src/deck/catalog';
@@ -9,17 +9,18 @@ import { ListControls, useFilteredRows } from '../../src/components/ListFilter';
 import type { RowAccess } from '../../src/filters';
 import type { Card } from '../../src/types';
 import { analyzeDeck, DECK_SIZE, deckToText } from '../../src/deck/validate';
-import { deckSlots, deckSummary, defaultPull, PullChoice, slotStatus } from '../../src/deck/copies';
+import { deckSlots, deckSummary, defaultPull, PullChoice, returnPlan, slotStatus } from '../../src/deck/copies';
 import { PullItem, PullSheet } from '../../src/components/PullSheet';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { printingLabel } from '../../src/scan/printings';
 import { compareCards } from '../../src/scan/parse';
-import { ACTION_POINTS_PER_DECK, recordAs, useStore } from '../../src/store/useStore';
+import { ACTION_POINTS_PER_DECK, DEFAULT_BINDER_ID, recordAs, useStore } from '../../src/store/useStore';
 import { MarkOwnedSheet } from '../../src/components/MarkOwnedSheet';
 import { openCard } from '../../src/cardSequence';
 import { addCardToDeck } from '../../src/deck/addCard';
 import { TriggerCounter } from '../../src/components/TriggerCounter';
 import { colors, formatPrice, marketValueText } from '../../src/theme';
+import { showMenu } from '../../src/components/AppMenu';
 
 /** How the filters read a deck row. */
 const ACCESS: RowAccess<{ card: Card; n: number }> = { card: (r) => r.card };
@@ -89,7 +90,7 @@ export default function DeckDetail() {
     const name = listName(st.slot.name);
     if (pullMode === 'exact') {
       if (st.availableExact) return pullToDeck(deck!.id, slotId);
-      return Alert.alert(`No ${printingName(st.slot)} to pull`, `You don't have a spare ${name} ${printingName(st.slot)}. Pull other printings as stand-ins until you get it?`, [
+      return showMenu(`No ${printingName(st.slot)} to pull`, `You don't have a spare ${name} ${printingName(st.slot)}. Pull other printings as stand-ins until you get it?`, [
         { text: 'Pull Stand-Ins', onPress: () => pullWithChoice([slotId]) },
         { text: 'Cancel', style: 'cancel' },
       ]);
@@ -125,14 +126,17 @@ export default function DeckDetail() {
    * to another binder, or out of the collection (sold, lost). Stand-ins come out first.
    */
   function returnCopies(slotId: string | null, n: number | null, title: string, message: string, onDone?: () => void) {
-    Alert.alert(title, message, [
+    // Where "Return To Their Binders" sends them: each copy's binder, or Unsorted if it's gone.
+    const plan = returnPlan(deck!, slotId, n, new Set(binders.map((b) => b.id)), DEFAULT_BINDER_ID);
+    const where = [...plan].map(([b, k]) => `${binders.find((x) => x.id === b)?.name ?? 'Unsorted'} ×${k}`).join(' · ');
+    showMenu(title, where ? `${message}\n\nTo their binders: ${where}` : message, [
       { text: 'Return To Their Binders', onPress: () => (returnFromDeck(deck!.id, slotId, n), onDone?.()) },
       { text: 'Choose Another Binder', onPress: () => setPicker({ title: 'Return to…', onPick: (b) => (returnFromDeck(deck!.id, slotId, n, { binderId: b }), onDone?.()) }) },
       {
         text: 'Remove From Collection',
         style: 'destructive',
         onPress: () =>
-          Alert.alert('Remove from your collection?', 'For cards you sold, traded or lost. You can undo this from History.', [
+          showMenu('Remove from your collection?', 'For cards you sold, traded or lost. You can undo this from History.', [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Remove From Collection', style: 'destructive', onPress: () => (returnFromDeck(deck!.id, slotId, n, { remove: true }), onDone?.()) },
           ]),
@@ -147,14 +151,16 @@ export default function DeckDetail() {
       const copies = Object.values(deck!.pulled ?? {}).reduce((a, b) => a + b, 0);
       const what = `${copies} card${copies === 1 ? '' : 's'}`;
       const done = () => router.back();
-      return Alert.alert(`Delete "${deck!.name}"?`, `It holds ${what}. What should happen to them?`, [
+      const plan = returnPlan(deck!, null, null, new Set(binders.map((b) => b.id)), DEFAULT_BINDER_ID);
+      const where = [...plan].map(([b, k]) => `${binders.find((x) => x.id === b)?.name ?? 'Unsorted'} ×${k}`).join(' · ');
+      return showMenu(`Delete "${deck!.name}"?`, `It holds ${what}. What should happen to them?\n\nTo their binders: ${where}`, [
         { text: 'Return Cards To Their Binders', onPress: () => (deleteDeck(deck!.id), done()) },
         { text: 'Move Cards To Another Binder', onPress: () => setPicker({ title: `Move ${what} to…`, onPick: (b) => (deleteDeck(deck!.id, { moveTo: b }), done()) }) },
         {
           text: 'Delete Deck And Cards',
           style: 'destructive',
           onPress: () =>
-            Alert.alert('Delete the cards too?', `${what} will be removed from your collection along with "${deck!.name}". You can undo this from History.`, [
+            showMenu('Delete the cards too?', `${what} will be removed from your collection along with "${deck!.name}". You can undo this from History.`, [
               { text: 'Cancel', style: 'cancel' },
               { text: 'Delete Deck And Cards', style: 'destructive', onPress: () => (deleteDeck(deck!.id, { deleteCards: true }), done()) },
             ]),
@@ -162,7 +168,7 @@ export default function DeckDetail() {
         { text: 'Cancel', style: 'cancel' },
       ]);
     }
-    Alert.alert('Delete deck?', `${deck!.name}\n\nYou can undo this from History.`, [
+    showMenu('Delete deck?', `${deck!.name}\n\nYou can undo this from History.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: () => (deleteDeck(deck!.id), router.back()) },
     ]);
@@ -170,7 +176,7 @@ export default function DeckDetail() {
 
   /**
    * A deck card or Action Point: how many the deck needs (stepper), how many are in it (and
-   * stand-ins), what you own of each printing, and Pull / Swap In / Mark As Owned / Return.
+   * stand-ins), what you own of each printing, and Pull / Swap In / Mark As Owned / Return To Collection.
    * Same in List and Grid.
    */
   function slotRow(card: Card, needed: number, kind: 'card' | 'ap', ids: string[]) {
@@ -191,7 +197,7 @@ export default function DeckDetail() {
           if (kind === 'ap') addActionPoint(deck!.id, card.id, v - needed);
           else addCardToDeck(deck!.id, card.id, v - needed); // never past 4 of the card number
           // Fewer needed than are in the deck: offer to put the extra copies back.
-          if (st && v < st.inDeck) returnCopies(card.id, st.inDeck - v, `Return ${st.inDeck - v} ${name}?`, `The deck now needs ${v} but has ${st.inDeck} in it.`);
+          if (st && v < st.inDeck) returnCopies(card.id, st.inDeck - v, `Return ${st.inDeck - v} ${name} to your collection?`, `The deck now needs ${v} but has ${st.inDeck} in it.`);
         }}
       />
     );
@@ -208,7 +214,7 @@ export default function DeckDetail() {
                 {canPull > 0 ? <Action label={`Pull ${canPull}`} onPress={() => pull(card.id)} /> : null}
                 {st.standIns && st.availableExact ? <Action label={`Swap In 1 ${printingName(st.slot)}`} onPress={() => swapInExact(deck!.id, card.id)} /> : null}
                 {st.inDeck < st.needed ? <Action label="Mark As Owned" onPress={() => markOwned(card.id)} /> : null}
-                {st.inDeck > 0 ? <Action label="Return" onPress={() => returnCopies(card.id, st.inDeck, `Return ${name}?`, `${st.inDeck} in this deck.`)} /> : null}
+                {st.inDeck > 0 ? <Action label="Return To Collection" onPress={() => returnCopies(card.id, st.inDeck, `Return ${name} to your collection?`, `${st.inDeck} in this deck.`)} /> : null}
               </View>
             </View>
           ) : null
@@ -220,12 +226,12 @@ export default function DeckDetail() {
 
   /** Deck settings, behind the header's Edit button so they can't be changed by accident. */
   function openSettings() {
-    Alert.alert(deck!.name, undefined, [
+    showMenu('', undefined, [ // no title: the deck's name is in the header behind
       { text: 'Change Name', onPress: () => setRenaming(true) },
       { text: 'Change Set And Colors', onPress: () => setEditingSetup(true) },
       ...(canPullAll ? [{ text: `Pull All Available (${canPullAll})`, onPress: () => pullWithChoice(deckSlots(deck!)) }] : []),
       ...(held > 0
-        ? [{ text: 'Return All To Binders', onPress: () => returnCopies(null, null, 'Return every card in this deck?', 'They go back to the binders they came from, or wherever you choose.', () => {}) }]
+        ? [{ text: 'Return All To Collection', onPress: () => returnCopies(null, null, 'Return every card in this deck to your collection?', 'They go back to the binders they came from, or wherever you choose.', () => {}) }]
         : []),
       {
         text: pullMode === 'any' ? 'Pull Exact Printings Only' : 'Pull Any Printing',
@@ -406,7 +412,7 @@ const s = StyleSheet.create({
 /** A printing's short name for deck lines: "Regular", "SR★★", "Box Topper Foil". */
 const printingName = (c: Card) => printingLabel(c).replace(/\*/g, '★');
 
-/** A small text action under a deck card (Pull 2, Swap In, Mark As Owned, Return). */
+/** A small text action under a deck card (Pull 2, Swap In, Mark As Owned, Return To Collection). */
 function Action({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button">

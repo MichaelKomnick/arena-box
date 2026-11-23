@@ -1,11 +1,12 @@
 import { router, Stack } from 'expo-router';
 import React, { useMemo } from 'react';
-import { Alert, Pressable, SectionList, Text, View } from 'react-native';
+import {Pressable, SectionList, Text, View} from 'react-native';
 import { CardRow, CardRowGroup, cardRows, HeaderButton, LayoutToggle, styles, useCardLayout } from '../src/components/ui';
 import { useStore } from '../src/store/useStore';
 import { openCard } from '../src/cardSequence';
 import { colors, formatPrice } from '../src/theme';
 import { byDay, timeLabel } from '../src/time';
+import { showMenu } from '../src/components/AppMenu';
 
 /** Every scan, newest first, grouped by day. */
 export default function ScanHistoryScreen() {
@@ -24,7 +25,7 @@ export default function ScanHistoryScreen() {
   );
 
   function confirmClear() {
-    Alert.alert('Clear scan history?', 'This only removes the history list. Cards in your collection and review list stay.', [
+    showMenu('Clear scan history?', 'This only removes the history list. Cards in your collection and review list stay.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', style: 'destructive', onPress: clearScanHistory },
     ]);

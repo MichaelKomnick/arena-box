@@ -1,11 +1,12 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo } from 'react';
-import { Alert, Pressable, SectionList, Text, View } from 'react-native';
+import {Pressable, SectionList, Text, View} from 'react-native';
 import { CardImage, HeaderButton, styles } from '../../src/components/ui';
 import { HISTORY_DAYS, HistoryEntry, touchesBinder, touchesDeck } from '../../src/store/history';
 import { useStore } from '../../src/store/useStore';
 import { colors } from '../../src/theme';
 import { byDay, timeLabel } from '../../src/time';
+import { showMenu } from '../../src/components/AppMenu';
 
 /**
  * Change history, newest first, grouped by day (same layout as Scan History). Everything, or
@@ -28,7 +29,7 @@ export default function HistoryScreen() {
   const filtered = !!(binderId || deckId);
 
   function confirmClear() {
-    Alert.alert('Clear change history?', "This only removes the history list. Your cards and decks stay as they are, but these changes can't be undone anymore.", [
+    showMenu('Clear change history?', "This only removes the history list. Your cards and decks stay as they are, but these changes can't be undone anymore.", [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', style: 'destructive', onPress: clearChangeHistory },
     ]);

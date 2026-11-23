@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, Text, View } from 'react-native';
+import {ActivityIndicator, Pressable, Text, View} from 'react-native';
 import { syncCatalog } from '../catalog/sync';
 import { useStore } from '../store/useStore';
 import { timeAgo } from '../time';
 import { colors } from '../theme';
 import { styles } from './ui';
+import { showMenu } from './AppMenu';
 
 /**
  * "Prices updated 3 h ago · Check For New Prices" for a group of cards (a binder or the
@@ -34,7 +35,7 @@ export function PriceStatus({ cardIds }: { cardIds: string[] }) {
     await syncCatalog(true);
     setBusy(false);
     const { pricesHash, syncStatus } = useStore.getState();
-    Alert.alert(
+    showMenu(
       'Prices',
       pricesHash !== before
         ? 'Prices updated to the latest from TCGplayer.'

@@ -200,3 +200,25 @@ export function defaultPull(st: SlotStatus): { picks: PullChoice[]; choice: bool
   const otherIds = new Set(st.others.map((o) => o.card.id));
   return { picks, choice: (avail.length > 1 && total > Math.max(0, st.needed - st.inDeck)) || picks.some((p) => otherIds.has(p.cardId)) };
 }
+
+/**
+ * Where copies taken out of a deck would go by default ("Return To Their Binders"), in the same
+ * order returnFromDeck uses (stand-ins first): each copy's origin binder, or Unsorted when that
+ * binder was deleted or the copy was marked owned straight into the deck. slotId null: every
+ * slot; n null: all. Returns binder id -> copies.
+ */
+export function returnPlan(deck: Deck, slotId: string | null, n: number | null, binderIds: Set<string>, unsortedId: string): Map<string, number> {
+  const out = new Map<string, number>();
+  let want = n ?? Infinity;
+  const entries = pulledEntries(deck)
+    .filter((p) => slotId == null || p.slot === slotId)
+    .sort((a, b) => Number(a.cardId === a.slot) - Number(b.cardId === b.slot));
+  for (const p of entries) {
+    if (want <= 0) break;
+    const k = Math.min(want, p.n);
+    const to = p.from && binderIds.has(p.from) ? p.from : unsortedId;
+    out.set(to, (out.get(to) ?? 0) + k);
+    want -= k;
+  }
+  return out;
+}

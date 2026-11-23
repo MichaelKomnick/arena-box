@@ -125,9 +125,10 @@ function ListsView() {
   const printings = useMemo(() => missingPrintings(decks, cardCache, collection), [decks, cardCache, collection]);
   const short = (rows: { have: number; needed: number }[]) => rows.reduce((a, r) => a + r.needed - r.have, 0);
 
-  const Row = ({ glyph, title, line, onPress }: { glyph: string; title: string; line: string; onPress: () => void }) => (
+  const Row = ({ glyph, glyphColor, title, line, onPress }: { glyph: string; glyphColor?: string; title: string; line: string; onPress: () => void }) => (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.row, { paddingVertical: 14 }, pressed && { backgroundColor: colors.surface2 }]}>
-      <Text style={{ fontSize: 22, marginRight: 12 }}>{glyph}</Text>
+      {/* Text glyphs need a color on the dark background (emoji like 📋 bring their own). */}
+      <Text style={{ fontSize: 22, marginRight: 12, width: 28, textAlign: 'center', color: glyphColor ?? colors.text }}>{glyph}</Text>
       <View style={{ flex: 1 }}>
         <Text style={styles.name}>{title}</Text>
         <Text style={styles.muted}>{line}</Text>
@@ -150,12 +151,14 @@ function ListsView() {
           </View>
           <Row
             glyph="⚠"
+            glyphColor={colors.bad}
             title="Missing Cards"
             line={cards.length ? `${cards.length} card${cards.length === 1 ? '' : 's'} · ${short(cards)} copies short · updates with your decks` : 'Nothing missing · updates with your decks'}
             onPress={() => router.push('/list/missing-cards')}
           />
           <Row
             glyph="★"
+            glyphColor={colors.warn}
             title="Missing Alternate Printings"
             line={printings.length ? `${printings.length} printing${printings.length === 1 ? '' : 's'} · ${short(printings)} copies short · updates with your decks` : 'Nothing missing · updates with your decks'}
             onPress={() => router.push('/list/missing-printings')}

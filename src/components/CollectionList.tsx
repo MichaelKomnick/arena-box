@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
 import { BinderPicker } from './BinderPicker';
 import { DEFAULT_BINDER_ID, useStore } from '../store/useStore';
 import { deckIdOf, isDeckLocation } from '../deck/copies';
@@ -11,6 +11,7 @@ import { PriceStatus } from './PriceStatus';
 import { Button, CardRow, CardRowGroup, cardRows, Input, styles, useCardLayout } from './ui';
 import { ListControls, useFilteredRows } from './ListFilter';
 import type { RowAccess } from '../filters';
+import { showMenu } from './AppMenu';
 
 
 interface Row {
@@ -90,7 +91,7 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
   function confirmDelete() {
     if (!selected?.size) return;
     const what = `${plural(selected.size, 'card')} (${plural(selectedCopies, 'copy').replace('copys', 'copies')})`;
-    Alert.alert(
+    showMenu(
       binderId ? `Remove from ${binderName(binderId)}?` : 'Delete from your collection?',
       binderId
         ? `${what} will be removed from this binder and your collection. You can undo this from History.`
@@ -120,7 +121,7 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
     const apply = (bid: string) => {
       const left = (collection[row.card.id]?.binders[bid]?.qty ?? 0) + (collection[row.card.id]?.binders[bid]?.foilQty ?? 0);
       if (delta < 0 && left <= 1) {
-        Alert.alert(`Remove ${row.card.name}?`, `That was the last copy in ${binderName(bid)}.`, [
+        showMenu(`Remove ${row.card.name}?`, `That was the last copy in ${binderName(bid)}.`, [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Remove', style: 'destructive', onPress: () => adjustCopies(row.card.id, bid, -1) },
         ]);
@@ -131,10 +132,10 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
     const holding = Object.keys(collection[row.card.id]?.binders ?? {}).filter((b) => !isDeckLocation(b));
     if (!holding.length) {
       if (delta > 0) return apply(DEFAULT_BINDER_ID);
-      return Alert.alert('In a deck', `Every ${row.card.name} you own is in a deck. Return it from the deck to change it here.`);
+      return showMenu('In a deck', `Every ${row.card.name} you own is in a deck. Return it from the deck to change it here.`);
     }
     if (holding.length === 1) return apply(holding[0]);
-    Alert.alert(delta > 0 ? 'Add a copy to which binder?' : 'Remove a copy from which binder?', row.card.name, [
+    showMenu(delta > 0 ? 'Add a copy to which binder?' : 'Remove a copy from which binder?', row.card.name, [
       ...holding.map((bid) => ({ text: `${binderName(bid)} (${(collection[row.card.id]?.binders[bid]?.qty ?? 0) + (collection[row.card.id]?.binders[bid]?.foilQty ?? 0)})`, onPress: () => apply(bid) })),
       { text: 'Cancel', style: 'cancel' as const },
     ]);

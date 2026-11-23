@@ -2,12 +2,13 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import React from 'react';
-import { ActivityIndicator, Alert, Linking, ScrollView, Switch, Text, View } from 'react-native';
+import {ActivityIndicator, Linking, ScrollView, Switch, Text, View} from 'react-native';
 import { catalogProgress, parseSourceTime, syncCatalog } from '../../src/catalog/sync';
 import { Button, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
 import { colors } from '../../src/theme';
 import { timeAgo } from '../../src/time';
+import { showMenu } from '../../src/components/AppMenu';
 
 export default function SettingsScreen() {
   const importData = useStore((s) => s.importData);
@@ -36,9 +37,9 @@ export default function SettingsScreen() {
     try {
       importData(await FileSystem.readAsStringAsync(res.assets[0].uri));
       void syncCatalog(true); // moves an older backup's cards to the current card IDs
-      Alert.alert('Imported', 'Collection, binders and decks restored from backup.');
+      showMenu('Imported', 'Collection, binders and decks restored from backup.');
     } catch (e) {
-      Alert.alert('Import failed', String(e));
+      showMenu('Import failed', String(e));
     }
   }
 

@@ -6,6 +6,7 @@ import { syncCatalog } from '../src/catalog/sync';
 import { useStore } from '../src/store/useStore';
 import { colors } from '../src/theme';
 import { StackHeader } from '../src/components/BackHeader';
+import { AppMenuHost } from '../src/components/AppMenu';
 
 /** Sync the card catalog when the app opens or comes back to the foreground. */
 function useCatalogSync() {
@@ -51,6 +52,8 @@ export default function RootLayout() {
         <Stack.Screen name="deck/add" options={{ title: 'Add Cards' }} />
         <Stack.Screen name="deck/ap" options={{ title: 'Add Action Points' }} />
       </Stack>
+      {/* The app's themed menus and dialogs (showMenu) appear here. */}
+      <AppMenuHost />
     </>
   );
 }
