@@ -51,9 +51,10 @@ export function PullSheet({ items, onSubmit, onClose }: { items: PullItem[] | nu
         <ScrollView contentContainerStyle={{ gap: 18, paddingVertical: 4 }}>
           {items.map((it) => {
             const want = Math.max(0, it.status.needed - it.status.inDeck);
-            const chosen = it.status.printings.reduce((a, p) => a + (counts[`${it.status.slot.id}|${p.card.id}`] ?? 0), 0);
+            const chosen = [...it.status.printings, ...it.status.others].reduce((a, p) => a + (counts[`${it.status.slot.id}|${p.card.id}`] ?? 0), 0);
             // The deck's own printing first, then the others; only printings in your binders.
-            const rows = [it.status.printings.find((p) => p.card.id === it.status.slot.id), ...it.status.printings.filter((p) => p.card.id !== it.status.slot.id)].filter(
+            // Action Points: your other Action Points can stand in too.
+            const rows = [it.status.printings.find((p) => p.card.id === it.status.slot.id), ...it.status.printings.filter((p) => p.card.id !== it.status.slot.id), ...it.status.others].filter(
               (p): p is SlotStatus['printings'][number] => !!p && p.inBinders > 0
             );
             return (
@@ -68,7 +69,7 @@ export function PullSheet({ items, onSubmit, onClose }: { items: PullItem[] | nu
                     <View key={key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 12, padding: 10 }}>
                       <CardImage card={p.card} width={56} />
                       <View style={{ flex: 1 }}>
-                        <Text style={ui.name}>{printingLabel(p.card).replace(/\*/g, '★')}</Text>
+                        <Text style={ui.name}>{it.status.others.includes(p) ? p.card.name : printingLabel(p.card).replace(/\*/g, '★')}</Text>
                         <Text style={ui.muted}>
                           {p.inBinders} in your binders{p.card.id === it.status.slot.id ? " · the deck's printing" : ''}
                         </Text>
