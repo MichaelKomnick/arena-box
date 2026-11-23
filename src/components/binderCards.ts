@@ -1,6 +1,7 @@
-import { Alert } from 'react-native';
+
 import { DEFAULT_BINDER_ID } from '../store/useStore';
 import type { CollectionEntry } from '../types';
+import { showMenu } from './AppMenu';
 
 /** What happens to a binder's cards when the binder goes away. */
 export interface BinderCardsChoice {
@@ -41,7 +42,7 @@ export function askAboutBinderCards({
   onChoose: (choice: BinderCardsChoice) => void;
   onPickOther: () => void;
 }) {
-  Alert.alert(title, `It holds ${what}. What should happen to them?`, [
+  showMenu(title, `It holds ${what}. What should happen to them?`, [
     { text: 'Move Cards To Unsorted', onPress: () => onChoose({ moveTo: DEFAULT_BINDER_ID }) },
     { text: 'Move Cards To Another Binder', onPress: onPickOther },
     {
@@ -49,7 +50,7 @@ export function askAboutBinderCards({
       style: 'destructive',
       // Removing cards is a big change, so confirm once more (it can be undone from History).
       onPress: () =>
-        Alert.alert('Delete the cards too?', `${what} will be removed from your collection along with "${binderName}". You can undo this from History.`, [
+        showMenu('Delete the cards too?', `${what} will be removed from your collection along with "${binderName}". You can undo this from History.`, [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Delete Binder And Cards', style: 'destructive', onPress: () => onChoose({ deleteCards: true }) },
         ]),

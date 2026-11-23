@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Alert, SectionList, Text, View } from 'react-native';
+import {SectionList, Text, View} from 'react-native';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { askAboutBinderCards, BinderCardsChoice, binderContents } from '../../src/components/binderCards';
 import { Button, CardRow, CardRowGroup, cardRows, LayoutToggle, styles, useCardLayout } from '../../src/components/ui';
@@ -11,6 +11,7 @@ import { deckIdOf, isDeckLocation } from '../../src/deck/copies';
 import { colors } from '../../src/theme';
 import { dayLabel, timeLabel } from '../../src/time';
 import type { Card } from '../../src/types';
+import { showMenu } from '../../src/components/AppMenu';
 
 type Item =
   | { kind: 'text'; key: string; text: string }
@@ -82,8 +83,8 @@ export default function HistoryEntryScreen() {
 
   function undo(binderCards?: BinderCardsChoice) {
     const r = undoChange(entry!.id, binderCards);
-    if (!r.done) Alert.alert("Couldn't undo", r.problems.join('\n'));
-    else if (r.problems.length) Alert.alert('Undone, with exceptions', r.problems.join('\n'));
+    if (!r.done) showMenu("Couldn't undo", r.problems.join('\n'));
+    else if (r.problems.length) showMenu('Undone, with exceptions', r.problems.join('\n'));
   }
 
   function confirmUndo() {
@@ -102,7 +103,7 @@ export default function HistoryEntryScreen() {
         onPickOther: () => setMovingOut({ id: created.id, name, what: held.what }),
       });
     }
-    Alert.alert('Undo this change?', entry!.title, [
+    showMenu('Undo this change?', entry!.title, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Undo', onPress: () => undo() },
     ]);

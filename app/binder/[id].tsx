@@ -2,11 +2,12 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { askAboutBinderCards, binderContents } from '../../src/components/binderCards';
-import { Alert, Text, View } from 'react-native';
+import {Text, View} from 'react-native';
 import { CollectionList } from '../../src/components/CollectionList';
 import { NamePrompt } from '../../src/components/NamePrompt';
 import { HistoryButton, SettingsButton, styles } from '../../src/components/ui';
 import { DEFAULT_BINDER_ID, useStore } from '../../src/store/useStore';
+import { showMenu } from '../../src/components/AppMenu';
 
 /** One binder's cards, or every card when id is "all". */
 export default function BinderScreen() {
@@ -41,7 +42,7 @@ export default function BinderScreen() {
 
   function confirmDelete() {
     if (!cardCount) {
-      return Alert.alert(`Delete "${binder!.name}"?`, 'This binder is empty.', [
+      return showMenu(`Delete "${binder!.name}"?`, 'This binder is empty.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete Binder', style: 'destructive', onPress: () => finish() },
       ]);
@@ -57,7 +58,7 @@ export default function BinderScreen() {
 
   /** Binder settings, behind the header's Edit button (same as a deck's). Unsorted can't be deleted. */
   function openSettings() {
-    Alert.alert(binder!.name, undefined, [
+    showMenu('', undefined, [ // no title: the binder's name is in the header behind
       { text: 'Change Name', onPress: () => setRenaming(true) },
       { text: 'View History', onPress: () => router.push(`/history?binderId=${binder!.id}`) },
       ...(isDefault ? [] : [{ text: 'Delete Binder', style: 'destructive' as const, onPress: confirmDelete }]),

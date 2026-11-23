@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import { DETAIL_LABELS, detailText } from '../../src/catalog/sync';
 import { printingLabel } from '../../src/scan/printings';
 import { BinderPicker } from '../../src/components/BinderPicker';
@@ -17,6 +17,7 @@ import { CardPager } from '../../src/components/CardPager';
 import { colors, formatPrice } from '../../src/theme';
 import { timeAgo } from '../../src/time';
 import { tidyText } from '../../src/textFormat';
+import { showMenu } from '../../src/components/AppMenu';
 
 /**
  * A card's page. Opened from a list (see openCard), it swipes to the previous card (left) and the
@@ -86,16 +87,16 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
 
   /** Add one copy of the printing on screen to one of your lists. */
   function pickList() {
-    if (!lists.length) return Alert.alert('No lists yet', 'Make one on the Collection tab: Lists → New List.');
-    Alert.alert('Add to list', `${card.name}\n(lists don't count toward your collection)`, [
+    if (!lists.length) return showMenu('No lists yet', 'Make one on the Collection tab: Lists → New List.');
+    showMenu('Add to list', `${card.name}\n(lists don't count toward your collection)`, [
       ...lists.slice(0, 8).map((l) => ({ text: `${l.name} (${l.cards[card.id] ?? 0})`, onPress: () => addToList(l.id, card.id, 1) })),
       { text: 'Cancel', style: 'cancel' as const },
     ]);
   }
 
   function pickDeck() {
-    if (!decks.length) return Alert.alert('No decks yet', 'Create a deck in the Decks tab first.');
-    Alert.alert(
+    if (!decks.length) return showMenu('No decks yet', 'Create a deck in the Decks tab first.');
+    showMenu(
       'Add to deck',
       card.name,
       [

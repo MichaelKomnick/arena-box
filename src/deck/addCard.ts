@@ -1,8 +1,9 @@
-import { Alert } from 'react-native';
+
 import { useStore } from '../store/useStore';
 import { listName } from '../components/ui';
 import { MAX_COPIES } from './validate';
 import { addBlockedBy, TRIGGER_LIMIT, triggerCounts } from './rules';
+import { showMenu } from '../components/AppMenu';
 
 /**
  * Add (or remove) copies of a card in a deck from any screen. The store refuses to go past 4
@@ -20,9 +21,9 @@ export function addCardToDeck(deckId: string, cardId: string, delta: number) {
     const after = useStore.getState().decks.find((d) => d.id === deckId)?.cards ?? deck.cards;
     const why = addBlockedBy(after, s.cardCache, cardId);
     if (why === 'copies') {
-      Alert.alert(`${MAX_COPIES} copies already`, `${name}: a deck can have at most ${MAX_COPIES} copies of a card, counting every printing of it.`);
+      showMenu(`${MAX_COPIES} copies already`, `${name}: a deck can have at most ${MAX_COPIES} copies of a card, counting every printing of it.`);
     } else if (why) {
-      Alert.alert(
+      showMenu(
         `${TRIGGER_LIMIT} ${why} triggers already`,
         `A deck can have at most ${TRIGGER_LIMIT} cards with the ${why} trigger, and "${deck.name}" has ${triggerCounts(after, s.cardCache)[why]}. To add ${name}, remove one of the deck's other ${why} trigger cards first.`
       );

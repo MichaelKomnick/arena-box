@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Alert, FlatList, Text, View } from 'react-native';
+import {FlatList, Text, View} from 'react-native';
 import { openCard } from '../../src/cardSequence';
 import { ListControls, useFilteredRows } from '../../src/components/ListFilter';
 import { NamePrompt } from '../../src/components/NamePrompt';
@@ -10,6 +10,7 @@ import { joinNames, missingCards, missingPrintings } from '../../src/lists/missi
 import { useStore } from '../../src/store/useStore';
 import { colors } from '../../src/theme';
 import type { Card } from '../../src/types';
+import { showMenu } from '../../src/components/AppMenu';
 
 type Row = { card: Card; have?: number; needed?: number; decks?: string[]; n?: number };
 const ACCESS: RowAccess<Row> = { card: (r) => r.card };
@@ -50,13 +51,13 @@ export default function ListScreen() {
   const title = auto?.title ?? own!.name;
 
   function openSettings() {
-    Alert.alert(own!.name, undefined, [
+    showMenu('', undefined, [ // no title: the list's name is in the header behind
       { text: 'Change Name', onPress: () => setRenaming(true) },
       {
         text: 'Delete List',
         style: 'destructive',
         onPress: () =>
-          Alert.alert(`Delete "${own!.name}"?`, "Only the list goes; your collection and decks don't change.", [
+          showMenu(`Delete "${own!.name}"?`, "Only the list goes; your collection and decks don't change.", [
             { text: 'Cancel', style: 'cancel' },
             { text: 'Delete List', style: 'destructive', onPress: () => (deleteList(own!.id), router.back()) },
           ]),

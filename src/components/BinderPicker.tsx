@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { sheetBottom } from './AppMenu';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 import { Button, Input, styles } from './ui';
@@ -34,6 +35,7 @@ export function BinderPicker({
   onPick: (binderId: string) => void;
   onClose: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const binders = useStore((s) => s.binders);
   const createBinder = useStore((s) => s.createBinder);
   const counts = useBinderCounts();
@@ -59,7 +61,8 @@ export function BinderPicker({
     <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
       <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} onPress={close} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <SafeAreaView edges={['bottom']} style={{ backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: 520 }}>
+        {/* Same fixed bottom space as the app's menus (insets read outside the Modal). */}
+        <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: 520, paddingBottom: sheetBottom(insets.bottom) }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, paddingBottom: 8 }}>
             <Text style={[styles.h2, { flex: 1 }]}>{naming ? 'New binder' : title}</Text>
             <Pressable onPress={close} hitSlop={10}>
@@ -94,7 +97,7 @@ export function BinderPicker({
             }
           />
           )}
-        </SafeAreaView>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
