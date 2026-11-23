@@ -25,7 +25,11 @@ export interface CardFilter {
   /** 'only': cards with a Raid ability; 'none': cards without one; null: either. */
   raid: RaidFilter;
   triggers: string[];
+  /** Base rarity ("SR" covers SR★ and SR★★; the stars are Art Type). */
+  rarities: string[];
   art: string[];
+  /** Browsing lists: one row per card (its regular printing) instead of every printing; hides Art Type. Off by default. */
+  regularOnly: boolean;
   sort: SortKey;
   /** Flip the sort's usual direction. */
   reverse: boolean;
@@ -40,7 +44,9 @@ export const EMPTY_FILTER: CardFilter = {
   types: [],
   raid: null,
   triggers: [],
+  rarities: [],
   art: [],
+  regularOnly: false,
   sort: 'name',
   reverse: false,
 };
@@ -57,9 +63,32 @@ export const SORTS: { key: SortKey; label: string; desc?: boolean; low: string; 
   { key: 'recent', label: 'Recently Added', desc: true, low: 'Oldest First', high: 'Newest First' },
 ];
 
+/** Lists that start differently from EMPTY_FILTER: Add Cards lists one row per card (Regular Only). */
+export const LIST_DEFAULTS: Record<string, Partial<CardFilter>> = { addCards: { regularOnly: true } };
+/** A list's filters with nothing chosen yet. */
+export const listDefault = (list: string): CardFilter => ({ ...EMPTY_FILTER, ...LIST_DEFAULTS[list] });
+
+/** How many filters differ from the list's defaults (the sort doesn't count). */
+export function changedCount(f: CardFilter, list: string) {
+  const d = listDefault(list);
+  return activeCount({ ...f, regularOnly: false }) + (f.regularOnly !== d.regularOnly ? 1 : 0);
+}
+
 /** How many filters are on (the sort doesn't count). */
 export function activeCount(f: CardFilter) {
-  return f.colors.length + f.sets.length + f.energy.length + f.generated.length + f.ap.length + f.types.length + (f.raid ? 1 : 0) + f.triggers.length + f.art.length;
+  return (
+    f.colors.length +
+    f.sets.length +
+    f.energy.length +
+    f.generated.length +
+    f.ap.length +
+    f.types.length +
+    (f.raid ? 1 : 0) +
+    f.triggers.length +
+    f.rarities.length +
+    f.art.length +
+    (f.regularOnly ? 1 : 0)
+  );
 }
 
 const attr = (c: Card, k: string) => (c.attributes as Record<string, unknown> | undefined)?.[k];
@@ -114,7 +143,9 @@ const PROMO_WORDS = /regionals|finals|gold|serial|judge|winner|release event|par
 export function artTypes(c: Card): string[] {
   const out: string[] = [];
   const name = c.name;
-  if ((c.rarity ?? '').includes('*')) out.push('Alt Art ★');
+  // Alt arts by their stars (R★, SR★★, SR★★★).
+  const stars = (c.rarity ?? '').split('*').length - 1;
+  if (stars) out.push('★'.repeat(Math.min(stars, 3)));
   if (/box topper/i.test(name)) out.push('Box Topper');
   if (/release event/i.test(name) || /release event/i.test(c.setName ?? '')) out.push('Release Event');
   if (/winner/i.test(name)) out.push('Winner');
@@ -127,7 +158,11 @@ export function artTypes(c: Card): string[] {
   }
   return out;
 }
-export const ART_TYPES = ['Regular', 'Alt Art ★', 'Box Topper', 'Release Event', 'Winner', 'Judge', 'Other Promo'];
+export const ART_TYPES = ['Regular', '★', '★★', '★★★', 'Box Topper', 'Release Event', 'Winner', 'Judge', 'Other Promo'];
+
+/** "SR★★" -> "SR", "PcR" -> "R": the rarity without stars or the parallel mark. */
+export const baseRarity = (c: Card) => (c.rarity ?? '').replace(/^Pc/, '').replace(/\*/g, '');
+export const RARITIES = ['AP', 'C', 'U', 'R', 'SR', 'UR', 'SP'];
 
 /** Rarity rank for sorting: base rarity, then stars (AP < C < U < R < SR < UR < SP). */
 function rarityRank(c: Card) {
@@ -164,6 +199,7 @@ export function matches<T>(row: T, f: CardFilter, a: RowAccess<T>): boolean {
   if (f.types.length && !f.types.includes(cardType(c))) return false;
   if (f.raid && isRaid(c) !== (f.raid === 'only')) return false;
   if (f.triggers.length && !f.triggers.includes(triggerKind(c))) return false;
+  if (f.rarities.length && !f.rarities.includes(baseRarity(c))) return false;
   if (f.art.length) {
     const prints = a.printings?.(row) ?? [c];
     if (!prints.some((p) => artTypes(p).some((t) => f.art.includes(t)))) return false;
@@ -204,6 +240,7 @@ export function filterOptions<T>(rows: T[], a: RowAccess<T>) {
   const generatedSet = new Set<string>();
   const types = new Set<string>();
   const triggers = new Set<string>();
+  const rarities = new Set<string>();
   const art = new Set<string>();
   const sets = new Set<string>();
   const colors = new Set<string>();
@@ -219,6 +256,7 @@ export function filterOptions<T>(rows: T[], a: RowAccess<T>) {
     if (g) generatedSet.add(g);
     types.add(cardType(c));
     triggers.add(triggerKind(c));
+    if (baseRarity(c)) rarities.add(baseRarity(c));
     for (const p2 of a.printings?.(r) ?? [c]) for (const t of artTypes(p2)) art.add(t);
     const s = seriesCode(c);
     if (s) sets.add(s);
@@ -240,13 +278,14 @@ export function filterOptions<T>(rows: T[], a: RowAccess<T>) {
     raid,
     nonRaid,
     triggers: ['Active', 'Raid', 'Special', 'Final', 'Color', 'Draw', 'Get', 'Other', 'None'].filter((x) => triggers.has(x)),
+    rarities: [...RARITIES.filter((x) => rarities.has(x)), ...[...rarities].filter((x) => !RARITIES.includes(x)).sort()],
     art: ART_TYPES.filter((x) => art.has(x)),
   };
 }
 
 /** The filter groups that offer options to pick. */
-export type FilterGroup = 'colors' | 'sets' | 'energy' | 'generated' | 'ap' | 'types' | 'triggers' | 'art';
-const GROUPS: FilterGroup[] = ['colors', 'sets', 'energy', 'generated', 'ap', 'types', 'triggers', 'art'];
+export type FilterGroup = 'colors' | 'sets' | 'energy' | 'generated' | 'ap' | 'types' | 'triggers' | 'rarities' | 'art';
+const GROUPS: FilterGroup[] = ['colors', 'sets', 'energy', 'generated', 'ap', 'types', 'triggers', 'rarities', 'art'];
 
 /**
  * Which options still lead to cards with the other filters as they are. Options in one group

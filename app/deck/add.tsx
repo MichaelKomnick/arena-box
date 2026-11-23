@@ -1,23 +1,21 @@
 import { useLocalSearchParams } from 'expo-router';
 import React, { useDeferredValue, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Text, View } from 'react-native';
 import { CardSearch } from '../../src/components/CardSearch';
-import { DeckSetup } from '../../src/components/DeckSetup';
 import { Button, CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCardLayout } from '../../src/components/ui';
-import { ListControls, useFilteredRows } from '../../src/components/ListFilter';
+import { Hideable, ListControls, useFilteredRows, useListFilter, usePrintingsHide } from '../../src/components/ListFilter';
 import type { RowAccess } from '../../src/filters';
-import { DeckCardSheet } from '../../src/components/DeckCardSheet';
-import { COLOR_SWATCH, DeckCard, deckCards, seriesList } from '../../src/deck/catalog';
+import { openCard } from '../../src/cardSequence';
+import { DeckCard, deckCards } from '../../src/deck/catalog';
 import { DECK_SIZE, MAX_COPIES } from '../../src/deck/validate';
 import { shortNumber } from '../../src/scan/parse';
 import { useStore } from '../../src/store/useStore';
 import { colors } from '../../src/theme';
 import type { Card } from '../../src/types';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-/** A list row: a card shown as its regular printing; its other printings are in the card sheet. */
-/** How the filters read a row: its card, and every printing for Art Type (a card counts if any printing matches). */
-const ACCESS: RowAccess<Row> = { card: (r) => r.card, printings: (r) => r.group.printings };
+/** How the filters read a row. */
+const ACCESS: RowAccess<Row> = { card: (r) => r.card };
+const HIDE: Hideable[] = ['sets', 'recent'];
 
 interface Row {
   card: Card;
@@ -26,30 +24,27 @@ interface Row {
 
 /**
  * Add cards to a deck. With a set and colors chosen, it lists every card of that set in those
- * colors, one row per card (regular printing), with search and type filters. Tapping a row or its
- * picture opens the card with all its printings (alt arts, promos) to add. Without a set, it asks for one
- * first, or lets you search all cards.
+ * colors, like every other card list (search, filters, List/Grid), with − count + on each card.
+ * Tapping a card opens its page (all printings, swiping). Starts on Regular Only (one row per
+ * card). Without a set (chosen only in the deck's Edit menu), it offers to search all cards.
  */
 export default function AddToDeck() {
   const { deckId } = useLocalSearchParams<{ deckId: string }>();
-  const { decks, addToDeck, cardCache, collection, setDeckSetup } = useStore();
+  const { decks, addToDeck, cardCache, collection } = useStore();
   const deck = decks.find((d) => d.id === deckId);
   const [q, setQ] = useState('');
   const layout = useCardLayout();
   const query = useDeferredValue(q);
-  const [editing, setEditing] = useState(false);
   const [searchAll, setSearchAll] = useState(false);
-  /** The card opened from the list, and which printing was tapped. */
-  /** The card pop-up: which card (index in the list shown) and which printing was tapped. */
-  const [open, setOpen] = useState<{ index: number; id: string } | null>(null);
-  // Read outside the card sheet's Modal (a Modal doesn't get safe-area insets itself).
-  const insets = useSafeAreaInsets();
 
   const pool = useMemo(
     () => (deck?.series && deck.colors?.length ? deckCards(cardCache, deck.series, deck.colors) : []),
     [cardCache, deck?.series, deck?.colors]
   );
-  // Cards the search words match, then the remembered filters and sort (name order by default).
+  const hide = usePrintingsHide('addCards', HIDE);
+  const allPrintings = !useListFilter('addCards', hide).regularOnly;
+  // Cards the search words match (one row per printing, or one per card with Regular Only on),
+  // then the remembered filters and sort (name order by default).
   const typed: Row[] = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return pool
@@ -58,11 +53,11 @@ export default function AddToDeck() {
         const hay = `${g.printings.map((p) => p.name).join(' ')} ${c.number} ${(c.attributes as any)?.text ?? ''}`.toLowerCase();
         return words.every((w) => hay.includes(w));
       })
-      .map((g) => ({ card: g.regular, group: g }));
-  }, [pool, query]);
-  const shown = useFilteredRows('addCards', typed, ACCESS);
-  // The card pop-up swipes through these, in the order shown.
-  const shownGroups = useMemo(() => shown.map((r) => r.group), [shown]);
+      .flatMap((g) => (allPrintings ? g.printings.map((p) => ({ card: p, group: g })) : [{ card: g.regular, group: g }]));
+  }, [pool, query, allPrintings]);
+  const shown = useFilteredRows('addCards', typed, ACCESS, hide);
+  // A card's page swipes through these, in the order shown.
+  const ids = useMemo(() => shown.map((r) => r.card.id), [shown]);
 
   // Copies per card number already in the deck (alt arts count toward the same number).
   const perNumber = useMemo(() => {
@@ -83,20 +78,6 @@ export default function AddToDeck() {
   if (!deck) return <Text style={styles.empty}>Deck not found.</Text>;
   const total = Object.values(deck.cards).reduce((a, b) => a + b, 0);
   const hasSetup = !!deck.series && !!deck.colors?.length;
-  const seriesName = deck.series ? seriesList(cardCache).find((x) => x.code === deck.series)?.name ?? deck.series : undefined;
-  const setup = (
-    <DeckSetup
-      visible={editing}
-      mode="edit"
-      initial={{ name: deck.name, series: deck.series, colors: deck.colors }}
-      onClose={() => setEditing(false)}
-      onSubmit={(v) => {
-        setDeckSetup(deck.id, v.series, v.colors);
-        setEditing(false);
-        setSearchAll(false);
-      }}
-    />
-  );
 
   const header = (
     <Text style={[styles.text, { paddingHorizontal: 12, paddingTop: 10 }]}>
@@ -109,35 +90,32 @@ export default function AddToDeck() {
       <View style={styles.screen}>
         {header}
         <CardSearch
-          onPick={(c) => addToDeck(deck.id, c.id, 1)}
+          onPick={(c, results) => openCard(results.map((x) => x.id), results.indexOf(c))}
           renderRight={(c) => <Stepper value={deck.cards[c.id] ?? 0} onChange={(n) => addToDeck(deck.id, c.id, n - (deck.cards[c.id] ?? 0))} />}
         />
       </View>
     );
   }
 
-  // Older decks without a set: choose one, or search everything.
+  // Older decks without a set: the set and colors are chosen in the deck's Edit menu only.
   if (!hasSetup) {
     return (
       <View style={[styles.screen, { padding: 16, gap: 12 }]}>
         {header}
-        <Text style={styles.text}>Choose this deck's set and colors to see every card that fits it.</Text>
-        <Button title="Choose Set And Colors" onPress={() => setEditing(true)} />
+        <Text style={styles.text}>This deck has no set and colors yet. Go back and choose them with Edit → Change Set And Colors to see every card that fits it.</Text>
         <Button title="Search All Cards Instead" kind="ghost" onPress={() => setSearchAll(true)} />
-        {setup}
       </View>
     );
   }
 
 
+  // Same rows as every other card list: tap a card for its page (printings, swiping); − count + adds it.
   const renderItem = ({ item }: { item: Row }) => {
     const { card, group } = item;
-    const key = shortNumber(card.number);
     const inDeck = deck.cards[card.id] ?? 0;
-    const numberTotal = perNumber[key] ?? 0;
+    const numberTotal = perNumber[shortNumber(card.number)] ?? 0;
     const owned = ownedById[card.id] ?? 0;
-    const a = (group.regular.attributes ?? {}) as Record<string, unknown>;
-    // − count + for this card (the 4-copy limit counts every printing of its number).
+    // − count + for this printing (the 4-copy limit counts every printing of its number).
     const stepper = (
       <Stepper
         value={inDeck}
@@ -151,47 +129,16 @@ export default function AddToDeck() {
     return (
       <CardRow
         card={card}
-        onPress={() => setOpen({ index: shown.indexOf(item), id: card.id })}
-        gridRight={stepper}
+        onPress={() => openCard(ids, shown.indexOf(item))}
+        badge={owned ? `×${owned}` : undefined}
+        altPrintings={allPrintings ? 0 : group.printings.length - 1}
         detail={
           <>
-            {!group.colors.length ? (
-              <Text style={[styles.muted, { color: colors.warn }]}>Unknown color: check the card before adding it</Text>
-            ) : null}
-            {group.printings.length > 1 ? (
-              <Text style={[styles.muted, { color: colors.accent }]}>
-                {group.printings.length - 1} alt art{group.printings.length > 2 ? 's' : ''} · tap to see
-              </Text>
-            ) : null}
+            {!group.colors.length ? <Text style={[styles.muted, { color: colors.warn }]}>Unknown color: check the card before adding it</Text> : null}
+            {numberTotal >= MAX_COPIES ? <Text style={styles.muted}>{MAX_COPIES} copies of this card are in the deck (the most allowed).</Text> : null}
           </>
         }
-        left={
-          <View style={s.colorBar}>
-            {group.colors.length ? (
-              group.colors.map((c) => <View key={c} style={[s.colorBarPart, { backgroundColor: COLOR_SWATCH[c] ?? colors.border }]} />)
-            ) : (
-              <View style={[s.colorBarPart, { backgroundColor: colors.warn }]} />
-            )}
-          </View>
-        }
-        right={
-          // Under the text (List): cost, BP and owned copies on the left, − count + on the right.
-          <View style={s.controls}>
-            <View style={{ flex: 1 }}>
-              {a.energy != null || a.bp != null ? (
-                <Text style={styles.muted}>
-                  {a.energy != null ? `Cost ${a.energy}` : ''}
-                  {a.bp != null ? `${a.energy != null ? ' · ' : ''}${a.bp} BP` : ''}
-                </Text>
-              ) : null}
-              <Text style={[styles.muted, { color: owned > 0 ? colors.good : colors.muted }]}>
-                Own {owned}
-                {numberTotal >= MAX_COPIES ? ' · max 4 in deck' : ''}
-              </Text>
-            </View>
-            {stepper}
-          </View>
-        }
+        right={stepper}
       />
     );
   };
@@ -206,15 +153,9 @@ export default function AddToDeck() {
         renderItem={({ item: row }) => <CardRowGroup items={row} render={(item) => renderItem({ item })} />}
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
-            <Pressable onPress={() => setEditing(true)} style={s.setup}>
-              <Text style={[styles.text, { flex: 1 }]}>
-                {seriesName} · {(deck.colors ?? []).join(', ')}
-              </Text>
-              <Text style={{ color: colors.accent, fontWeight: '700' }}>Change</Text>
-            </Pressable>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
               <Input clearable value={q} onChangeText={setQ} placeholder="Search name, number or effect text" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
-              <ListControls list="addCards" rows={typed} access={ACCESS} hide={['sets', 'recent']} />
+              <ListControls list="addCards" rows={typed} access={ACCESS} hide={hide} printingsToggle />
             </View>
           </View>
         }
@@ -222,24 +163,7 @@ export default function AddToDeck() {
           <Text style={styles.empty}>{pool.length ? 'No cards match the search.' : 'No cards in this set and color yet. Card data may still be downloading.'}</Text>
         }
       />
-      {setup}
-      <DeckCardSheet
-        groups={shownGroups}
-        index={open?.index ?? null}
-        initialId={open?.id}
-        deck={deck}
-        owned={ownedById}
-        insetTop={insets.top}
-        onChange={(id, delta) => addToDeck(deck.id, id, delta)}
-        onClose={() => setOpen(null)}
-      />
     </View>
   );
 }
 
-const s = StyleSheet.create({
-  setup: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 10, padding: 10 },
-  controls: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  colorBar: { width: 5, alignSelf: 'stretch', borderRadius: 3, overflow: 'hidden', marginRight: 8 },
-  colorBarPart: { flex: 1 },
-});

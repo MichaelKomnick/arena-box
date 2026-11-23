@@ -13,7 +13,7 @@ export const plainName = (name: string) => listName(name).replace(/\s*\([^)]*\)/
  * the right), in the order of the list the card was opened from. At the first or last card the
  * swipe just bounces back. Above the pages, ‹ and › arrows with the previous and next cards'
  * names and numbers ("Rem", "REZ-1-048 SR") show that swiping works (tapping them goes there too); each hides at its end of the list.
- * Used by the card page and Add Cards' card pop-up.
+ * Used by the card page.
  */
 export function CardPager<T>({
   items,
