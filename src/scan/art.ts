@@ -13,6 +13,7 @@ import * as FileSystem from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
 import jpeg from 'jpeg-js';
 import type { Card } from '../types';
+import { findCardBox } from './cardBox';
 
 const GRID_X = 6;
 const GRID_Y = 8;
@@ -22,9 +23,11 @@ const MARGIN = 0.06;
 const SAME_ART = 0.15;
 /**
  * The photo must be at least this close to the best art, and clearly closer than any other art:
- * by MIN_MARGIN, or proportionally by MIN_RATIO. Tuned on real phone scans: star versions
- * measured 0.46-1.08 to the right art and 1.72-2.94 to others; regular SRs (big text box, less
- * distinctive) 1.15-1.42 to the right art and 1.73-1.95 to the star version.
+ * by MIN_MARGIN, or proportionally by MIN_RATIO. Tuned on real phone scans. With the card's own
+ * edges used too (2026-11-23): star Rem 020 measured 0.39-0.45 to its art and 1.77-1.79 to the
+ * regular; regular Rem 020 (big text box, less distinctive) 0.65-0.98 to its art and 1.40-1.90
+ * to the star. Outline-only crops of a shifted or too-close card had measured up to 1.46 and
+ * near-ties (1.18 vs 1.28).
  */
 const MAX_DISTANCE = 1.5;
 const MIN_MARGIN = 0.6;
@@ -121,19 +124,70 @@ export interface Crop {
   height: number;
 }
 
-/** Grid colors of the photo inside the outline. */
-async function photoColors(uri: string, crop: (w: number, h: number) => Crop): Promise<number[]> {
+/** Grid colors of a part of an (upright) photo. */
+async function cropColors(uri: string, crop: Crop): Promise<number[]> {
+  const small = await ImageManipulator.manipulateAsync(uri, [{ crop }, { resize: { width: 60, height: 84 } }], {
+    compress: 0.9,
+    format: ImageManipulator.SaveFormat.JPEG,
+    base64: true,
+  });
+  FileSystem.deleteAsync(small.uri, { idempotent: true }).catch(() => {});
+  const img = jpeg.decode(base64ToBytes(small.base64 ?? ''), { useTArray: true, formatAsRGBA: true });
+  return gridColors(img.data, img.width, img.height);
+}
+
+/** Width of the image the card's edges are looked for in (small is fast and plenty). */
+const EDGE_IMAGE_WIDTH = 200;
+
+/**
+ * Grid colors of the photo: inside the outline, and (when the card's edges are found) inside the
+ * card itself. A card held closer or off-center doesn't fill the outline exactly; its own edges
+ * fix that (see cardBox.ts). Both are returned; matching keeps whichever is closer per card.
+ */
+async function photoColors(uri: string, crop: (w: number, h: number) => Crop): Promise<number[][]> {
   // The first pass only reports the photo's upright size, so the crop lands in the right place.
   const upright = await ImageManipulator.manipulateAsync(uri, [], { compress: 1 });
   try {
-    const small = await ImageManipulator.manipulateAsync(
-      upright.uri,
-      [{ crop: crop(upright.width, upright.height) }, { resize: { width: 60, height: 84 } }],
-      { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG, base64: true }
-    );
+    const outline = crop(upright.width, upright.height);
+    const grids = [await cropColors(upright.uri, outline)];
+
+    // An area 30% bigger than the outline on each side, where the card's edges are looked for.
+    const padX = outline.width * 0.3;
+    const padY = outline.height * 0.3;
+    const area: Crop = {
+      originX: Math.max(0, Math.round(outline.originX - padX)),
+      originY: Math.max(0, Math.round(outline.originY - padY)),
+      width: 0,
+      height: 0,
+    };
+    area.width = Math.min(upright.width - area.originX, Math.round(outline.width + 2 * padX));
+    area.height = Math.min(upright.height - area.originY, Math.round(outline.height + 2 * padY));
+    const scale = EDGE_IMAGE_WIDTH / area.width;
+    const small = await ImageManipulator.manipulateAsync(upright.uri, [{ crop: area }, { resize: { width: EDGE_IMAGE_WIDTH } }], {
+      compress: 0.9,
+      format: ImageManipulator.SaveFormat.JPEG,
+      base64: true,
+    });
     FileSystem.deleteAsync(small.uri, { idempotent: true }).catch(() => {});
     const img = jpeg.decode(base64ToBytes(small.base64 ?? ''), { useTArray: true, formatAsRGBA: true });
-    return gridColors(img.data, img.width, img.height);
+    const expect = {
+      x0: (outline.originX - area.originX) * scale,
+      y0: (outline.originY - area.originY) * scale,
+      x1: (outline.originX - area.originX + outline.width) * scale,
+      y1: (outline.originY - area.originY + outline.height) * scale,
+    };
+    const box = findCardBox(img.data, img.width, img.height, expect);
+    if (box) {
+      grids.push(
+        await cropColors(upright.uri, {
+          originX: Math.round(area.originX + box.x0 / scale),
+          originY: Math.round(area.originY + box.y0 / scale),
+          width: Math.round((box.x1 - box.x0) / scale),
+          height: Math.round((box.y1 - box.y0) / scale),
+        })
+      );
+    }
+    return grids;
   } finally {
     FileSystem.deleteAsync(upright.uri, { idempotent: true }).catch(() => {});
   }
@@ -150,9 +204,10 @@ export interface ArtResult {
 
 /** Compare the photo with each candidate's art. Cards without a fingerprint go last. */
 export async function matchArt(uri: string, crop: (w: number, h: number) => Crop, cards: Card[]): Promise<ArtResult> {
-  const photo = await photoColors(uri, crop);
+  // The outline crop and (if found) the card's own edges: keep the closer match per card.
+  const photos = await photoColors(uri, crop);
   const distances: Record<string, number> = {};
-  for (const c of cards) if (c.art) distances[c.id] = compare(photo, decodeFingerprint(c.art));
+  for (const c of cards) if (c.art) distances[c.id] = Math.min(...photos.map((p) => compare(p, decodeFingerprint(c.art!))));
   const ordered = [...cards].sort((a, b) => (distances[a.id] ?? 9) - (distances[b.id] ?? 9));
   const best = ordered[0];
   const bestD = distances[best.id];
