@@ -49,6 +49,15 @@ export interface Binder {
   createdAt: number;
 }
 
+/** A list of cards you make yourself (wishlist, trades…). Never counts toward your collection. */
+export interface CardList {
+  id: string;
+  name: string;
+  createdAt: number;
+  /** cardId (a printing) -> copies */
+  cards: Record<string, number>;
+}
+
 export interface Deck {
   id: string;
   name: string;

@@ -21,12 +21,12 @@ export default function SettingsScreen() {
   const progress = catalogProgress();
 
   async function exportBackup() {
-    const { collection, binders, decks, cardCache } = useStore.getState();
+    const { collection, binders, decks, lists, cardCache } = useStore.getState();
     // Only the cards the backup refers to; the full catalog downloads on any phone.
-    const ids = new Set([...Object.keys(collection), ...decks.flatMap((d) => Object.keys(d.cards))]);
+    const ids = new Set([...Object.keys(collection), ...decks.flatMap((d) => Object.keys(d.cards)), ...lists.flatMap((l) => Object.keys(l.cards))]);
     const cards = Object.fromEntries([...ids].filter((id) => cardCache[id]).map((id) => [id, cardCache[id]]));
     const path = `${FileSystem.cacheDirectory}arenabox-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    await FileSystem.writeAsStringAsync(path, JSON.stringify({ version: 3, collection, binders, decks, cardCache: cards }));
+    await FileSystem.writeAsStringAsync(path, JSON.stringify({ version: 3, collection, binders, decks, lists, cardCache: cards }));
     await Sharing.shareAsync(path, { mimeType: 'application/json' });
   }
 

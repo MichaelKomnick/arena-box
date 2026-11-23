@@ -3,7 +3,8 @@ import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { NamePrompt } from '../../src/components/NamePrompt';
 import { PriceStatus } from '../../src/components/PriceStatus';
-import { Button, HistoryButton, styles } from '../../src/components/ui';
+import { Button, HistoryButton, Segmented, styles } from '../../src/components/ui';
+import { missingCards, missingPrintings } from '../../src/lists/missing';
 import { useStore } from '../../src/store/useStore';
 import { colors, formatPrice } from '../../src/theme';
 
@@ -15,10 +16,11 @@ interface Stats {
 
 const empty = (): Stats => ({ count: 0, unique: 0, value: 0 });
 
-/** Collection tab: your binders, plus an "All cards" view. */
+/** Collection tab: Binders (your cards, plus "All cards") or Lists (missing cards and your own lists). Opens on Binders. */
 export default function CollectionScreen() {
   const { binders, collection, cardCache, createBinder } = useStore();
   const [naming, setNaming] = useState(false);
+  const [view, setView] = useState<'binders' | 'lists'>('binders');
   const navigation = useNavigation();
   useLayoutEffect(() => {
     navigation.setOptions({ headerRight: () => <HistoryButton onPress={() => router.push('/history')} /> });
@@ -67,9 +69,29 @@ export default function CollectionScreen() {
     </Pressable>
   );
 
+  const switcher = (
+    <Segmented
+      options={[
+        { key: 'binders', label: 'Binders' },
+        { key: 'lists', label: 'Lists' },
+      ]}
+      value={view}
+      onChange={setView}
+    />
+  );
+
+  if (view === 'lists')
+    return (
+      <View style={styles.screen}>
+        <View style={{ padding: 12, paddingBottom: 0 }}>{switcher}</View>
+        <ListsView />
+      </View>
+    );
+
   return (
     <View style={styles.screen}>
       <View style={{ padding: 12, gap: 10 }}>
+        {switcher}
         <Button title="＋  New Binder" onPress={() => setNaming(true)} />
         <PriceStatus cardIds={allIds} />
       </View>
@@ -86,5 +108,77 @@ export default function CollectionScreen() {
         }
       />
     </View>
+  );
+}
+
+/**
+ * Lists: a note that they don't count toward your collection, the two automatic lists (worked
+ * out from your decks), and lists you make yourself.
+ */
+function ListsView() {
+  const { decks, cardCache, collection, lists, createList } = useStore();
+  const [naming, setNaming] = useState(false);
+  const cards = useMemo(() => missingCards(decks, cardCache, collection), [decks, cardCache, collection]);
+  const printings = useMemo(() => missingPrintings(decks, cardCache, collection), [decks, cardCache, collection]);
+  const short = (rows: { have: number; needed: number }[]) => rows.reduce((a, r) => a + r.needed - r.have, 0);
+
+  const Row = ({ glyph, title, line, onPress }: { glyph: string; title: string; line: string; onPress: () => void }) => (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.row, { paddingVertical: 14 }, pressed && { backgroundColor: colors.surface2 }]}>
+      <Text style={{ fontSize: 22, marginRight: 12 }}>{glyph}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.name}>{title}</Text>
+        <Text style={styles.muted}>{line}</Text>
+      </View>
+    </Pressable>
+  );
+
+  return (
+    <FlatList
+      data={lists}
+      keyExtractor={(l) => l.id}
+      ListHeaderComponent={
+        <View>
+          <View style={{ padding: 12, gap: 10 }}>
+            <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, borderLeftWidth: 4, borderLeftColor: colors.warn }}>
+              <Text style={[styles.text, { fontWeight: '700' }]}>Lists don't count toward your collection.</Text>
+              <Text style={styles.muted}>Cards on a list aren't owned, and aren't in your binders, totals or value.</Text>
+            </View>
+            <Button title="＋  New List" onPress={() => setNaming(true)} />
+          </View>
+          <Row
+            glyph="⚠"
+            title="Missing Cards"
+            line={cards.length ? `${cards.length} card${cards.length === 1 ? '' : 's'} · ${short(cards)} copies short · updates with your decks` : 'Nothing missing · updates with your decks'}
+            onPress={() => router.push('/list/missing-cards')}
+          />
+          <Row
+            glyph="★"
+            title="Missing Alternate Printings"
+            line={printings.length ? `${printings.length} printing${printings.length === 1 ? '' : 's'} · ${short(printings)} copies short · updates with your decks` : 'Nothing missing · updates with your decks'}
+            onPress={() => router.push('/list/missing-printings')}
+          />
+        </View>
+      }
+      renderItem={({ item }) => {
+        const n = Object.values(item.cards).reduce((a, b) => a + b, 0);
+        return <Row glyph="📋" title={item.name} line={`${n} card${n === 1 ? '' : 's'}`} onPress={() => router.push(`/list/${item.id}`)} />;
+      }}
+      ListFooterComponent={
+        <>
+          <Text style={[styles.muted, { padding: 16, lineHeight: 19 }]}>Make lists for cards you want, trades and more. Add cards from a card's page with Add To List.</Text>
+          <NamePrompt
+            visible={naming}
+            title="New List"
+            placeholder="e.g. Wishlist"
+            onSubmit={(name) => {
+              const id = createList(name);
+              setNaming(false);
+              router.push(`/list/${id}`);
+            }}
+            onClose={() => setNaming(false)}
+          />
+        </>
+      }
+    />
   );
 }

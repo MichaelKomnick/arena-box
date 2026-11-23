@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { persist, PersistStorage } from 'zustand/middleware';
 import { normalizeNumber, shortNumber } from '../scan/parse';
-import type { Binder, BinderQty, Card, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
+import type { Binder, BinderQty, Card, CardList, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
 import { combine, describe, diff, HistoryEntry, isEmpty, Names, prune, remapHistory, revert, Tracked } from './history';
 import { CardFilter, listDefault } from '../filters';
 import { allowedAdd } from '../deck/rules';
@@ -184,6 +184,12 @@ interface State {
   /** Each kind of card list's filters and sort ('search', 'set', 'binders', 'addCards', 'deck'), kept while the app is open. */
   listFilters: Record<string, CardFilter>;
   setListFilter: (list: string, patch: Partial<CardFilter> | null) => void;
+  /** Lists you make (wishlist, trades…): not part of the collection. */
+  lists: CardList[];
+  createList: (name: string) => string;
+  renameList: (id: string, name: string) => void;
+  deleteList: (id: string) => void;
+  addToList: (listId: string, cardId: string, delta: number) => void;
   /** Settings: Add Action Points opens filtered to the deck's set (on by default). */
   apMatchDeckSet: boolean;
   setApMatchDeckSet: (on: boolean) => void;
@@ -412,6 +418,25 @@ export const useStore = create<State>()(
       setCardLayout: (cardLayout) => set({ cardLayout }),
       listFilters: {},
       apMatchDeckSet: true,
+      lists: [],
+      createList: (name) => {
+        const id = uid();
+        set((s) => ({ lists: [...s.lists, { id, name, createdAt: Date.now(), cards: {} }] }));
+        return id;
+      },
+      renameList: (id, name) => set((s) => ({ lists: s.lists.map((l) => (l.id === id ? { ...l, name } : l)) })),
+      deleteList: (id) => set((s) => ({ lists: s.lists.filter((l) => l.id !== id) })),
+      addToList: (listId, cardId, delta) =>
+        set((s) => ({
+          lists: s.lists.map((l) => {
+            if (l.id !== listId) return l;
+            const cards = { ...l.cards };
+            const n = Math.max(0, (cards[cardId] ?? 0) + delta);
+            if (n) cards[cardId] = n;
+            else delete cards[cardId];
+            return { ...l, cards };
+          }),
+        })),
       setApMatchDeckSet: (apMatchDeckSet) => set({ apMatchDeckSet }),
       // null clears a list's filters (keeping its sort).
       setListFilter: (list, patch) =>
@@ -471,10 +496,15 @@ export const useStore = create<State>()(
           });
           const scanQueue = s.scanQueue.map((q) => ({ ...q, cardId: to(q.cardId), optionIds: [...new Set(q.optionIds.map(to))] }));
           const scanHistory = s.scanHistory.map((h) => ({ ...h, cardId: to(h.cardId) }));
+          const lists = s.lists.map((l) => {
+            const cards: Record<string, number> = {};
+            for (const [id, n] of Object.entries(l.cards)) cards[to(id)] = (cards[to(id)] ?? 0) + n;
+            return { ...l, cards };
+          });
           const changeHistory = remapHistory(s.changeHistory, to);
           const cardCache = { ...s.cardCache };
           for (const id of dropIds) delete cardCache[id];
-          return { collection, decks, scanQueue, scanHistory, changeHistory, cardCache };
+          return { collection, decks, lists, scanQueue, scanHistory, changeHistory, cardCache };
         }),
       setSyncStatus: (syncStatus) => set({ syncStatus }),
 
@@ -790,6 +820,7 @@ export const useStore = create<State>()(
           collection: data.collection ? upgradeCollection(data.collection) : s.collection,
           binders: data.binders ? ensureDefaultBinder(data.binders) : s.binders,
           decks: data.decks ?? s.decks,
+          lists: data.lists ?? s.lists,
         }));
       },
 

@@ -49,7 +49,7 @@ export default function CardScreen() {
  */
 function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
   const { width } = useWindowDimensions();
-  const { cardCache, collection, binders, setBinderQty, moveCard, addToCollection, decks, addToDeck } = useStore();
+  const { cardCache, collection, binders, setBinderQty, moveCard, addToCollection, decks, lists, addToList } = useStore();
   const [selectedId, setSelectedId] = useState(id);
   // Every printing of this card: same number and name, regular first.
   const printings = useMemo(() => {
@@ -62,6 +62,7 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
   // Opened from a deck (Add Cards, or the deck's list): − count + for that deck, per printing.
   const deck = deckId ? decks.find((d) => d.id === deckId) : undefined;
   const own = card ? collection[card.id] : undefined;
+  const onLists = card ? lists.filter((l) => l.cards[card.id]) : [];
   /** Binder picker: add a copy to a binder, or move all copies out of one. */
   const [picker, setPicker] = useState<{ mode: 'add' } | { mode: 'move'; from: string } | null>(null);
 
@@ -81,6 +82,15 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
     if (picker.mode === 'add') addToCollection(card.id, 1, false, binderId);
     else moveCard(card.id, picker.from, binderId);
     setPicker(null);
+  }
+
+  /** Add one copy of the printing on screen to one of your lists. */
+  function pickList() {
+    if (!lists.length) return Alert.alert('No lists yet', 'Make one on the Collection tab: Lists → New List.');
+    Alert.alert('Add to list', `${card.name}\n(lists don't count toward your collection)`, [
+      ...lists.slice(0, 8).map((l) => ({ text: `${l.name} (${l.cards[card.id] ?? 0})`, onPress: () => addToList(l.id, card.id, 1) })),
+      { text: 'Cancel', style: 'cancel' as const },
+    ]);
   }
 
   function pickDeck() {
@@ -195,6 +205,13 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
       />
 
       <Button title="Add To Deck" kind="ghost" onPress={pickDeck} style={{ marginTop: 12 }} />
+      <Button title="Add To List" kind="ghost" onPress={pickList} style={{ marginTop: 8 }} />
+      {/* Lists this printing is on (lists don't count toward your collection). */}
+      {onLists.length ? (
+        <Text style={[styles.muted, { marginTop: 6, textAlign: 'center' }]}>
+          📋 On {onLists.map((l) => `${l.name} ×${l.cards[card.id]}`).join(' · ')}
+        </Text>
+      ) : null}
       {card.tcgplayerUrl ? <Button title="View On TCGplayer" kind="ghost" onPress={() => Linking.openURL(card.tcgplayerUrl!)} style={{ marginTop: 8 }} /> : null}
 
       {attrs.length ? (
