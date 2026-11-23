@@ -130,6 +130,12 @@ export function CardImage({ card, width, large, zoom = true }: { card?: Card; wi
   );
 }
 
+/**
+ * A card's name in lists and the card page's arrows: "Action Point Card (AP01)" -> "Action Point
+ * (AP01)". The card page and its details keep the full name, as TCGplayer shows it.
+ */
+export const listName = (name: string) => name.replace(/^Action Point Card\b/i, 'Action Point');
+
 /** "FMA-1-099 C · $1.23": the short card number, rarity and price, shown on every card in a list. */
 export function idAndPrice(card: Card) {
   const id = [shortNumber(card.number), card.rarity].filter(Boolean).join(' ');
@@ -264,7 +270,7 @@ export function CardRow({
         <CardImage card={card} width={ROW_IMAGE_WIDTH} zoom={imageZoom} />
         <View style={{ flex: 1, marginLeft: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-            <Text style={[styles.name, { flex: 1 }]}>{card.name}</Text>
+            <Text style={[styles.name, { flex: 1 }]}>{listName(card.name)}</Text>
             {badge ? (
               <View style={styles.badge}>
                 <Text style={styles.badgeTxt}>{badge}</Text>
