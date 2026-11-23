@@ -67,6 +67,31 @@ export function Input({ clearable, ...props }: TextInputProps & { clearable?: bo
   );
 }
 
+/**
+ * A full-width switch between a few views, each option taking an equal share (e.g. Binders |
+ * Lists on the Collection tab). The selected one is filled with the accent color.
+ */
+export function Segmented<K extends string>({ options, value, onChange }: { options: { key: K; label: string }[]; value: K; onChange: (key: K) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', backgroundColor: colors.surface, borderRadius: 12, padding: 4, gap: 4 }} accessibilityRole="tablist">
+      {options.map((o) => {
+        const on = o.key === value;
+        return (
+          <Pressable
+            key={o.key}
+            onPress={() => onChange(o.key)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            style={({ pressed }) => [{ flex: 1, paddingVertical: 10, borderRadius: 9, alignItems: 'center', backgroundColor: on ? colors.accent : 'transparent' }, pressed && !on && { backgroundColor: colors.surface2 }]}
+          >
+            <Text style={{ color: on ? '#fff' : colors.muted, fontWeight: '700', fontSize: 15 }}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** Pill-shaped toggle used for tabs, sorts and filters (accent when active). disabled: darker and crossed out (e.g. a filter option that would leave no cards). */
 export function Chip({ label, active, onPress, disabled }: { label: string; active: boolean; onPress: () => void; disabled?: boolean }) {
   return (
