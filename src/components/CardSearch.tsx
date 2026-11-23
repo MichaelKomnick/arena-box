@@ -7,7 +7,7 @@ import type { Card } from '../types';
 import { CardRow, CardRowGroup, cardRows, Input, styles, useCardLayout } from './ui';
 import { ListControls, useListFilter, usePrintingsHide } from './ListFilter';
 import { printingRows } from '../deck/catalog';
-import { activeCount, applyFilter, RowAccess } from '../filters';
+import { applyFilter, changedCount, listDefault, RowAccess } from '../filters';
 
 type Row = { card: Card; printings: Card[] };
 const ACCESS: RowAccess<Row> = { card: (r) => r.card };
@@ -39,8 +39,10 @@ export function CardSearch({
 
   const hide = usePrintingsHide(filterList);
   const filter = useListFilter(filterList, hide);
-  // Filters (not the Regular Only choice) show results without typing.
-  const filtering = activeCount({ ...filter, regularOnly: false }) > 0;
+  // Anything changed in the filter sheet (a filter, Regular Only, or the sort) shows results
+  // without typing; with nothing changed, Search waits for a search.
+  const def = listDefault(filterList);
+  const filtering = changedCount(filter, filterList) > 0 || filter.sort !== def.sort || filter.reverse !== def.reverse;
   // Cards the words match (every card when there are no words), before filters.
   const pool = useMemo(() => {
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);

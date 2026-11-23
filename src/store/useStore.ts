@@ -181,9 +181,12 @@ interface State {
   /** How card lists show cards: 'list' (small picture with text) or 'grid' (two pictures per row). Shared by every list. */
   cardLayout: 'list' | 'grid';
   setCardLayout: (layout: 'list' | 'grid') => void;
-  /** Each kind of card list's filters and sort ('search', 'set', 'binders', 'addCards', 'deck'), remembered. */
+  /** Each kind of card list's filters and sort ('search', 'set', 'binders', 'addCards', 'deck'), kept while the app is open. */
   listFilters: Record<string, CardFilter>;
   setListFilter: (list: string, patch: Partial<CardFilter> | null) => void;
+  /** Settings: Add Action Points opens filtered to the deck's set (on by default). */
+  apMatchDeckSet: boolean;
+  setApMatchDeckSet: (on: boolean) => void;
 
   cacheCards: (cards: Card[]) => void;
   /** Record catalog sync results (set fingerprints, check time, source time…). */
@@ -408,6 +411,8 @@ export const useStore = create<State>()(
       cardLayout: 'list',
       setCardLayout: (cardLayout) => set({ cardLayout }),
       listFilters: {},
+      apMatchDeckSet: true,
+      setApMatchDeckSet: (apMatchDeckSet) => set({ apMatchDeckSet }),
       // null clears a list's filters (keeping its sort).
       setListFilter: (list, patch) =>
         set((s) => {
@@ -836,7 +841,10 @@ export const useStore = create<State>()(
         }
         return persisted;
       },
-      partialize: ({ syncStatus, ...rest }) => rest,
+      // Not saved: sync progress, and list filters (they reset when the app restarts).
+      partialize: ({ syncStatus, listFilters, ...rest }) => rest,
+      // Older saves kept list filters; start every list unfiltered anyway.
+      merge: (persisted, current) => ({ ...current, ...(persisted as object), listFilters: {} }),
       onRehydrateStorage: () => (_state, error) => {
         if (!error) return;
         loadFailed = true;
