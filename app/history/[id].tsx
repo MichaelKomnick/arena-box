@@ -65,10 +65,7 @@ export default function HistoryEntryScreen() {
     }
     if (settings.length) out.push({ title: 'Binders And Decks', data: settings });
 
-    const collection = groupByCard(entry.cards, (c: CardChange) => {
-      const copies = (q: number, f: number) => `${q}${f ? ` + ${f} foil` : ''}`;
-      return { line: `${placeName(c.binderId)}: ${copies(c.q0, c.f0)} → ${copies(c.q1, c.f1)}`, delta: c.q1 + c.f1 - (c.q0 + c.f0) };
-    });
+    const collection = groupByCard(entry.cards, (c: CardChange) => ({ line: `${placeName(c.binderId)}: ${c.q0} → ${c.q1}`, delta: c.q1 - c.q0 }));
     if (collection.length) out.push({ title: 'Collection', data: collection.map((x) => ({ ...x, card: cardCache[x.cardId] })) });
 
     // The record of which copies fill a deck isn't listed; the copies' moves show under Collection.

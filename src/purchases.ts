@@ -2,7 +2,7 @@
  * What's unlocked by in-app purchase (see src/iap.ts for buying and restoring):
  * - unlimited: more than FREE_LIMIT binders, decks and lists in total.
  * - themes: the paid color themes and accent colors.
- * Saved on the phone; Restore Purchases asks Apple again (e.g. on a new phone).
+ * Saved on the phone, so they work offline; the app checks them with the store when it can.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
@@ -29,6 +29,11 @@ export const useUnlocks = create<Unlocks>()(
       themes: false,
       setUnlocked: (u) => set(u),
     }),
-    { name: 'arenabox-unlocks', storage: createJSONStorage(() => AsyncStorage), partialize: ({ unlimited, themes }) => ({ unlimited, themes }) }
+    {
+      name: 'arenabox-unlocks',
+      version: 1, // the saved format
+      storage: createJSONStorage(() => AsyncStorage),
+      partialize: ({ unlimited, themes }) => ({ unlimited, themes }),
+    }
   )
 );

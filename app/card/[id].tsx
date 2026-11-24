@@ -153,11 +153,7 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
                 </Pressable>
               ) : null}
             </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Stepper label="Copies" value={q.qty} onChange={(n) => setBinderQty(card.id, binder.id, n, q.foilQty)} />
-              {/* Foils are their own printings (box toppers, and "(Foil)" Action Points…); only shown to clear older foil counts. */}
-              {q.foilQty > 0 ? <Stepper label="Foil (older)" value={q.foilQty} onChange={(n) => setBinderQty(card.id, binder.id, q.qty, n)} /> : null}
-            </View>
+            <Stepper label="Copies" value={q.qty} onChange={(n) => setBinderQty(card.id, binder.id, n)} />
           </View>
         ))}
         {/* Copies in decks: managed from the deck (Return, Pull…), listed here so the total adds up. */}

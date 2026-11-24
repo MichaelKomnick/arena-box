@@ -3,8 +3,8 @@ import type { CardList, CollectionEntry, Deck, QueueItem, ScanLogEntry } from '.
 
 /**
  * Every card id your data points at. Used wherever cards could be dropped or must be kept:
- * syncing (a card removed from the catalog stays while you still have it), moving old card ids,
- * and backups (which carry the cards they mention). Pass only the parts that matter.
+ * syncing (a card removed from the catalog stays while you still have it) and backups (which carry
+ * the cards they mention). Pass only the parts that matter.
  */
 export function referencedCardIds(data: {
   collection?: Record<string, CollectionEntry>;

@@ -16,13 +16,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { persist, PersistStorage } from 'zustand/middleware';
-import { deckIdOf, deckLocation, inBinders, isDeckLocation, pulledEntries, pulledKey, pullOrder, returnOrder, slotStatus } from '../deck/copies';
+import { deckIdOf, deckLocation, inBinders, isDeckLocation, pulledKey, pullOrder, returnOrder, slotStatus } from '../deck/copies';
 import { ACTION_POINTS_PER_DECK, allowedAdd } from '../deck/rules';
 import { CardFilter, listDefault } from '../filters';
 import { normalizeNumber, shortNumber } from '../scan/parse';
-import type { Binder, BinderQty, Card, CardList, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
-import { emptyPlace, makeEntry, mergeQty, moveCopies, sumCounts, withPlaces } from './collection';
-import { combine, describe, diff, HistoryEntry, isEmpty, Names, prune, remapHistory, revert, Tracked } from './history';
+import type { Binder, Card, CardList, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
+import { emptyPlace, moveCopies, sumCounts, withPlaces } from './collection';
+import { combine, describe, diff, HistoryEntry, isEmpty, Names, prune, revert, Tracked } from './history';
+import { upgradeCollection, upgradeHistory } from './upgrade';
 
 /** Oldest scans drop off past this many, to keep saved data small. */
 const SCAN_HISTORY_LIMIT = 2000;
@@ -37,7 +38,7 @@ let loadFailed = false;
 /**
  * Where zustand saves the data. The card catalog (thousands of cards) and the change history have
  * their own keys and are rewritten only when they change, so a scan or count change doesn't
- * rewrite megabytes. Older saves kept everything under one key; that still loads.
+ * rewrite megabytes.
  */
 function splitStorage(): PersistStorage<any> {
   let lastCards: unknown;
@@ -89,8 +90,6 @@ function splitStorage(): PersistStorage<any> {
       data.state.changeHistory = JSON.parse(history);
       lastHistory = data.state.changeHistory;
     }
-    // Without a separate cards key (older save), lastCards stays unset so the
-    // first save writes the cards out before the main key drops them.
     return data;
   }
 }
@@ -99,25 +98,6 @@ function splitStorage(): PersistStorage<any> {
 export const DEFAULT_BINDER_ID = 'unsorted';
 /** A fresh Unsorted binder. */
 const defaultBinder = (): Binder => ({ id: DEFAULT_BINDER_ID, name: 'Unsorted', createdAt: 0 });
-
-/** Older data (and backups) have entries without binders: put those copies in Unsorted. */
-function upgradeCollection(collection: Record<string, any>): Record<string, CollectionEntry> {
-  const out: Record<string, CollectionEntry> = {};
-  for (const [cardId, e] of Object.entries(collection ?? {})) {
-    const binders: Record<string, BinderQty> =
-      e.binders ?? { [DEFAULT_BINDER_ID]: { qty: e.qty ?? 0, foilQty: e.foilQty ?? 0, addedAt: e.addedAt ?? Date.now() } };
-    const entry = makeEntry(cardId, binders, e.addedAt ?? Date.now());
-    if (entry) out[cardId] = entry;
-  }
-  return out;
-}
-
-/** Counts per card, under new card ids (two old cards can become one: their counts add up). */
-function remapCounts(counts: Record<string, number>, to: (id: string) => string): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const [id, n] of Object.entries(counts)) out[to(id)] = (out[to(id)] ?? 0) + n;
-  return out;
-}
 
 /** The decks with one of them changed (and marked as just updated). */
 const changeDeck = (decks: Deck[], id: string, patch: Partial<Deck>) => decks.map((d) => (d.id === id ? { ...d, ...patch, updatedAt: Date.now() } : d));
@@ -140,6 +120,7 @@ function readBackup(json: string): any {
     isMap(data) &&
     [...maps, ...arrays].some((k) => k !== 'cardCache' && data[k] != null) &&
     maps.every((k) => data[k] == null || isMap(data[k])) &&
+    Object.values<any>(data.collection ?? {}).every((e) => isMap(e) && isMap(e.binders)) &&
     arrays.every((k) => data[k] == null || (Array.isArray(data[k]) && data[k].every((x: any) => isMap(x) && typeof x.id === 'string'))) &&
     ['decks', 'lists'].every((k) => (data[k] ?? []).every((x: any) => isMap(x.cards)));
   if (!ok) throw new Error("This file isn't an ArenaBox backup.");
@@ -175,8 +156,6 @@ interface State {
   catalogSourceAt?: string;
   /** Fingerprint of the prices file last applied. */
   pricesHash?: string;
-  /** Cards saved from tcgapi.dev still need moving to the data service's IDs. */
-  needsIdMigration?: boolean;
   /** What the background catalog sync is doing (not saved). */
   syncStatus: { running: boolean; message?: string };
   /** Every change to the collection, binders and decks, newest first (see store/history.ts). */
@@ -205,21 +184,18 @@ interface State {
 
   cacheCards: (cards: Card[]) => void;
   /** Record catalog sync results (set fingerprints, check time, source time…). */
-  setCatalogState: (patch: Partial<Pick<State, 'catalogSets' | 'catalogCheckedAt' | 'catalogSourceAt' | 'pricesHash' | 'needsIdMigration'>>) => void;
+  setCatalogState: (patch: Partial<Pick<State, 'catalogSets' | 'catalogCheckedAt' | 'catalogSourceAt' | 'pricesHash'>>) => void;
   /** Apply today's TCGplayer Market Prices: card id -> Normal and/or Foil price. */
   applyPrices: (prices: Record<string, { normal?: number; foil?: number }>, at: number) => void;
-  /**
-   * Move saved data from old card IDs to new ones (collection, decks, review list,
-   * history) and drop the listed old cards from the card cache.
-   */
-  remapCardIds: (map: Record<string, string>, dropIds: string[]) => void;
+  /** Drop cards from the catalog (the data service stopped listing them). */
+  dropCards: (ids: string[]) => void;
   setSyncStatus: (status: { running: boolean; message?: string }) => void;
   findCachedByNumber: (number: string) => Card[];
 
-  /** Add copies of a card to a binder (delta < 0 removes them; old foil copies go last). */
+  /** Add copies of a card to a binder (delta < 0 removes them). */
   addToCollection: (cardId: string, delta?: number, binderId?: string) => void;
   /** Set exactly how many copies a binder holds. */
-  setBinderQty: (cardId: string, binderId: string, qty: number, foilQty: number) => void;
+  setBinderQty: (cardId: string, binderId: string, qty: number) => void;
   /** Move cards into a binder: from one binder, or (no fromBinderId) from every binder they're in. */
   moveCards: (cardIds: string[], toBinderId: string, fromBinderId?: string) => void;
   /** Remove cards from one binder, or (no binderId) from the whole collection. */
@@ -478,37 +454,11 @@ export const useStore = create<State>()(
           }
           return { cardCache };
         }),
-      remapCardIds: (map, dropIds) =>
+      dropCards: (ids) =>
         set((s) => {
-          const to = (id: string) => map[id] ?? id;
-          // Collection: two old cards can land on one new card; add their copies together.
-          const collection: Record<string, CollectionEntry> = {};
-          for (const e of Object.values(s.collection)) {
-            const id = to(e.cardId);
-            const prev = collection[id];
-            const binders: Record<string, BinderQty> = { ...prev?.binders };
-            for (const [place, q] of Object.entries(e.binders)) {
-              const merged = mergeQty(binders[place], q);
-              binders[place] = { ...merged, addedAt: Math.min(merged.addedAt, q.addedAt) };
-            }
-            const entry = makeEntry(id, binders, Math.min(prev?.addedAt ?? e.addedAt, e.addedAt));
-            if (entry) collection[id] = entry;
-          }
-          const decks = s.decks.map((d) => {
-            const pulled: Record<string, number> = {};
-            for (const p of pulledEntries(d)) {
-              const key = pulledKey(to(p.slot), to(p.cardId), p.from);
-              pulled[key] = (pulled[key] ?? 0) + p.n;
-            }
-            return { ...d, cards: remapCounts(d.cards, to), actionPoints: remapCounts(d.actionPoints ?? {}, to), pulled };
-          });
-          const scanQueue = s.scanQueue.map((q) => ({ ...q, cardId: to(q.cardId), optionIds: [...new Set(q.optionIds.map(to))] }));
-          const scanHistory = s.scanHistory.map((h) => ({ ...h, cardId: to(h.cardId) }));
-          const lists = s.lists.map((l) => ({ ...l, cards: remapCounts(l.cards, to) }));
-          const changeHistory = remapHistory(s.changeHistory, to);
           const cardCache = { ...s.cardCache };
-          for (const id of dropIds) delete cardCache[id];
-          return { collection, decks, lists, scanQueue, scanHistory, changeHistory, cardCache };
+          for (const id of ids) delete cardCache[id];
+          return { cardCache };
         }),
       setSyncStatus: (syncStatus) => set({ syncStatus }),
 
@@ -528,11 +478,11 @@ export const useStore = create<State>()(
               : moveCopies(s.collection, cardId, binderId, null, -delta, Date.now()).collection,
         })),
 
-      setBinderQty: (cardId, binderId, qty, foilQty) =>
+      setBinderQty: (cardId, binderId, qty) =>
         set((s) => {
           const places = s.collection[cardId]?.binders;
           const now = Date.now();
-          const q = { qty: Math.max(0, qty), foilQty: Math.max(0, foilQty), addedAt: places?.[binderId]?.addedAt ?? now };
+          const q = { qty: Math.max(0, qty), addedAt: places?.[binderId]?.addedAt ?? now };
           return { collection: withPlaces(s.collection, cardId, { ...places, [binderId]: q }, now) };
         }),
 
@@ -752,9 +702,8 @@ export const useStore = create<State>()(
         set((s) => {
           const binders = data.binders ? ensureDefaultBinder(data.binders) : s.binders;
           return {
-            cardCache: { ...s.cardCache, ...(data.cardCache ?? {}) },
-            // Older backups use tcgapi.dev card IDs; move them on the next sync.
-            needsIdMigration: s.needsIdMigration || Object.values(data.cardCache ?? {}).some((c: any) => c?.source !== 'feed'),
+            // The backup's cards only fill gaps: the phone's own card data may be newer.
+            cardCache: { ...(data.cardCache ?? {}), ...s.cardCache },
             collection: data.collection ? upgradeCollection(data.collection) : s.collection,
             binders,
             decks: data.decks ?? s.decks,
@@ -793,32 +742,18 @@ export const useStore = create<State>()(
     }),
     {
       name: 'arenabox-store',
-      version: 4,
+      version: 5,
       storage: splitStorage(),
-      migrate: (persisted: any, version) => {
-        // v1 -> v2: binders. Existing cards go into Unsorted.
-        if (version < 2 && persisted) {
-          persisted.collection = upgradeCollection(persisted.collection);
-          persisted.binders = ensureDefaultBinder(persisted.binders);
-          persisted.scanBinderId = DEFAULT_BINDER_ID;
+      migrate: (saved: any, version) => {
+        // v4 -> v5: foil copies join the normal ones (see store/upgrade.ts).
+        if (version < 5 && saved) {
+          saved.collection = upgradeCollection(saved.collection);
+          saved.changeHistory = upgradeHistory(saved.changeHistory);
         }
-        // v2 -> v3: card data comes from the ArenaBox data service instead of tcgapi.dev.
-        // Drop the key and request counts, restart the catalog, and move saved cards to
-        // the new IDs once the catalog has downloaded.
-        if (version < 3 && persisted) {
-          for (const k of ['apiKey', 'dailyRemaining', 'dailyRemainingAt', 'onboardingDone']) delete persisted[k];
-          persisted.catalogSets = {};
-          delete persisted.catalogCheckedAt;
-          persisted.needsIdMigration = Object.keys(persisted.cardCache ?? {}).length > 0;
-        }
-        // v3 -> v4: cards keep their Foil price too; fetch prices again to get it.
-        if (version < 4 && persisted) delete persisted.pricesHash;
-        return persisted;
+        return saved;
       },
       // Not saved: sync progress, and list filters (they reset when the app restarts).
       partialize: ({ syncStatus, listFilters, tutorialOpen, ...rest }) => rest,
-      // Older saves kept list filters; start every list unfiltered anyway.
-      merge: (persisted, current) => ({ ...current, ...(persisted as object), listFilters: {} }),
       onRehydrateStorage: () => (_state, error) => {
         if (!error) return;
         loadFailed = true;

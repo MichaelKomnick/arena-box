@@ -12,7 +12,6 @@ import { seriesFromNumber } from '../scan/parse';
 import { referencedCardIds } from '../store/references';
 import { useStore } from '../store/useStore';
 import type { Card, SetSync } from '../types';
-import { buildIdMap } from './migrate';
 
 /** The data service: static files, no key needed. */
 const CATALOG_BASE = 'https://arena-box-data.pages.dev/v1';
@@ -109,7 +108,6 @@ function toCard(c: FeedCard, set: FeedSet): Card {
     tcgplayerUrl: c.url ?? undefined,
     attributes,
     art: typeof c.art === 'string' ? c.art : undefined,
-    source: 'feed',
   };
 }
 
@@ -118,13 +116,13 @@ function toCard(c: FeedCard, set: FeedSet): Card {
  * the saved catalog, unless something of yours points at them.
  */
 function dropRemovedCards(setId: string, keep: Set<string>) {
-  const { cardCache, remapCardIds } = st();
+  const { cardCache, dropCards } = st();
   const used = referencedCardIds(st());
   const gone = Object.values(cardCache)
     .filter((c) => c.setId === setId && !keep.has(c.id) && !used.has(c.id))
     .map((c) => c.id);
   if (gone.length) {
-    remapCardIds({}, gone);
+    dropCards(gone);
     log('sync', `removed ${gone.length} cards no longer in set ${setId}`);
   }
 }
@@ -179,7 +177,6 @@ async function runSync(force: boolean) {
     }
     setCatalogState({ catalogCheckedAt: Date.now(), catalogSourceAt: manifest.sourceUpdatedAt, pricesHash: manifest.prices.hash });
 
-    if (st().needsIdMigration) migrateSavedCards();
     setSyncStatus({ running: false, message: `Card data up to date: ${manifest.cardCount.toLocaleString()} cards.` });
     log('sync', `up to date: ${changed.length} sets changed, ${manifest.cardCount} cards`);
   } catch (e) {
@@ -191,22 +188,6 @@ async function runSync(force: boolean) {
         : "Couldn't download card data (no connection?). It will try again next time you open the app.",
     });
   }
-}
-
-/**
- * One-time move of cards saved from tcgapi.dev to the data service's IDs. Cards that
- * can't be matched stay as they are (still shown, just without new prices).
- */
-function migrateSavedCards() {
-  const all = Object.values(st().cardCache);
-  const oldCards = all.filter((c) => c.source !== 'feed');
-  const { map, unmatched } = buildIdMap(oldCards, all.filter((c) => c.source === 'feed'));
-  // Keep unmatched old cards that something still refers to; drop the rest.
-  const used = referencedCardIds(st());
-  const keep = new Set(unmatched.filter((c) => used.has(c.id)).map((c) => c.id));
-  st().remapCardIds(map, oldCards.filter((c) => !keep.has(c.id)).map((c) => c.id));
-  st().setCatalogState({ needsIdMigration: false });
-  log('sync', `moved ${Object.keys(map).length} saved cards to new IDs; ${keep.size} unmatched kept`);
 }
 
 /** Run the sync (no-op if one is already running). force: check now even if checked recently. */

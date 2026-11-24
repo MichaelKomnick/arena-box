@@ -6,7 +6,7 @@
  * Undoing applies the opposite change to the collection as it is now, so it stays correct
  * after later changes; anything it can't put back is reported (e.g. cards since removed).
  */
-import { deckIdOf, deckLocation, isDeckLocation, pulledKey } from '../deck/copies';
+import { deckIdOf, deckLocation, isDeckLocation } from '../deck/copies';
 import { plural } from '../textFormat';
 import type { Binder, BinderQty, Card, CollectionEntry, Deck } from '../types';
 import { copies, emptyPlace, withPlaces } from './collection';
@@ -15,14 +15,12 @@ import { copies, emptyPlace, withPlaces } from './collection';
 export const HISTORY_DAYS = 90;
 const HISTORY_LIMIT = 5000;
 
-/** Copies of one card in one binder, before and after (regular, foil). */
+/** Copies of one card in one binder, before and after. */
 export interface CardChange {
   cardId: string;
   binderId: string;
   q0: number;
   q1: number;
-  f0: number;
-  f1: number;
 }
 
 /** Copies of one card in one deck (or its Action Points, or its real copies' record), before and after. */
@@ -107,10 +105,8 @@ export function diff(a: Tracked, b: Tracked): Changes {
       const e1 = b.collection[id];
       if (e0 === e1) continue;
       for (const bid of new Set([...Object.keys(e0?.binders ?? {}), ...Object.keys(e1?.binders ?? {})])) {
-        const x = e0?.binders[bid];
-        const y = e1?.binders[bid];
-        const c = { cardId: id, binderId: bid, q0: x?.qty ?? 0, q1: y?.qty ?? 0, f0: x?.foilQty ?? 0, f1: y?.foilQty ?? 0 };
-        if (c.q0 !== c.q1 || c.f0 !== c.f1) cards.push(c);
+        const c = { cardId: id, binderId: bid, q0: copies(e0?.binders[bid]), q1: copies(e1?.binders[bid]) };
+        if (c.q0 !== c.q1) cards.push(c);
       }
     }
   }
@@ -158,7 +154,7 @@ export function combine(first: Changes, second: Changes): Changes {
   for (const c of second.cards) {
     const k = `${c.cardId}|${c.binderId}`;
     const p = cards.get(k);
-    cards.set(k, p ? { ...p, q1: c.q1, f1: c.f1 } : { ...c });
+    cards.set(k, p ? { ...p, q1: c.q1 } : { ...c });
   }
   const deckKey = (c: DeckCardChange) => `${c.deckId}|${c.cardId}|${!!c.ap}|${!!c.pulled}`;
   const deckCards = new Map(first.deckCards.map((c) => [deckKey(c), { ...c }]));
@@ -178,7 +174,7 @@ export function combine(first: Changes, second: Changes): Changes {
     decks.set(c.id, p ? { ...p, after: c.after } : { ...c });
   }
   return {
-    cards: [...cards.values()].filter((c) => c.q0 !== c.q1 || c.f0 !== c.f1),
+    cards: [...cards.values()].filter((c) => c.q0 !== c.q1),
     deckCards: [...deckCards.values()].filter((c) => c.n0 !== c.n1),
     binders: [...binders.values()].filter((c) => (c.before || c.after) && !(c.before && c.after && c.before.name === c.after.name)),
     decks: [...decks.values()].filter((c) => (c.before || c.after) && !(c.before && c.after && sameInfo(c.before, c.after))),
@@ -219,8 +215,8 @@ export function describe(action: string, c: Changes, names: Names): string {
   if (bc) {
     if (!bc.before) return `Created binder ${quoted(bc.after?.name, 'binder')}`;
     if (!bc.after) {
-      const removed = c.cards.filter((x) => x.binderId === bc.id).reduce((a, x) => a + x.q0 + x.f0, 0);
-      const moved = c.cards.filter((x) => x.binderId !== bc.id && x.q1 + x.f1 > x.q0 + x.f0).length > 0;
+      const removed = c.cards.filter((x) => x.binderId === bc.id).reduce((a, x) => a + x.q0, 0);
+      const moved = c.cards.filter((x) => x.binderId !== bc.id && x.q1 > x.q0).length > 0;
       const tail = removed ? (moved ? ` (its ${plural(removed, 'card')} moved)` : ` and its ${plural(removed, 'card')}`) : '';
       return `Deleted binder ${quoted(bc.before.name, 'binder')}${tail}`;
     }
@@ -242,7 +238,7 @@ export function describe(action: string, c: Changes, names: Names): string {
     const net = new Map<string, number>();
     const ids = new Set<string>();
     for (const x of c.cards) {
-      net.set(x.binderId, (net.get(x.binderId) ?? 0) + (x.q1 + x.f1) - (x.q0 + x.f0));
+      net.set(x.binderId, (net.get(x.binderId) ?? 0) + x.q1 - x.q0);
       ids.add(x.cardId);
     }
     const gained = [...net].filter(([, n]) => n > 0);
@@ -333,21 +329,18 @@ export function revert(
   // 2. Put copies back the other way.
   for (const c of e.cards) {
     let binderId = c.binderId;
-    const dq = c.q0 - c.q1;
-    const df = c.f0 - c.f1;
-    const gives = dq > 0 || df > 0;
+    const give = c.q0 - c.q1; // copies to put back (negative: to take out again)
     if (!binderExists(binderId)) {
-      if (!gives) continue; // nothing to take out of a binder that's gone
+      if (give <= 0) continue; // nothing to take out of a binder that's gone
       problems.push(`${names.card(c.cardId)?.name ?? 'A card'} went to Unsorted (its binder was deleted)`);
       binderId = unsortedId;
     }
     const entry = collection[c.cardId];
-    const cur: BinderQty = entry?.binders[binderId] ?? { qty: 0, foilQty: 0, addedAt: at };
-    const qty = cur.qty + dq;
-    const foilQty = cur.foilQty + df;
-    const short = Math.max(0, -qty) + Math.max(0, -foilQty);
+    const cur: BinderQty = entry?.binders[binderId] ?? { qty: 0, addedAt: at };
+    const qty = cur.qty + give;
+    const short = Math.max(0, -qty);
     if (short) problems.push(`${short} ${names.card(c.cardId)?.name ?? 'card'} ${short === 1 ? 'was' : 'were'} no longer in ${names.binder(binderId) ?? 'that binder'}`);
-    const binderMap = { ...entry?.binders, [binderId]: { ...cur, qty: Math.max(0, qty), foilQty: Math.max(0, foilQty) } };
+    const binderMap = { ...entry?.binders, [binderId]: { ...cur, qty: Math.max(0, qty) } };
     collection = withPlaces(collection, c.cardId, binderMap, at);
   }
   for (const c of e.deckCards) {
@@ -384,17 +377,4 @@ export function revert(
   // Keep the decks' order: restored ones go back where they were (newest first by creation).
   const deckList = [...decks.values()].sort((a, b) => b.createdAt - a.createdAt);
   return { collection, binders, decks: deckList, problems };
-}
-
-/** Point entries at new card IDs (when the catalog moves cards to new IDs). */
-export function remapHistory(history: HistoryEntry[], to: (id: string) => string): HistoryEntry[] {
-  return history.map((e) => ({
-    ...e,
-    cards: e.cards.map((c) => ({ ...c, cardId: to(c.cardId) })),
-    deckCards: e.deckCards.map((c) => {
-      if (!c.pulled) return { ...c, cardId: to(c.cardId) };
-      const [slot, card, from] = c.cardId.split('|'); // a pulled record's key names two cards
-      return { ...c, cardId: pulledKey(to(slot), to(card), from ?? '') };
-    }),
-  }));
 }
