@@ -4,9 +4,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLOR_SWATCH, seriesList } from '../deck/catalog';
 import { useStore } from '../store/useStore';
 import { colors, themed } from '../theme';
-import { Button, Input, styles as ui } from './ui';
+import { searchSets, SetRow } from './SetRow';
+import { Button, Input, SheetHeader, styles as ui } from './ui';
 
-export interface DeckSetupValue {
+/** What the form is filled in with. */
+interface DeckSetupValue {
   name: string;
   series: string;
   colors: string[];
@@ -47,10 +49,7 @@ export function DeckSetup({
   }, [visible]);
 
   const chosen = allSeries.find((s) => s.code === series);
-  const shown = useMemo(() => {
-    const t = filter.trim().toLowerCase();
-    return t ? allSeries.filter((s) => s.name.toLowerCase().includes(t) || s.code.toLowerCase().includes(t)) : allSeries;
-  }, [allSeries, filter]);
+  const shown = useMemo(() => searchSets(allSeries, filter), [allSeries, filter]);
 
   function chooseSeries(code: string) {
     setSeries(code);
@@ -71,12 +70,7 @@ export function DeckSetup({
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={[ui.screen, { padding: 16, gap: 12 }]} edges={['top', 'bottom']}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, gap: 12 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={[ui.h2, { flex: 1 }]}>{mode === 'create' ? 'New Deck' : 'Set And Colors'}</Text>
-            <Pressable onPress={onClose} hitSlop={10}>
-              <Text style={{ color: colors.muted, fontWeight: '600' }}>Cancel</Text>
-            </Pressable>
-          </View>
+          <SheetHeader title={mode === 'create' ? 'New Deck' : 'Set And Colors'} onClose={onClose} />
 
           {mode === 'create' ? (
             <Input value={name} onChangeText={setName} placeholder={`Deck name (e.g. Blue Rem, or Deck ${decksCount + 1})`} returnKeyType="done" />
@@ -95,21 +89,7 @@ export function DeckSetup({
                 data={shown}
                 keyExtractor={(x) => x.code}
                 keyboardShouldPersistTaps="handled"
-                renderItem={({ item }) => (
-                  <Pressable onPress={() => chooseSeries(item.code)} style={({ pressed }) => [ui.row, pressed && { backgroundColor: colors.surface2 }]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={ui.name}>{item.name}</Text>
-                      <Text style={ui.muted}>
-                        {item.code} · {item.cardCount} cards
-                      </Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', gap: 4 }}>
-                      {item.colors.map((c) => (
-                        <View key={c} style={[s.dot, { backgroundColor: COLOR_SWATCH[c] }]} />
-                      ))}
-                    </View>
-                  </Pressable>
-                )}
+                renderItem={({ item }) => <SetRow set={item} onPress={() => chooseSeries(item.code)} />}
                 ListEmptyComponent={<Text style={ui.empty}>No sets found. Card data may still be downloading.</Text>}
               />
             </View>
@@ -157,7 +137,6 @@ export function DeckSetup({
 const s = themed(() => StyleSheet.create({
   label: { color: colors.text, fontWeight: '700', fontSize: 15 },
   chosen: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 12, padding: 14 },
-  dot: { width: 14, height: 14, borderRadius: 7 },
   chip: { borderWidth: 2, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8 },
   chipTxt: { color: colors.text, fontWeight: '700' },
 }));

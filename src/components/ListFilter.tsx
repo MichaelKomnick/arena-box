@@ -1,41 +1,34 @@
+/**
+ * Filtering and sorting in card lists: the Filter button and its sheet, and the hooks that apply
+ * what's chosen. The rules themselves are in src/filters.ts.
+ *
+ * Each kind of list ('search', 'set', 'binders', 'addCards', 'deck'…) has its own choices, kept in
+ * the store (listFilters) until the app restarts.
+ */
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { seriesList } from '../deck/catalog';
-import { applyFilter, ART_TYPES, availableOptions, CardFilter, changedCount, filterOptions, GENERATED_VALUES, listDefault, RowAccess, SortKey, SORTS } from '../filters';
+import { printingRows, seriesList } from '../deck/catalog';
+import { applyFilter, availableOptions, CardFilter, changedCount, FilterGroup, filterOptions, GROUPS, listDefault, RowAccess, SortKey, SORTS } from '../filters';
 import { useStore } from '../store/useStore';
+import { plural } from '../textFormat';
 import { colors, themed } from '../theme';
-import { Button, Chip, LayoutToggle, styles as ui } from './ui';
+import type { Card } from '../types';
+import { Button, Chip, LayoutToggle, SheetHeader, styles as ui } from './ui';
 
 /** Filter groups and sorts a list can leave out of its sheet. */
-export type Hideable = 'colors' | 'sets' | 'energy' | 'generated' | 'ap' | 'types' | 'raid' | 'triggers' | 'rarities' | 'art' | SortKey;
-const LIST_GROUPS = ['colors', 'sets', 'energy', 'generated', 'ap', 'types', 'triggers', 'rarities', 'art'] as const;
-
-/**
- * For browsing lists (every printing unless Regular Only is on): Art Type only applies to
- * printings, so it's hidden (and ignored) while the list shows regular printings only.
- */
-export function usePrintingsHide(list: string, hide: Hideable[] = []): Hideable[] {
-  const regularOnly = useStore((s) => s.listFilters[list]?.regularOnly ?? listDefault(list).regularOnly);
-  return useMemo(() => (regularOnly ? [...hide, 'art'] : hide), [regularOnly, hide.join()]);
-}
+export type Hideable = FilterGroup | 'raid' | SortKey;
 
 /** A list's remembered filters and sort (see store listFilters). */
-export function useListFilter(list: string, hide: Hideable[] = []): CardFilter {
+function useListFilter(list: string, hide: Hideable[] = []): CardFilter {
   const saved = useStore((s) => s.listFilters[list]);
   return useMemo(() => {
     const f = { ...listDefault(list), ...saved };
-    // Older saves: "Alt Art ★" is now ★ / ★★ / ★★★; keep only today's art types.
-    f.art = f.art.filter((v) => ART_TYPES.includes(v));
-    // Older saves: Raid was on/off (true = Raid Cards Only).
-    if (typeof f.raid === 'boolean') f.raid = f.raid ? 'only' : null;
-    // Older saves used "+" alone for Energy Produced; keep only today's options (1, 1+, 2…).
-    f.generated = f.generated.filter((v) => GENERATED_VALUES.includes(v));
     // A sort this list doesn't offer (e.g. Name for Action Points) falls back to its first one.
     if (hide.includes(f.sort)) f.sort = SORTS.find((x) => !hide.includes(x.key))?.key ?? 'name';
     // Groups this list doesn't show don't filter it either (e.g. a saved Art Type while showing regular printings only).
-    for (const g of LIST_GROUPS) if (hide.includes(g)) f[g] = [];
+    for (const g of GROUPS) if (hide.includes(g)) f[g] = [];
     if (hide.includes('raid')) f.raid = null;
     return f;
   }, [saved, hide.join()]);
@@ -45,6 +38,44 @@ export function useListFilter(list: string, hide: Hideable[] = []): CardFilter {
 export function useFilteredRows<T>(list: string, rows: T[], access: RowAccess<T>, hide: Hideable[] = []): T[] {
   const filter = useListFilter(list, hide);
   return useMemo(() => applyFilter(rows, filter, access), [rows, filter]);
+}
+
+/** A browsing list's row: the card shown, and every printing of it. */
+interface PrintingRow {
+  card: Card;
+  printings: Card[];
+}
+/** How the filters read a browsing row. */
+const PRINTING_ACCESS: RowAccess<PrintingRow> = { card: (r) => r.card };
+
+/**
+ * Everything a browsing list (Search, a set, Add Action Points) needs: its rows (every printing, or
+ * one per card with Regular Only on), filtered and sorted. Art Type only applies to printings, so
+ * it's hidden and ignored while the list shows regular printings only.
+ *
+ * controls: pass on to ListControls. altCount: how many other printings to mention under a card.
+ */
+export function usePrintingRows(list: string, cards: Card[], hidden: Hideable[] = []) {
+  const { hide, regularOnly } = usePrintingsChoice(list, hidden);
+  const filter = useListFilter(list, hide);
+  const rows = useMemo(() => printingRows(cards, !regularOnly), [cards, regularOnly]);
+  const shown = useMemo(() => applyFilter(rows, filter, PRINTING_ACCESS).map((r) => r.card), [rows, filter]);
+  const printingCount = useMemo(() => new Map(rows.map((r) => [r.card.id, r.printings.length])), [rows]);
+  return {
+    filter,
+    rows,
+    shown,
+    regularOnly,
+    altCount: (card: Card) => (regularOnly ? (printingCount.get(card.id) ?? 1) - 1 : 0),
+    controls: { list, rows, access: PRINTING_ACCESS, hide, printingsToggle: true },
+  };
+}
+
+/** Whether a list shows regular printings only, and what that leaves out of its sheet. */
+export function usePrintingsChoice(list: string, hidden: Hideable[] = []) {
+  const regularOnly = useStore((s) => s.listFilters[list]?.regularOnly ?? listDefault(list).regularOnly);
+  const hide = useMemo((): Hideable[] => (regularOnly ? [...hidden, 'art'] : hidden), [regularOnly, hidden.join()]);
+  return { regularOnly, hide };
 }
 
 /**
@@ -78,7 +109,7 @@ export function ListControls<T>({
         hitSlop={8}
         style={({ pressed }) => [ui.layoutBtn, pressed && { opacity: 0.6 }]}
         accessibilityRole="button"
-        accessibilityLabel={n ? `Filter and sort, ${n} filter${n === 1 ? '' : 's'} on` : 'Filter and sort'}
+        accessibilityLabel={n ? `Filter and sort, ${plural(n, 'filter')} on` : 'Filter and sort'}
       >
         <Ionicons name={n ? 'funnel' : 'funnel-outline'} size={20} color={colors.accent} />
         {n ? (
@@ -93,6 +124,7 @@ export function ListControls<T>({
   );
 }
 
+/** The sheet itself: printings, sort, then each group of options. Changes apply right away. */
 function FilterSheet<T>({
   list,
   rows,
@@ -119,11 +151,12 @@ function FilterSheet<T>({
   const set = (patch: Partial<CardFilter>) => setListFilter(list, patch);
 
   /** Turn one option of a group on or off. */
-  const flip = (key: (typeof LIST_GROUPS)[number], value: string) => {
+  const flip = (key: FilterGroup, value: string) => {
     const cur = filter[key];
     set({ [key]: cur.includes(value) ? cur.filter((x) => x !== value) : [...cur, value] });
   };
-  const group = (title: string, key: Parameters<typeof flip>[0], values: string[], label: (v: string) => string = (v) => v) =>
+  /** A group's heading and options (nothing when it has none or this list hides it). */
+  const group = (title: string, key: FilterGroup, values: string[], label: (v: string) => string = (v) => v) =>
     values.length && !hide.includes(key) ? (
       <View style={{ gap: 8 }}>
         <Text style={s.label}>{title}</Text>
@@ -144,12 +177,7 @@ function FilterSheet<T>({
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={[ui.screen, { padding: 16, gap: 8 }]} edges={['top', 'bottom']}>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Text style={[ui.h2, { flex: 1 }]}>Filter And Sort</Text>
-          <Pressable onPress={onClose} hitSlop={10}>
-            <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 16 }}>Done</Text>
-          </Pressable>
-        </View>
+        <SheetHeader title="Filter And Sort" close="Done" onClose={onClose} />
         <Text style={ui.muted}>Pick any number of options. A card needs one option from each group you use. Crossed-out options would show no cards.</Text>
         <ScrollView contentContainerStyle={{ gap: 18, paddingVertical: 12 }}>
           {printingsToggle ? (
@@ -166,7 +194,7 @@ function FilterSheet<T>({
             <Text style={s.label}>Sort By</Text>
             <View style={s.chips}>
               {sorts.map((x) => (
-                <Chip key={x.key} label={x.label} active={sort.key === x.key} onPress={() => set({ sort: x.key as SortKey, reverse: false })} />
+                <Chip key={x.key} label={x.label} active={sort.key === x.key} onPress={() => set({ sort: x.key, reverse: false })} />
               ))}
             </View>
             <View style={s.chips}>
@@ -196,7 +224,7 @@ function FilterSheet<T>({
         </ScrollView>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Button title="Clear Filters" kind="ghost" onPress={() => setListFilter(list, null)} disabled={!changedCount(filter, list)} />
-          <Button title={`Show ${shownCount} Card${shownCount === 1 ? '' : 's'}`} onPress={onClose} style={{ flex: 1 }} />
+          <Button title={`Show ${plural(shownCount, 'Card')}`} onPress={onClose} style={{ flex: 1 }} />
         </View>
       </SafeAreaView>
     </Modal>

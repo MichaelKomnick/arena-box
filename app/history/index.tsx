@@ -1,12 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo } from 'react';
-import {Pressable, SectionList, Text, View} from 'react-native';
-import { CardImage, HeaderButton, styles } from '../../src/components/ui';
+import { Pressable, SectionList, Text, View } from 'react-native';
+import { CardImage, DayHeader, HeaderButton, styles } from '../../src/components/ui';
 import { HISTORY_DAYS, HistoryEntry, touchesBinder, touchesDeck } from '../../src/store/history';
 import { useStore } from '../../src/store/useStore';
+import { plural } from '../../src/textFormat';
 import { colors } from '../../src/theme';
 import { byDay, timeLabel } from '../../src/time';
+import type { Card } from '../../src/types';
 import { showMenu } from '../../src/components/AppMenu';
 
 /**
@@ -56,14 +58,7 @@ export default function HistoryScreen() {
             {filtered ? `Changes to ${scopeName ?? (binderId ? 'this binder' : 'this deck')}` : 'Changes to your collection and decks'} from the last {HISTORY_DAYS} days. Tap a change to see it or undo it.
           </Text>
         }
-        renderSectionHeader={({ section }) => (
-          <View style={{ backgroundColor: colors.bg, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6, flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Text style={styles.h2}>{section.title}</Text>
-            <Text style={styles.muted}>
-              {section.count} {section.count === 1 ? 'change' : 'changes'}
-            </Text>
-          </View>
-        )}
+        renderSectionHeader={({ section }) => <DayHeader title={section.title} count={plural(section.count, 'change')} />}
         renderItem={({ item }) => <HistoryRow entry={item} card={firstCard(item, cardCache)} />}
         ListEmptyComponent={
           <Text style={styles.empty}>
@@ -76,12 +71,13 @@ export default function HistoryScreen() {
 }
 
 /** The card shown on a row: the first card the change touched. */
-function firstCard(e: HistoryEntry, cardCache: Record<string, any>) {
+function firstCard(e: HistoryEntry, cardCache: Record<string, Card>) {
   const id = e.cards[0]?.cardId ?? e.deckCards[0]?.cardId;
   return id ? cardCache[id] : undefined;
 }
 
-function HistoryRow({ entry, card }: { entry: HistoryEntry; card?: any }) {
+/** One change: its first card (or an icon), what happened and when. */
+function HistoryRow({ entry, card }: { entry: HistoryEntry; card?: Card }) {
   const glyph = entry.decks.length || entry.deckCards.length ? 'layers-outline' : 'folder-open-outline';
   return (
     <Pressable onPress={() => router.push(`/history/${entry.id}`)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface2 }]}>

@@ -5,6 +5,7 @@
  */
 import type { Card } from '../types';
 import { squash, substringDistance } from './fuzzy';
+import { shortNumber } from './parse';
 
 /** Words in a product's name/rarity/printing that mark a special version. */
 const VARIANT_RE = /topper|box|promo|event|winner|participation|parallel|alt(?:ernate)?\s*art|special|prize|championship|tournament|foil|serial|signed|stamp|★/i;
@@ -17,7 +18,20 @@ const rarityAbbr = (r?: string) =>
     .filter(Boolean)
     .map((w) => w[0].toUpperCase())
     .join('');
+/** How many stars a rarity or name shows. */
 const stars = (s?: string) => (s?.match(/[★☆*]/g) ?? []).length;
+
+/** Numbers with a promo set code ("UEPR/TSK-1-067"). */
+const isPromoNumber = (c: Card) => /^[A-Z]{2}PR\b/i.test(c.number);
+
+/**
+ * The data service lists an Action Point's foil as its own printing, with the id "<id>-foil"
+ * (TCGplayer lists both under one product). Other foils have product ids of their own.
+ */
+const FOIL_SUFFIX = '-foil';
+export const isFoilPrinting = (cardId: string) => cardId.endsWith(FOIL_SUFFIX);
+/** Whether a card comes in normal and foil (either one's id). */
+export const hasFoilPrinting = (cardId: string, cardCache: Record<string, unknown>) => isFoilPrinting(cardId) || `${cardId}${FOIL_SUFFIX}` in cardCache;
 
 /** Higher = less likely to be the plain card someone pulled from a pack. */
 export function variantScore(c: Card): number {
@@ -25,9 +39,9 @@ export function variantScore(c: Card): number {
   // Names look like "Rem (012)" or "Soei (1-021)"; anything beyond the number in brackets is a variant label.
   const labels = (c.name.match(/\([^)]*\)/g) ?? []).filter((x) => !/^\((\d{1,2}-)?\d{2,3}\)$/.test(x));
   if (labels.length) score += 2;
-  if (VARIANT_RE.test(`${c.name} ${c.rarity ?? ''} ${c.printing ?? ''}`)) score += 2;
+  if (VARIANT_RE.test(`${c.name} ${c.rarity ?? ''}`)) score += 2;
   // Promo set prefixes (UAPR/UEPR).
-  if (/^[A-Z]{2}PR\b|^[A-Z]{2}PR\//i.test(c.number)) score += 1;
+  if (isPromoNumber(c)) score += 1;
   // Release-event / pre-release copies of a card sold as separate products.
   if (/release event|pre-?release/i.test(c.setName ?? '')) score += 1;
   return score;
@@ -37,7 +51,7 @@ export function variantScore(c: Card): number {
  * The rarity printed after the card number, e.g. "REZ-1-012 C" -> { abbr: "C", stars: 0 },
  * "CGH-1-001 SR★" -> { abbr: "SR", stars: 1 }. Undefined if OCR didn't catch it.
  */
-export function rarityHint(text: string): { abbr: string; stars: number } | undefined {
+function rarityHint(text: string): { abbr: string; stars: number } | undefined {
   const m = /[0-9O]{3}\s*(UR|SR|R|U|C)\s*([★☆*]*)(?![A-Z])/.exec(text.toUpperCase());
   return m ? { abbr: m[1], stars: m[2].length } : undefined;
 }
@@ -47,7 +61,7 @@ export function rarityHint(text: string): { abbr: string; stars: number } | unde
  * Release Event "Participant/Participation" copies aren't listed: their printed text matches
  * the plain release-event copy (only the art differs), so like box toppers they can't be read.
  */
-export interface Stamps {
+interface Stamps {
   releaseEvent: boolean;
   winner: boolean;
   judge: boolean;
@@ -71,7 +85,7 @@ function stampLine(lines: string[], phrase: string, maxEdits: number) {
  * Read the stamps from the scanned text. Real reads: "Release Event" came out as
  * "Felease Eent", "eless Eent", "Elesse Eyent"; "WINNER" as "NNER", "VONNER".
  */
-export function readStamps(ocrText: string): Stamps {
+function readStamps(ocrText: string): Stamps {
   const lines = ocrText.split('\n').map(squash).filter(Boolean);
   const all = squash(ocrText);
   return {
@@ -86,7 +100,7 @@ export function readStamps(ocrText: string): Stamps {
 /** Which stamps a printing has, from its name labels, set and number. */
 function cardStamps(c: Card): Stamps {
   const labels = `${(c.name.match(/\([^)]*\)/g) ?? []).join(' ')} ${c.setName ?? ''}`.toLowerCase();
-  const promo = /^[A-Z]{2}PR\b|^[A-Z]{2}PR\//i.test(c.number);
+  const promo = isPromoNumber(c);
   return {
     releaseEvent: /release event/.test(labels),
     winner: /winner/.test(labels),
@@ -109,9 +123,21 @@ export function printingLabel(c: Card): string {
   const set = c.setName ?? '';
   if (/release event/i.test(set)) return 'Release Event';
   if (/pre-?release/i.test(set)) return 'Pre-Release';
-  if (/^[A-Z]{2}PR\b|^[A-Z]{2}PR\//i.test(c.number)) return 'Promo';
+  if (isPromoNumber(c)) return 'Promo';
   return 'Regular';
 }
+
+/** A printing's label with real stars, for deck lines: "Regular", "SR★★", "Box Topper Foil". */
+export const printingName = (c: Card) => printingLabel(c).replace(/\*/g, '★');
+
+/**
+ * A card's name in lists: "Action Point Card (AP01)" -> "Action Point (AP01)". The card page keeps
+ * the full name, as TCGplayer shows it.
+ */
+export const listName = (name: string) => name.replace(/^Action Point Card\b/i, 'Action Point');
+
+/** "REZ-1-048 SR": a card's short number and rarity. */
+export const numberAndRarity = (c: Card) => [shortNumber(c.number), c.rarity].filter(Boolean).join(' ');
 
 /**
  * Order printings most-likely first and say whether more than one is still possible.

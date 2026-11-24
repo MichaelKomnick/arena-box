@@ -1,21 +1,33 @@
+/**
+ * The app's data and every way to change it (a zustand store, saved on the phone).
+ *
+ * How it fits together:
+ * - State: what's kept. Most of it is saved; `partialize` at the bottom lists what isn't.
+ * - Actions: the functions in State. Screens call these and never edit the data themselves.
+ * - History: the actions named in RECORDED are wrapped by withHistory, which compares the
+ *   collection, binders and decks before and after each call and keeps what changed, so it can be
+ *   undone (store/history.ts).
+ * - Saving: splitStorage writes three keys (main data, card catalog, change history), so a scan
+ *   doesn't rewrite the whole catalog.
+ *
+ * Every action makes new objects instead of changing existing ones. Screens redraw, and history
+ * finds what changed, by noticing that a reference is different.
+ */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { persist, PersistStorage } from 'zustand/middleware';
-import { normalizeNumber, shortNumber } from '../scan/parse';
-import type { Binder, BinderQty, Card, CardList, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
-import { combine, describe, diff, HistoryEntry, isEmpty, Names, prune, remapHistory, revert, Tracked } from './history';
+import { deckIdOf, deckLocation, inBinders, isDeckLocation, pulledKey, pullOrder, returnOrder, slotStatus } from '../deck/copies';
+import { ACTION_POINTS_PER_DECK, allowedAdd } from '../deck/rules';
 import { CardFilter, listDefault } from '../filters';
-import { allowedAdd } from '../deck/rules';
-import { deckIdOf, deckLocation, deckSlots, inBinders, isDeckLocation, pulledEntries, pulledKey, slotStatus } from '../deck/copies';
+import { normalizeNumber, shortNumber } from '../scan/parse';
+import type { Binder, Card, CardList, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
+import { emptyPlace, moveCopies, sumCounts, withPlaces } from './collection';
+import { combine, describe, diff, HistoryEntry, isEmpty, Names, prune, revert, Tracked } from './history';
+import { upgradeCollection, upgradeHistory } from './upgrade';
 
 /** Oldest scans drop off past this many, to keep saved data small. */
 const SCAN_HISTORY_LIMIT = 2000;
 
-/**
- * Saves the card catalog (thousands of cards) under its own key and rewrites it
- * only when it changes, so a scan or count change doesn't rewrite megabytes.
- * Older saves kept everything under one key; that still loads.
- */
 /**
  * zustand hides errors while loading saved data (reading it or upgrading its format),
  * and the next save would then overwrite that data with an empty collection. After any
@@ -23,6 +35,11 @@ const SCAN_HISTORY_LIMIT = 2000;
  */
 let loadFailed = false;
 
+/**
+ * Where zustand saves the data. The card catalog (thousands of cards) and the change history have
+ * their own keys and are rewritten only when they change, so a scan or count change doesn't
+ * rewrite megabytes.
+ */
 function splitStorage(): PersistStorage<any> {
   let lastCards: unknown;
   let lastHistory: unknown;
@@ -73,83 +90,50 @@ function splitStorage(): PersistStorage<any> {
       data.state.changeHistory = JSON.parse(history);
       lastHistory = data.state.changeHistory;
     }
-    // Without a separate cards key (older save), lastCards stays unset so the
-    // first save writes the cards out before the main key drops them.
     return data;
   }
 }
 
-/** A deck has this many Action Point cards. */
-export const ACTION_POINTS_PER_DECK = 3;
-
 /** Every card lives in a binder; this one always exists and can't be deleted. */
 export const DEFAULT_BINDER_ID = 'unsorted';
+/** A fresh Unsorted binder. */
 const defaultBinder = (): Binder => ({ id: DEFAULT_BINDER_ID, name: 'Unsorted', createdAt: 0 });
 
-/** Recompute an entry's totals from its binders; returns null when it holds no copies. */
-function withTotals(cardId: string, binders: Record<string, BinderQty>, addedAt: number): CollectionEntry | null {
-  const clean: Record<string, BinderQty> = {};
-  let qty = 0;
-  let foilQty = 0;
-  for (const [id, b] of Object.entries(binders)) {
-    if (b.qty + b.foilQty <= 0) continue;
-    clean[id] = b;
-    qty += b.qty;
-    foilQty += b.foilQty;
-  }
-  return qty + foilQty > 0 ? { cardId, qty, foilQty, addedAt, binders: clean } : null;
-}
+/** The decks with one of them changed (and marked as just updated). */
+const changeDeck = (decks: Deck[], id: string, patch: Partial<Deck>) => decks.map((d) => (d.id === id ? { ...d, ...patch, updatedAt: Date.now() } : d));
 
 /**
- * Move n copies of a printing from one place to another (a binder, or "deck:<id>"): regular
- * copies first, then older foil ones. from null adds new copies; to null removes them.
- * Returns the new collection and how many copies actually moved.
+ * Check that a file being imported is an ArenaBox backup before anything is replaced: the parts it
+ * has must have the right shape, and it must have at least one of them.
  */
-function moveCopies(collection: Record<string, CollectionEntry>, cardId: string, from: string | null, to: string | null, n: number, now: number) {
-  const e = collection[cardId];
-  const binders = { ...e?.binders };
-  let moved = n;
-  let foil = 0;
-  if (from) {
-    const src = binders[from];
-    const have = (src?.qty ?? 0) + (src?.foilQty ?? 0);
-    moved = Math.min(n, have);
-    if (!src || moved <= 0) return { collection, moved: 0 };
-    const plain = Math.min(moved, src.qty);
-    foil = moved - plain;
-    binders[from] = { ...src, qty: src.qty - plain, foilQty: src.foilQty - foil };
+function readBackup(json: string): any {
+  const isMap = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v);
+  let data: any;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    data = null;
   }
-  if (to && moved > 0) {
-    const dst = binders[to];
-    binders[to] = { qty: (dst?.qty ?? 0) + moved - foil, foilQty: (dst?.foilQty ?? 0) + foil, addedAt: dst?.addedAt ?? now };
-  }
-  return { collection: putEntry(collection, cardId, withTotals(cardId, binders, e?.addedAt ?? now)), moved };
+  const maps = ['collection', 'cardCache'];
+  const arrays = ['binders', 'decks', 'lists'];
+  const ok =
+    isMap(data) &&
+    [...maps, ...arrays].some((k) => k !== 'cardCache' && data[k] != null) &&
+    maps.every((k) => data[k] == null || isMap(data[k])) &&
+    Object.values<any>(data.collection ?? {}).every((e) => isMap(e) && isMap(e.binders)) &&
+    arrays.every((k) => data[k] == null || (Array.isArray(data[k]) && data[k].every((x: any) => isMap(x) && typeof x.id === 'string'))) &&
+    ['decks', 'lists'].every((k) => (data[k] ?? []).every((x: any) => isMap(x.cards)));
+  if (!ok) throw new Error("This file isn't an ArenaBox backup.");
+  return data;
 }
 
-function putEntry(collection: Record<string, CollectionEntry>, cardId: string, entry: CollectionEntry | null) {
-  const next = { ...collection };
-  if (entry) next[cardId] = entry;
-  else delete next[cardId];
-  return next;
-}
-
-/** Older data (and backups) have entries without binders: put those copies in Unsorted. */
-function upgradeCollection(collection: Record<string, any>): Record<string, CollectionEntry> {
-  const out: Record<string, CollectionEntry> = {};
-  for (const [cardId, e] of Object.entries(collection ?? {})) {
-    const binders: Record<string, BinderQty> =
-      e.binders ?? { [DEFAULT_BINDER_ID]: { qty: e.qty ?? 0, foilQty: e.foilQty ?? 0, addedAt: e.addedAt ?? Date.now() } };
-    const entry = withTotals(cardId, binders, e.addedAt ?? Date.now());
-    if (entry) out[cardId] = entry;
-  }
-  return out;
-}
-
+/** The list of binders, with Unsorted added when it's missing. */
 function ensureDefaultBinder(binders: Binder[] | undefined): Binder[] {
   const list = binders ?? [];
   return list.some((b) => b.id === DEFAULT_BINDER_ID) ? list : [defaultBinder(), ...list];
 }
 
+/** Everything the store keeps, and its actions. */
 interface State {
   /** The Union Arena catalog saved on the phone (from the data service), so scanning and search work offline. */
   cardCache: Record<string, Card>;
@@ -172,8 +156,6 @@ interface State {
   catalogSourceAt?: string;
   /** Fingerprint of the prices file last applied. */
   pricesHash?: string;
-  /** Cards saved from tcgapi.dev still need moving to the data service's IDs. */
-  needsIdMigration?: boolean;
   /** What the background catalog sync is doing (not saved). */
   syncStatus: { running: boolean; message?: string };
   /** Every change to the collection, binders and decks, newest first (see store/history.ts). */
@@ -202,32 +184,25 @@ interface State {
 
   cacheCards: (cards: Card[]) => void;
   /** Record catalog sync results (set fingerprints, check time, source time…). */
-  setCatalogState: (patch: Partial<Pick<State, 'catalogSets' | 'catalogCheckedAt' | 'catalogSourceAt' | 'pricesHash' | 'needsIdMigration'>>) => void;
-  /** Apply today's prices (card id -> market price) in one update. */
+  setCatalogState: (patch: Partial<Pick<State, 'catalogSets' | 'catalogCheckedAt' | 'catalogSourceAt' | 'pricesHash'>>) => void;
   /** Apply today's TCGplayer Market Prices: card id -> Normal and/or Foil price. */
   applyPrices: (prices: Record<string, { normal?: number; foil?: number }>, at: number) => void;
-  /**
-   * Move saved data from old card IDs to new ones (collection, decks, review list,
-   * history) and drop the listed old cards from the card cache.
-   */
-  remapCardIds: (map: Record<string, string>, dropIds: string[]) => void;
+  /** Drop cards from the catalog (the data service stopped listing them). */
+  dropCards: (ids: string[]) => void;
   setSyncStatus: (status: { running: boolean; message?: string }) => void;
   findCachedByNumber: (number: string) => Card[];
 
-  addToCollection: (cardId: string, delta?: number, foil?: boolean, binderId?: string) => void;
-  setBinderQty: (cardId: string, binderId: string, qty: number, foilQty: number) => void;
-  /** Move every copy of a card from one binder to another. */
-  moveCard: (cardId: string, fromBinderId: string, toBinderId: string) => void;
+  /** Add copies of a card to a binder (delta < 0 removes them). */
+  addToCollection: (cardId: string, delta?: number, binderId?: string) => void;
+  /** Set exactly how many copies a binder holds. */
+  setBinderQty: (cardId: string, binderId: string, qty: number) => void;
   /** Move cards into a binder: from one binder, or (no fromBinderId) from every binder they're in. */
   moveCards: (cardIds: string[], toBinderId: string, fromBinderId?: string) => void;
   /** Remove cards from one binder, or (no binderId) from the whole collection. */
   removeCards: (cardIds: string[], binderId?: string) => void;
-  /** +1 / −1 copy of a card in a binder (−1 takes older foil copies last). */
-  adjustCopies: (cardId: string, binderId: string, delta: 1 | -1) => void;
 
   createBinder: (name: string) => string;
   renameBinder: (id: string, name: string) => void;
-  /** Delete a binder; its cards move to Unsorted. */
   /**
    * Delete a binder. Its cards move to Unsorted unless told otherwise:
    * { moveTo } puts them in another binder, { deleteCards: true } removes them from the collection.
@@ -238,10 +213,9 @@ interface State {
 
   /** Add one scanned copy to the review list (joins the newest row only if it's the same card, scanned back to back). */
   queueCard: (cardId: string, optionIds: string[], unsure?: Doubt) => void;
-  /** Change n copies of a row to another card/foil; if n < the row's count they become a new row below it. */
-  splitQueueItem: (key: string, n: number, patch: { cardId: string; foil: boolean }) => void;
+  /** Change n copies of a row to another card; if n < the row's count they become a new row below it. */
+  splitQueueItem: (key: string, n: number, cardId: string) => void;
   updateQueueItem: (key: string, patch: Partial<Omit<QueueItem, 'key'>>) => void;
-  removeQueueItem: (key: string) => void;
   clearQueue: () => void;
   logScan: (entry: Omit<ScanLogEntry, 'id' | 'at'>) => void;
   clearScanHistory: () => void;
@@ -261,29 +235,28 @@ interface State {
   deleteDeck: (id: string, cards?: { moveTo?: string; deleteCards?: boolean }) => void;
   /**
    * Put real copies into a deck slot from binders: the slot's printing first, then (pull setting
-   * "Any Printing") other printings as stand-ins. n defaults to what the slot still needs.
-   * Only cardId: just that printing; fromBinderId: just that binder. Returns copies pulled.
+   * "Any Printing") other printings as stand-ins. n defaults to what the slot still needs;
+   * cardId: only that printing. Returns copies pulled.
    */
-  pullToDeck: (deckId: string, slotId: string, n?: number, opts?: { cardId?: string; fromBinderId?: string; mode?: 'any' | 'exact' }) => number;
+  pullToDeck: (deckId: string, slotId: string, n?: number, cardId?: string) => number;
   /**
    * Take copies out of a deck (slotId null: every slot; n null: all), stand-ins first. They go
    * back to the binder they came from (Unsorted if that's gone), or to { binderId }, or
    * { remove: true } removes them from the collection (sold, lost). Returns copies taken out.
    */
   returnFromDeck: (deckId: string, slotId: string | null, n: number | null, to?: { binderId?: string; remove?: boolean; standInsOnly?: boolean }) => number;
-  /** Copies you have in hand but never added: add them to the collection straight into the deck. */
-  markOwnedInDeck: (deckId: string, slotId: string, cardId: string, n: number) => void;
+  /** Copies you have in hand but never added (card id -> copies): add them to the collection straight into the deck. */
+  markOwnedInDeck: (deckId: string, slotId: string, counts: Record<string, number>) => void;
   /** Replace a stand-in with a copy of the slot's own printing from a binder (the stand-in goes home). */
   swapInExact: (deckId: string, slotId: string) => boolean;
   setDeckPullMode: (deckId: string, mode: 'any' | 'exact') => void;
-  /** Fill every slot (cards and Action Points) from binders with any printing (one history entry). Returns copies pulled. */
-  pullAllToDeck: (deckId: string) => number;
   /** Pull exactly these printings into these slots (one history entry), e.g. from the pull sheet. */
   pullChoices: (deckId: string, choices: { slot: string; cardId: string; n: number }[]) => number;
   setDeckNotes: (id: string, notes: string) => void;
   /** Add (or remove, delta < 0) copies. Never past 4 of a card number across printings; returns copies actually changed. */
   addToDeck: (deckId: string, cardId: string, delta?: number) => number;
 
+  /** Replace the collection, binders, decks and lists with a backup's. Throws if the file isn't a backup. */
   importData: (json: string) => void;
 
   /** Undo a change from the history. Returns what couldn't be put back, in plain words. */
@@ -296,6 +269,7 @@ const MERGE_MS = 60_000;
 /** A scanning session: scans this close together become one entry ("Scanned 24 cards into Unsorted"). */
 const SCAN_MERGE_MS = 10 * 60_000;
 
+/** The parts of the state the change history follows. */
 const tracked = (s: Tracked): Tracked => ({ collection: s.collection, binders: s.binders, decks: s.decks });
 
 /** Names for history titles: from the data before and after a change, and the card catalog. */
@@ -333,14 +307,17 @@ export function recordAs<T>(action: string, fn: () => T, mergeKey = action): T {
   }
 }
 
+/** A new unique id for a binder, deck, list, row or history entry. */
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
-/** Which actions are recorded in the change history, and which of their changes merge. */
+/**
+ * Which actions are recorded in the change history (lists, scans, settings and the catalog aren't).
+ * action: what kind of change it counts as, for its title. mergeKey: calls with the same key made
+ * close together become one entry (tapping + four times, renaming as you type).
+ */
 const RECORDED: Record<string, { action: string; mergeKey?: (...args: any[]) => string }> = {
-  addToCollection: { action: 'collection', mergeKey: (cardId, _d, _f, binderId = DEFAULT_BINDER_ID) => `col:${cardId}:${binderId}` },
+  addToCollection: { action: 'collection', mergeKey: (cardId, _delta, binderId = DEFAULT_BINDER_ID) => `col:${cardId}:${binderId}` },
   setBinderQty: { action: 'collection', mergeKey: (cardId, binderId) => `col:${cardId}:${binderId}` },
-  adjustCopies: { action: 'collection', mergeKey: (cardId, binderId) => `col:${cardId}:${binderId}` },
-  moveCard: { action: 'collection' },
   moveCards: { action: 'collection' },
   removeCards: { action: 'collection' },
   commitQueue: { action: 'scan' }, // "Scanned 24 cards into Unsorted"
@@ -358,7 +335,6 @@ const RECORDED: Record<string, { action: string; mergeKey?: (...args: any[]) => 
   returnFromDeck: { action: 'deck' },
   markOwnedInDeck: { action: 'deck' },
   swapInExact: { action: 'deck' },
-  pullAllToDeck: { action: 'deck' },
   pullChoices: { action: 'deck' },
   importData: { action: 'import' },
 };
@@ -382,6 +358,7 @@ function withHistory(set: (p: Partial<State>) => void, get: () => State, actions
       } finally {
         recording = false;
       }
+      // What this call changed, as one entry (or joined to the newest one).
       const s = get();
       const after = tracked(s);
       const changes = diff(before, after);
@@ -407,6 +384,7 @@ function withHistory(set: (p: Partial<State>) => void, get: () => State, actions
   return out;
 }
 
+/** The store. Screens read it with useStore((s) => ...) and redraw when that part changes. */
 export const useStore = create<State>()(
   persist(
     (set, get) => withHistory(set, get, {
@@ -460,11 +438,8 @@ export const useStore = create<State>()(
       cacheCards: (cards) =>
         set((s) => {
           const cardCache = { ...s.cardCache };
-          const now = Date.now();
-          for (const c of cards) {
-            const stamped = c.marketPrice !== undefined && c.priceAt === undefined ? { ...c, priceAt: now } : c;
-            cardCache[c.id] = { ...cardCache[c.id], ...stamped };
-          }
+          // Keep the price a known card already has (new card data comes without one).
+          for (const c of cards) cardCache[c.id] = { ...cardCache[c.id], ...c };
           return { cardCache };
         }),
 
@@ -474,50 +449,16 @@ export const useStore = create<State>()(
           const cardCache = { ...s.cardCache };
           for (const [id, p] of Object.entries(prices)) {
             const c = cardCache[id];
-            // Main price: Normal, or Foil for cards that only come as foil. foilPrice: a foil
-            // version of the same card (Action Points), shown next to the Normal price.
-            if (c) cardCache[id] = { ...c, marketPrice: p.normal ?? p.foil, foilPrice: p.normal != null ? p.foil : undefined, priceAt: at };
+            // Normal price, or Foil for cards that only come as foil (box toppers, "(Foil)" Action Points).
+            if (c) cardCache[id] = { ...c, marketPrice: p.normal ?? p.foil, priceAt: at };
           }
           return { cardCache };
         }),
-      remapCardIds: (map, dropIds) =>
+      dropCards: (ids) =>
         set((s) => {
-          const to = (id: string) => map[id] ?? id;
-          // Collection: two old cards can land on one new card; add their copies together.
-          const collection: Record<string, CollectionEntry> = {};
-          for (const e of Object.values(s.collection)) {
-            const id = to(e.cardId);
-            const prev = collection[id];
-            const binders: Record<string, BinderQty> = { ...prev?.binders };
-            for (const [bid, q] of Object.entries(e.binders)) {
-              const b = binders[bid];
-              binders[bid] = b ? { qty: b.qty + q.qty, foilQty: b.foilQty + q.foilQty, addedAt: Math.min(b.addedAt, q.addedAt) } : q;
-            }
-            const entry = withTotals(id, binders, Math.min(prev?.addedAt ?? e.addedAt, e.addedAt));
-            if (entry) collection[id] = entry;
-          }
-          const decks = s.decks.map((d) => {
-            const cards: Record<string, number> = {};
-            for (const [id, n] of Object.entries(d.cards)) cards[to(id)] = (cards[to(id)] ?? 0) + n;
-            const pulled: Record<string, number> = {};
-            for (const [key, n] of Object.entries(d.pulled ?? {})) {
-              const [slot, card, from] = key.split('|');
-              const k = pulledKey(to(slot), to(card), from ?? '');
-              pulled[k] = (pulled[k] ?? 0) + n;
-            }
-            return { ...d, cards, pulled };
-          });
-          const scanQueue = s.scanQueue.map((q) => ({ ...q, cardId: to(q.cardId), optionIds: [...new Set(q.optionIds.map(to))] }));
-          const scanHistory = s.scanHistory.map((h) => ({ ...h, cardId: to(h.cardId) }));
-          const lists = s.lists.map((l) => {
-            const cards: Record<string, number> = {};
-            for (const [id, n] of Object.entries(l.cards)) cards[to(id)] = (cards[to(id)] ?? 0) + n;
-            return { ...l, cards };
-          });
-          const changeHistory = remapHistory(s.changeHistory, to);
           const cardCache = { ...s.cardCache };
-          for (const id of dropIds) delete cardCache[id];
-          return { collection, decks, lists, scanQueue, scanHistory, changeHistory, cardCache };
+          for (const id of ids) delete cardCache[id];
+          return { cardCache };
         }),
       setSyncStatus: (syncStatus) => set({ syncStatus }),
 
@@ -529,58 +470,29 @@ export const useStore = create<State>()(
         return exact.length ? exact : all.filter((c) => shortNumber(c.number) === short);
       },
 
-      addToCollection: (cardId, delta = 1, foil = false, binderId = DEFAULT_BINDER_ID) =>
-        set((s) => {
-          const prev = s.collection[cardId];
-          const now = Date.now();
-          const b = prev?.binders[binderId] ?? { qty: 0, foilQty: 0, addedAt: now };
-          const nextB = {
-            ...b,
-            qty: foil ? b.qty : Math.max(0, b.qty + delta),
-            foilQty: foil ? Math.max(0, b.foilQty + delta) : b.foilQty,
-          };
-          const entry = withTotals(cardId, { ...prev?.binders, [binderId]: nextB }, prev?.addedAt ?? now);
-          return { collection: putEntry(s.collection, cardId, entry) };
-        }),
+      addToCollection: (cardId, delta = 1, binderId = DEFAULT_BINDER_ID) =>
+        set((s) => ({
+          collection:
+            delta >= 0
+              ? moveCopies(s.collection, cardId, null, binderId, delta, Date.now()).collection
+              : moveCopies(s.collection, cardId, binderId, null, -delta, Date.now()).collection,
+        })),
 
-      setBinderQty: (cardId, binderId, qty, foilQty) =>
+      setBinderQty: (cardId, binderId, qty) =>
         set((s) => {
-          const prev = s.collection[cardId];
+          const places = s.collection[cardId]?.binders;
           const now = Date.now();
-          const addedAt = prev?.binders[binderId]?.addedAt ?? now;
-          const entry = withTotals(cardId, { ...prev?.binders, [binderId]: { qty: Math.max(0, qty), foilQty: Math.max(0, foilQty), addedAt } }, prev?.addedAt ?? now);
-          return { collection: putEntry(s.collection, cardId, entry) };
-        }),
-
-      moveCard: (cardId, fromBinderId, toBinderId) =>
-        set((s) => {
-          const prev = s.collection[cardId];
-          const from = prev?.binders[fromBinderId];
-          if (!prev || !from || fromBinderId === toBinderId) return {};
-          const to = prev.binders[toBinderId];
-          const binders = { ...prev.binders };
-          delete binders[fromBinderId];
-          binders[toBinderId] = { qty: (to?.qty ?? 0) + from.qty, foilQty: (to?.foilQty ?? 0) + from.foilQty, addedAt: to?.addedAt ?? from.addedAt };
-          return { collection: putEntry(s.collection, cardId, withTotals(cardId, binders, prev.addedAt)) };
+          const q = { qty: Math.max(0, qty), addedAt: places?.[binderId]?.addedAt ?? now };
+          return { collection: withPlaces(s.collection, cardId, { ...places, [binderId]: q }, now) };
         }),
 
       moveCards: (cardIds, toBinderId, fromBinderId) =>
         set((s) => {
           let collection = s.collection;
           for (const cardId of cardIds) {
-            const e = collection[cardId];
-            if (!e) continue;
-            const binders = { ...e.binders };
             // Copies in decks stay in their decks (return them from the deck instead).
-            const sources = fromBinderId ? [fromBinderId] : Object.keys(binders).filter((b) => b !== toBinderId && !isDeckLocation(b));
-            for (const from of sources) {
-              const q = binders[from];
-              if (!q || from === toBinderId) continue;
-              const to = binders[toBinderId];
-              binders[toBinderId] = { qty: (to?.qty ?? 0) + q.qty, foilQty: (to?.foilQty ?? 0) + q.foilQty, addedAt: to?.addedAt ?? q.addedAt };
-              delete binders[from];
-            }
-            collection = putEntry(collection, cardId, withTotals(cardId, binders, e.addedAt));
+            const sources = fromBinderId ? [fromBinderId] : Object.keys(collection[cardId]?.binders ?? {}).filter((b) => !isDeckLocation(b));
+            for (const from of sources) collection = emptyPlace(collection, cardId, from, toBinderId);
           }
           return { collection };
         }),
@@ -588,29 +500,11 @@ export const useStore = create<State>()(
         set((s) => {
           let collection = s.collection;
           for (const cardId of cardIds) {
-            const e = collection[cardId];
-            if (!e) continue;
-            if (!binderId) {
-              // Every binder, but copies in decks stay in their decks.
-              const kept = Object.fromEntries(Object.entries(e.binders).filter(([b]) => isDeckLocation(b)));
-              collection = putEntry(collection, cardId, withTotals(cardId, kept, e.addedAt));
-              continue;
-            }
-            const binders = { ...e.binders };
-            delete binders[binderId];
-            collection = putEntry(collection, cardId, withTotals(cardId, binders, e.addedAt));
+            // Every binder (copies in decks stay in their decks), or just the one.
+            const sources = binderId ? [binderId] : Object.keys(collection[cardId]?.binders ?? {}).filter((b) => !isDeckLocation(b));
+            for (const from of sources) collection = emptyPlace(collection, cardId, from, null);
           }
           return { collection };
-        }),
-      adjustCopies: (cardId, binderId, delta) =>
-        set((s) => {
-          const e = s.collection[cardId];
-          const now = Date.now();
-          const b = e?.binders[binderId] ?? { qty: 0, foilQty: 0, addedAt: now };
-          const next =
-            delta > 0 ? { ...b, qty: b.qty + 1 } : b.qty > 0 ? { ...b, qty: b.qty - 1 } : { ...b, foilQty: Math.max(0, b.foilQty - 1) };
-          const entry = withTotals(cardId, { ...e?.binders, [binderId]: next }, e?.addedAt ?? now);
-          return { collection: putEntry(s.collection, cardId, entry) };
         }),
 
       createBinder: (name) => {
@@ -624,17 +518,7 @@ export const useStore = create<State>()(
           if (id === DEFAULT_BINDER_ID) return {};
           const target = cards.moveTo && cards.moveTo !== id ? cards.moveTo : DEFAULT_BINDER_ID;
           let collection = s.collection;
-          for (const [cardId, e] of Object.entries(s.collection)) {
-            const from = e.binders[id];
-            if (!from) continue;
-            const binders = { ...e.binders };
-            delete binders[id];
-            if (!cards.deleteCards) {
-              const to = e.binders[target];
-              binders[target] = { qty: (to?.qty ?? 0) + from.qty, foilQty: (to?.foilQty ?? 0) + from.foilQty, addedAt: to?.addedAt ?? from.addedAt };
-            }
-            collection = putEntry(collection, cardId, withTotals(cardId, binders, e.addedAt));
-          }
+          for (const cardId of Object.keys(s.collection)) collection = emptyPlace(collection, cardId, id, cards.deleteCards ? null : target);
           return {
             collection,
             binders: s.binders.filter((b) => b.id !== id),
@@ -649,11 +533,11 @@ export const useStore = create<State>()(
           // Only back-to-back scans of the same card share a row, so copies scanned apart can
           // be set to different printings independently.
           const top = s.scanQueue[0];
-          if (top && top.cardId === cardId && !top.foil) {
+          if (top && top.cardId === cardId) {
             const merged = { ...top, count: top.count + 1, optionIds: [...new Set([...top.optionIds, ...optionIds])], unsure: top.unsure || unsure };
             return { scanQueue: [merged, ...s.scanQueue.slice(1)] };
           }
-          return { scanQueue: [{ key: uid(), cardId, count: 1, foil: false, optionIds, unsure }, ...s.scanQueue] };
+          return { scanQueue: [{ key: uid(), cardId, count: 1, optionIds, unsure }, ...s.scanQueue] };
         }),
       updateQueueItem: (key, patch) =>
         set((s) => ({
@@ -661,25 +545,24 @@ export const useStore = create<State>()(
             .map((q) => (q.key === key ? { ...q, ...patch } : q))
             .filter((q) => q.count > 0),
         })),
-      splitQueueItem: (key, n, patch) =>
+      splitQueueItem: (key, n, cardId) =>
         set((s) => {
           const i = s.scanQueue.findIndex((q) => q.key === key);
           if (i < 0) return {};
           const item = s.scanQueue[i];
-          const changed = { ...item, ...patch, unsure: undefined };
+          const changed = { ...item, cardId, unsure: undefined };
           if (n >= item.count) return { scanQueue: s.scanQueue.map((q, j) => (j === i ? changed : q)) };
           const queue = [...s.scanQueue];
           queue.splice(i, 1, { ...item, count: item.count - n }, { ...changed, key: uid(), count: n });
           return { scanQueue: queue };
         }),
-      removeQueueItem: (key) => set((s) => ({ scanQueue: s.scanQueue.filter((q) => q.key !== key) })),
       clearQueue: () => set({ scanQueue: [] }),
       logScan: (entry) =>
         set((s) => ({ scanHistory: [{ ...entry, id: uid(), at: Date.now() }, ...s.scanHistory].slice(0, SCAN_HISTORY_LIMIT) })),
       clearScanHistory: () => set({ scanHistory: [] }),
       commitQueue: (binderId) => {
         const { scanQueue, addToCollection } = get();
-        for (const q of scanQueue) addToCollection(q.cardId, q.count, q.foil, binderId);
+        for (const q of scanQueue) addToCollection(q.cardId, q.count, binderId);
         set({ scanQueue: [] });
       },
 
@@ -690,47 +573,40 @@ export const useStore = create<State>()(
         return id;
       },
       addActionPoint: (deckId, cardId, delta) =>
-        set((s) => ({
-          decks: s.decks.map((d) => {
-            if (d.id !== deckId) return d;
-            const aps = { ...d.actionPoints };
-            const total = Object.values(aps).reduce((a, b) => a + b, 0);
-            if (delta > 0 && total + delta > ACTION_POINTS_PER_DECK) return d;
-            const n = Math.max(0, (aps[cardId] ?? 0) + delta);
-            if (n === 0) delete aps[cardId];
-            else aps[cardId] = n;
-            return { ...d, actionPoints: aps, updatedAt: Date.now() };
-          }),
-        })),
-      setDeckSetup: (id, series, colors) =>
-        set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, series, colors, updatedAt: Date.now() } : d)) })),
-      renameDeck: (id, name) => set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, name, updatedAt: Date.now() } : d)) })),
+        set((s) => {
+          const deck = s.decks.find((d) => d.id === deckId);
+          if (!deck || (delta > 0 && sumCounts(deck.actionPoints) + delta > ACTION_POINTS_PER_DECK)) return {};
+          const actionPoints = { ...deck.actionPoints };
+          const n = Math.max(0, (actionPoints[cardId] ?? 0) + delta);
+          if (n === 0) delete actionPoints[cardId];
+          else actionPoints[cardId] = n;
+          return { decks: changeDeck(s.decks, deckId, { actionPoints }) };
+        }),
+      setDeckSetup: (id, series, colors) => set((s) => ({ decks: changeDeck(s.decks, id, { series, colors }) })),
+      renameDeck: (id, name) => set((s) => ({ decks: changeDeck(s.decks, id, { name }) })),
       deleteDeck: (id, cards = {}) => {
         // Its copies leave first (to their binders by default), then the deck.
         get().returnFromDeck(id, null, null, { binderId: cards.moveTo, remove: cards.deleteCards });
         set((s) => ({ decks: s.decks.filter((d) => d.id !== id) }));
       },
 
-      pullToDeck: (deckId, slotId, n, opts = {}) => {
+      pullToDeck: (deckId, slotId, n, cardId) => {
         let pulled = 0;
         set((s) => {
           const deck = s.decks.find((d) => d.id === deckId);
           const st = deck && slotStatus(deck, slotId, s.cardCache, s.collection);
           if (!deck || !st) return {};
-          const mode = opts.mode ?? deck.pullMode ?? 'any';
+          const mode = deck.pullMode ?? 'any';
           let want = n ?? Math.max(0, st.needed - st.inDeck);
           const now = Date.now();
           const loc = deckLocation(deckId);
-          // The slot's own printing first, then the others (regular first) as stand-ins.
-          const order = opts.cardId
-            ? [...st.printings, ...st.others].filter((p) => p.card.id === opts.cardId)
-            : [...st.printings.filter((p) => p.card.id === slotId), ...(mode === 'any' ? [...st.printings.filter((p) => p.card.id !== slotId), ...st.others] : [])];
+          // One printing if asked for; else the slot's own, then (any printing) the others as stand-ins.
+          const order = pullOrder(st).filter((p) => (cardId ? p.card.id === cardId : mode === 'any' || p.card.id === slotId));
           let collection = s.collection;
           const pulledMap = { ...deck.pulled };
           for (const { card } of order) {
             for (const b of inBinders(collection, card.id)) {
               if (want <= 0) break;
-              if (opts.fromBinderId && b.binderId !== opts.fromBinderId) continue;
               const r = moveCopies(collection, card.id, b.binderId, loc, Math.min(want, b.n), now);
               collection = r.collection;
               want -= r.moved;
@@ -740,7 +616,7 @@ export const useStore = create<State>()(
             }
           }
           if (!pulled) return {};
-          return { collection, decks: s.decks.map((d) => (d.id === deckId ? { ...d, pulled: pulledMap, updatedAt: now } : d)) };
+          return { collection, decks: changeDeck(s.decks, deckId, { pulled: pulledMap }) };
         });
         return pulled;
       },
@@ -753,11 +629,7 @@ export const useStore = create<State>()(
           const now = Date.now();
           const loc = deckLocation(deckId);
           const exists = (b: string) => s.binders.some((x) => x.id === b);
-          // Stand-ins come out first, so the slot keeps its own printing.
-          const entries = pulledEntries(deck)
-            .filter((p) => slotId == null || p.slot === slotId)
-            .filter((p) => !to.standInsOnly || p.cardId !== p.slot)
-            .sort((a, b) => Number(a.cardId === a.slot) - Number(b.cardId === b.slot));
+          const entries = returnOrder(deck, slotId).filter((p) => !to.standInsOnly || p.cardId !== p.slot);
           let want = n ?? Infinity;
           let collection = s.collection;
           const pulledMap = { ...deck.pulled };
@@ -774,19 +646,24 @@ export const useStore = create<State>()(
             want -= out;
             taken += r.moved;
           }
-          return { collection, decks: s.decks.map((d) => (d.id === deckId ? { ...d, pulled: pulledMap, updatedAt: now } : d)) };
+          return { collection, decks: changeDeck(s.decks, deckId, { pulled: pulledMap }) };
         });
         return taken;
       },
 
-      markOwnedInDeck: (deckId, slotId, cardId, n) =>
+      markOwnedInDeck: (deckId, slotId, counts) =>
         set((s) => {
           const deck = s.decks.find((d) => d.id === deckId);
-          if (!deck || n <= 0) return {};
-          const now = Date.now();
-          const { collection } = moveCopies(s.collection, cardId, null, deckLocation(deckId), n, now);
-          const key = pulledKey(slotId, cardId, '');
-          return { collection, decks: s.decks.map((d) => (d.id === deckId ? { ...d, pulled: { ...d.pulled, [key]: (d.pulled?.[key] ?? 0) + n }, updatedAt: now } : d)) };
+          if (!deck) return {};
+          let collection = s.collection;
+          const pulled = { ...deck.pulled };
+          for (const [cardId, n] of Object.entries(counts)) {
+            if (n <= 0) continue;
+            collection = moveCopies(collection, cardId, null, deckLocation(deckId), n, Date.now()).collection;
+            const key = pulledKey(slotId, cardId, ''); // '': these copies never were in a binder
+            pulled[key] = (pulled[key] ?? 0) + n;
+          }
+          return { collection, decks: changeDeck(s.decks, deckId, { pulled }) };
         }),
 
       swapInExact: (deckId, slotId) => {
@@ -795,14 +672,10 @@ export const useStore = create<State>()(
         const st = deck && slotStatus(deck, slotId, s.cardCache, s.collection);
         if (!st || !st.standIns || !st.availableExact) return false;
         s.returnFromDeck(deckId, slotId, 1, { standInsOnly: true });
-        return get().pullToDeck(deckId, slotId, 1, { cardId: slotId }) > 0;
+        return get().pullToDeck(deckId, slotId, 1, slotId) > 0;
       },
 
-      pullAllToDeck: (deckId) => {
-        const deck = get().decks.find((d) => d.id === deckId);
-        return deck ? deckSlots(deck).reduce((a, slot) => a + get().pullToDeck(deckId, slot, undefined, { mode: 'any' }), 0) : 0;
-      },
-      pullChoices: (deckId, choices) => choices.reduce((a, c) => a + (c.n > 0 ? get().pullToDeck(deckId, c.slot, c.n, { cardId: c.cardId }) : 0), 0),
+      pullChoices: (deckId, choices) => choices.reduce((a, c) => a + (c.n > 0 ? get().pullToDeck(deckId, c.slot, c.n, c.cardId) : 0), 0),
 
       setDeckPullMode: (deckId, pullMode) => set((s) => ({ decks: s.decks.map((d) => (d.id === deckId ? { ...d, pullMode } : d)) })),
       setDeckNotes: (id, notes) => set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, notes } : d)) })),
@@ -825,16 +698,20 @@ export const useStore = create<State>()(
       },
 
       importData: (json) => {
-        const data = JSON.parse(json);
-        set((s) => ({
-          cardCache: { ...s.cardCache, ...(data.cardCache ?? {}) },
-          // Older backups use tcgapi.dev card IDs; move them on the next sync.
-          needsIdMigration: s.needsIdMigration || Object.values(data.cardCache ?? {}).some((c: any) => c?.source !== 'feed'),
-          collection: data.collection ? upgradeCollection(data.collection) : s.collection,
-          binders: data.binders ? ensureDefaultBinder(data.binders) : s.binders,
-          decks: data.decks ?? s.decks,
-          lists: data.lists ?? s.lists,
-        }));
+        const data = readBackup(json);
+        set((s) => {
+          const binders = data.binders ? ensureDefaultBinder(data.binders) : s.binders;
+          return {
+            // The backup's cards only fill gaps: the phone's own card data may be newer.
+            cardCache: { ...(data.cardCache ?? {}), ...s.cardCache },
+            collection: data.collection ? upgradeCollection(data.collection) : s.collection,
+            binders,
+            decks: data.decks ?? s.decks,
+            lists: data.lists ?? s.lists,
+            // The scanner's binder may not exist in the backup.
+            scanBinderId: binders.some((b) => b.id === s.scanBinderId) ? s.scanBinderId : DEFAULT_BINDER_ID,
+          };
+        });
       },
 
       undoChange: (id, binderCards) => {
@@ -865,32 +742,18 @@ export const useStore = create<State>()(
     }),
     {
       name: 'arenabox-store',
-      version: 4,
+      version: 5,
       storage: splitStorage(),
-      migrate: (persisted: any, version) => {
-        // v1 -> v2: binders. Existing cards go into Unsorted.
-        if (version < 2 && persisted) {
-          persisted.collection = upgradeCollection(persisted.collection);
-          persisted.binders = ensureDefaultBinder(persisted.binders);
-          persisted.scanBinderId = DEFAULT_BINDER_ID;
+      migrate: (saved: any, version) => {
+        // v4 -> v5: foil copies join the normal ones (see store/upgrade.ts).
+        if (version < 5 && saved) {
+          saved.collection = upgradeCollection(saved.collection);
+          saved.changeHistory = upgradeHistory(saved.changeHistory);
         }
-        // v2 -> v3: card data comes from the ArenaBox data service instead of tcgapi.dev.
-        // Drop the key and request counts, restart the catalog, and move saved cards to
-        // the new IDs once the catalog has downloaded.
-        if (version < 3 && persisted) {
-          for (const k of ['apiKey', 'dailyRemaining', 'dailyRemainingAt', 'onboardingDone']) delete persisted[k];
-          persisted.catalogSets = {};
-          delete persisted.catalogCheckedAt;
-          persisted.needsIdMigration = Object.keys(persisted.cardCache ?? {}).length > 0;
-        }
-        // v3 -> v4: cards keep their Foil price too; fetch prices again to get it.
-        if (version < 4 && persisted) delete persisted.pricesHash;
-        return persisted;
+        return saved;
       },
       // Not saved: sync progress, and list filters (they reset when the app restarts).
       partialize: ({ syncStatus, listFilters, tutorialOpen, ...rest }) => rest,
-      // Older saves kept list filters; start every list unfiltered anyway.
-      merge: (persisted, current) => ({ ...current, ...(persisted as object), listFilters: {} }),
       onRehydrateStorage: () => (_state, error) => {
         if (!error) return;
         loadFailed = true;

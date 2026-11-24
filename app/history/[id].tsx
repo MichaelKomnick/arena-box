@@ -1,10 +1,10 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import {SectionList, Text, View} from 'react-native';
+import { SectionList, Text, View } from 'react-native';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { askAboutBinderCards, BinderCardsChoice, binderContents } from '../../src/components/binderCards';
 import { Button, CardRow, CardRowGroup, cardRows, LayoutToggle, styles, useCardLayout } from '../../src/components/ui';
-import type { CardChange, DeckCardChange, HistoryEntry } from '../../src/store/history';
+import type { CardChange, DeckCardChange } from '../../src/store/history';
 import { useStore } from '../../src/store/useStore';
 import { openCard } from '../../src/cardSequence';
 import { deckIdOf, isDeckLocation } from '../../src/deck/copies';
@@ -13,6 +13,7 @@ import { dayLabel, timeLabel } from '../../src/time';
 import type { Card } from '../../src/types';
 import { showMenu } from '../../src/components/AppMenu';
 
+/** A line on the screen: plain text (binder and deck changes), or a card with its changes. */
 type Item =
   | { kind: 'text'; key: string; text: string }
   | { kind: 'card'; key: string; card?: Card; cardId: string; lines: string[]; delta: number };
@@ -34,11 +35,13 @@ export default function HistoryEntryScreen() {
   const sections = useMemo(() => {
     if (!entry) return [];
     // Names as they are now, else as the change recorded them (for deleted binders and decks).
-    const binderName = (bid: string) =>
-      (isDeckLocation(bid) ? `"${decks.find((d) => d.id === deckIdOf(bid))?.name ?? entry.decks.find((d) => d.id === deckIdOf(bid))?.before?.name ?? 'Deleted'}" deck` : undefined) ??
-      binders.find((b) => b.id === bid)?.name ?? entry.binders.find((b) => b.id === bid)?.before?.name ?? entry.binders.find((b) => b.id === bid)?.after?.name ?? 'Deleted binder';
-    const deckName = (did: string) =>
-      decks.find((d) => d.id === did)?.name ?? entry.decks.find((d) => d.id === did)?.before?.name ?? entry.decks.find((d) => d.id === did)?.after?.name ?? 'Deleted deck';
+    const nameOf = (id: string, now: { id: string; name: string }[], changed: { id: string; before?: { name: string }; after?: { name: string } }[]) => {
+      const change = changed.find((x) => x.id === id);
+      return now.find((x) => x.id === id)?.name ?? change?.before?.name ?? change?.after?.name;
+    };
+    const deckName = (id: string) => nameOf(id, decks, entry.decks) ?? 'Deleted deck';
+    /** A place copies can be: a binder, or a deck. */
+    const placeName = (id: string) => (isDeckLocation(id) ? `"${deckName(deckIdOf(id))}" deck` : nameOf(id, binders, entry.binders) ?? 'Deleted binder');
     const out: { title: string; data: Item[] }[] = [];
 
     const settings: Item[] = [];
@@ -62,10 +65,7 @@ export default function HistoryEntryScreen() {
     }
     if (settings.length) out.push({ title: 'Binders And Decks', data: settings });
 
-    const collection = groupByCard(entry.cards, (c: CardChange) => {
-      const copies = (q: number, f: number) => `${q}${f ? ` + ${f} foil` : ''}`;
-      return { line: `${binderName(c.binderId)}: ${copies(c.q0, c.f0)} → ${copies(c.q1, c.f1)}`, delta: c.q1 + c.f1 - (c.q0 + c.f0) };
-    });
+    const collection = groupByCard(entry.cards, (c: CardChange) => ({ line: `${placeName(c.binderId)}: ${c.q0} → ${c.q1}`, delta: c.q1 - c.q0 }));
     if (collection.length) out.push({ title: 'Collection', data: collection.map((x) => ({ ...x, card: cardCache[x.cardId] })) });
 
     // The record of which copies fill a deck isn't listed; the copies' moves show under Collection.
@@ -81,6 +81,7 @@ export default function HistoryEntryScreen() {
   const undoneBy = entry.undoneBy ? history.find((e) => e.id === entry.undoneBy) : undefined;
   const undid = entry.undoOf ? history.find((e) => e.id === entry.undoOf) : undefined;
 
+  /** Undo the change, and say what couldn't be put back. */
   function undo(binderCards?: BinderCardsChoice) {
     const r = undoChange(entry!.id, binderCards);
     if (!r.done) showMenu("Couldn't undo", r.problems.join('\n'));
@@ -211,11 +212,13 @@ function groupByCard<T extends { cardId: string }>(changes: T[], fmt: (c: T) => 
   return [...by.values()];
 }
 
+/** +3, −2, or "moved" when the copies only changed place. */
 function Delta({ n }: { n: number }) {
   if (!n) return <Text style={[styles.muted, { marginLeft: 8 }]}>moved</Text>;
   return <Text style={{ color: n > 0 ? colors.good : colors.bad, fontWeight: '800', fontSize: 16, marginLeft: 8 }}>{n > 0 ? `+${n}` : `−${-n}`}</Text>;
 }
 
+/** A line of text that opens another change. */
 function Linkish({ text, onPress, warn }: { text: string; onPress?: () => void; warn?: boolean }) {
   return (
     <Text onPress={onPress} style={[styles.muted, { color: warn ? colors.warn : colors.accent, lineHeight: 19 }]}>

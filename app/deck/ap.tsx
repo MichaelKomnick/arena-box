@@ -2,18 +2,19 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
-import { Hideable, ListControls, useFilteredRows, useListFilter, usePrintingsHide } from '../../src/components/ListFilter';
-import { Button, CardRow, CardRowGroup, cardRows, Input, listName, Stepper, styles, useCardLayout } from '../../src/components/ui';
-import { actionPointCards, printingRows, seriesCode, seriesList } from '../../src/deck/catalog';
-import type { RowAccess } from '../../src/filters';
-import type { Card } from '../../src/types';
-import { ACTION_POINTS_PER_DECK, recordAs, useStore } from '../../src/store/useStore';
-import { slotStatus } from '../../src/deck/copies';
+import { Hideable, ListControls, usePrintingRows } from '../../src/components/ListFilter';
+import { Button, CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCardLayout } from '../../src/components/ui';
+import { addCardToDeck } from '../../src/deck/addCard';
+import { actionPointCards, seriesCode, seriesList } from '../../src/deck/catalog';
+import { deckCount, slotStatus, stillNeeded } from '../../src/deck/copies';
+import { ACTION_POINTS_PER_DECK } from '../../src/deck/rules';
 import { shortNumber } from '../../src/scan/parse';
+import { listName } from '../../src/scan/printings';
+import { sumCounts } from '../../src/store/collection';
+import { useStore } from '../../src/store/useStore';
+import { hasWords, searchWords } from '../../src/textFormat';
 import { colors } from '../../src/theme';
 
-type Row = { card: Card; printings: Card[] };
-const ACCESS: RowAccess<Row> = { card: (r) => r.card };
 /**
  * Action Points have no color, cost, energy, trigger or type to filter by: only set and art type.
  * They're all named "Action Point Card" and their rarity only marks special printings (that's Art
@@ -32,10 +33,10 @@ export default function AddActionPoints() {
   const { deckId, standInFor } = useLocalSearchParams<{ deckId: string; standInFor?: string }>();
   const markOwnedInDeck = useStore((s) => s.markOwnedInDeck);
   const collection = useStore((s) => s.collection);
+  /** Stand-ins: how many of each are in hand. */
   const [inHand, setInHand] = useState<Record<string, number>>({});
   const deck = useStore((s) => s.decks.find((d) => d.id === deckId));
   const cardCache = useStore((s) => s.cardCache);
-  const addActionPoint = useStore((s) => s.addActionPoint);
   const [q, setQ] = useState('');
   const query = useDeferredValue(q);
   const layout = useCardLayout();
@@ -50,35 +51,24 @@ export default function AddActionPoints() {
   // Action Points the search words match (name, number or set), then filters and sort.
   const typed = useMemo(() => {
     const names = new Map(seriesList(cardCache).map((x) => [x.code, x.name]));
-    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const words = searchWords(query);
     if (!words.length) return all;
-    return all.filter((c) => {
-      const hay = `${c.name} ${c.number} ${c.setName ?? ''} ${names.get(seriesCode(c) ?? '') ?? ''}`.toLowerCase();
-      return words.every((w) => hay.includes(w));
-    });
+    return all.filter((c) => hasWords(`${c.name} ${c.number} ${c.setName ?? ''} ${names.get(seriesCode(c) ?? '') ?? ''}`, words));
   }, [all, cardCache, query]);
-  const hide = usePrintingsHide('actionPoints', HIDE);
-  const allPrintings = !useListFilter('actionPoints', hide).regularOnly;
-  // Every printing, or one row per Action Point (its regular printing) with Regular Only on.
-  const rows = useMemo(() => printingRows(typed, allPrintings), [typed, allPrintings]);
-  const printingCount = useMemo(() => new Map(rows.map((r) => [r.card.id, r.printings.length])), [rows]);
-  const filtered = useFilteredRows('actionPoints', rows, ACCESS, hide);
-  const shown = useMemo(() => filtered.map((r) => r.card), [filtered]);
+  const { shown, altCount, controls } = usePrintingRows('actionPoints', typed, HIDE);
   // A card's page swipes through the Action Points in this order.
   const ids = useMemo(() => shown.map((c) => c.id), [shown]);
 
   if (!deck) return <Text style={styles.empty}>Deck not found.</Text>;
-  const aps = deck.actionPoints ?? {};
-  const total = Object.values(aps).reduce((a, b) => a + b, 0);
+  const total = sumCounts(deck.actionPoints);
   const slot = standInFor ? slotStatus(deck, standInFor, cardCache, collection) : null;
   const slotName = slot ? listName(slot.slot.name) : '';
-  const room = slot ? Math.max(0, slot.needed - slot.inDeck) : 0;
-  const picked = Object.values(inHand).reduce((a, b) => a + b, 0);
+  const room = slot ? stillNeeded(slot) : 0;
+  const picked = sumCounts(inHand);
 
+  /** Stand-ins: put the picked ones straight into the slot. */
   function markPicked() {
-    // One history entry for the batch (same merge key).
-    const key = `owned:${deck!.id}:${standInFor}:${Date.now()}`;
-    for (const [cardId, n] of Object.entries(inHand)) if (n > 0) recordAs('deck', () => markOwnedInDeck(deck!.id, standInFor!, cardId, n), key);
+    markOwnedInDeck(deck!.id, standInFor!, inHand);
     router.back();
   }
 
@@ -110,8 +100,8 @@ export default function AddActionPoints() {
               </>
             )}
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <Input clearable value={q} onChangeText={setQ} placeholder="Search by set or name (e.g. Slime, AP03)" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
-              <ListControls list="actionPoints" rows={rows} access={ACCESS} hide={hide} printingsToggle />
+              <Input clearable value={q} onChangeText={setQ} placeholder="Set or name" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
+              <ListControls {...controls} />
             </View>
           </View>
         }
@@ -119,26 +109,19 @@ export default function AddActionPoints() {
           <CardRowGroup
             items={row}
             render={(item) => {
-              const n = aps[item.id] ?? 0;
+              const n = deckCount(deck, item.id);
               const h = inHand[item.id] ?? 0;
               return (
                 <CardRow
                   card={item}
-                  altPrintings={allPrintings ? 0 : (printingCount.get(item.id) ?? 1) - 1}
+                  altPrintings={altCount(item)}
                   onPress={() => openCard(ids, ids.indexOf(item.id))}
                   right={
                     slot ? (
                       // Stand-in mode: how many of this one you have in hand (up to what the slot needs).
                       <Stepper value={h} onChange={(v) => v >= 0 && (v <= h || picked < room) && setInHand((p) => ({ ...p, [item.id]: v }))} />
                     ) : (
-                      <Stepper
-                        value={n}
-                        onChange={(v) => {
-                          const delta = v - n;
-                          if (delta > 0 && total >= ACTION_POINTS_PER_DECK) return;
-                          addActionPoint(deck.id, item.id, delta);
-                        }}
-                      />
+                      <Stepper value={n} onChange={(v) => addCardToDeck(deck.id, item.id, v - n)} />
                     )
                   }
                 />

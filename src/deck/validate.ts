@@ -1,84 +1,73 @@
-import type { Card, Deck } from '../types';
+/** A deck checked against the construction rules, and written out as text for sharing. */
 import { shortNumber } from '../scan/parse';
+import { sumCounts } from '../store/collection';
 import { copiesValue } from '../theme';
-import { LIMITED_TRIGGERS, MAX_COPIES, TRIGGER_LIMIT, triggerCounts } from './rules';
+import type { Card, Deck } from '../types';
+import { DECK_SIZE, LIMITED_TRIGGERS, MAX_COPIES, TRIGGER_LIMIT, triggerCounts } from './rules';
 
-export const DECK_SIZE = 50;
-export { MAX_COPIES } from './rules';
+/** Something wrong with a deck. */
+interface DeckProblem {
+  text: string;
+  /** Breaks a limit the app enforces, so something must come out (shown in red). */
+  mustFix?: boolean;
+}
 
-export interface DeckReport {
+/** What checking a deck found. */
+interface DeckReport {
+  /** Cards in the deck (not Action Points). */
   total: number;
+  /** Series codes its cards come from (more than one is a problem). */
   series: string[];
-  problems: string[];
-  missing: { card: Card; need: number }[];
+  problems: DeckProblem[];
+  /** Market value of the cards it lists. */
   value: number;
 }
 
 /**
  * Union Arena construction rules checked here:
  *  - exactly 50 cards
- *  - at most 4 copies of any card number (reprints/alt-arts share a number)
+ *  - at most 4 copies of any card number (reprints and alternate printings share a number)
  *  - all cards from a single series (title)
- *  - at most 4 cards each with the Color, Final and Special triggers (see deck/rules.ts)
+ *  - at most 4 cards each with the Color, Final and Special triggers (see rules.ts)
+ * Adding cards already refuses to break these limits; this also covers decks restored from older
+ * backups.
  */
-export function analyzeDeck(deck: Deck, cardCache: Record<string, Card>, owned: Record<string, { qty: number; foilQty: number }>): DeckReport {
-  const problems: string[] = [];
-  let total = 0;
-  let value = 0;
+export function analyzeDeck(deck: Deck, cardCache: Record<string, Card>): DeckReport {
+  const problems: DeckProblem[] = [];
   const byNumber: Record<string, number> = {};
   const series = new Set<string>();
-  const missing: DeckReport['missing'] = [];
-  // Owned copies per card number: any printing (alt art, promo…) plays as the same card.
-  const ownedByNumber = ownedPerNumber(cardCache, owned);
-  const usedByNumber: Record<string, number> = {};
-
+  let value = 0;
   for (const [cardId, n] of Object.entries(deck.cards)) {
     const card = cardCache[cardId];
-    total += n;
     if (!card) continue;
-    value += copiesValue(card, n); // deck slots are counted as normal copies
+    value += copiesValue(card, n);
     const key = shortNumber(card.number || card.name);
     byNumber[key] = (byNumber[key] ?? 0) + n;
     if (card.series) series.add(card.series);
-    // Share the owned copies of a number between deck rows of that number.
-    const left = (ownedByNumber[key] ?? 0) - (usedByNumber[key] ?? 0);
-    usedByNumber[key] = (usedByNumber[key] ?? 0) + n;
-    if (left < n) missing.push({ card, need: n - Math.max(0, left) });
   }
 
-  if (total !== DECK_SIZE) problems.push(`Deck has ${total}/${DECK_SIZE} cards.`);
-  for (const [num, n] of Object.entries(byNumber)) if (n > MAX_COPIES) problems.push(`${num}: ${n} copies (max ${MAX_COPIES}).`);
-  if (series.size > 1) problems.push(`Mixed series: ${[...series].join(', ')}. Decks must use one series.`);
+  const total = sumCounts(deck.cards);
+  if (total !== DECK_SIZE) problems.push({ text: `Deck has ${total}/${DECK_SIZE} cards.` });
+  for (const [num, n] of Object.entries(byNumber)) if (n > MAX_COPIES) problems.push({ text: `${num}: ${n} copies (max ${MAX_COPIES}).` });
+  if (series.size > 1) problems.push({ text: `Mixed series: ${[...series].join(', ')}. Decks must use one series.` });
   const triggers = triggerCounts(deck.cards, cardCache);
-  for (const t of LIMITED_TRIGGERS) if (triggers[t] > TRIGGER_LIMIT) problems.push(`Too many ${t} triggers: ${triggers[t]} cards. A deck can have at most ${TRIGGER_LIMIT}; remove ${triggers[t] - TRIGGER_LIMIT}.`);
+  for (const t of LIMITED_TRIGGERS)
+    if (triggers[t] > TRIGGER_LIMIT)
+      problems.push({ text: `Too many ${t} triggers: ${triggers[t]} cards. A deck can have at most ${TRIGGER_LIMIT}; remove ${triggers[t] - TRIGGER_LIMIT}.`, mustFix: true });
 
-  return { total, series: [...series], problems, missing, value };
+  return { total, series: [...series], problems, value };
 }
 
-/** Copies owned per card number, counting every printing. */
-export function ownedPerNumber(cardCache: Record<string, Card>, owned: Record<string, { qty: number; foilQty: number }>) {
-  const out: Record<string, number> = {};
-  for (const [id, e] of Object.entries(owned)) {
-    const c = cardCache[id];
-    if (!c) continue;
-    const key = shortNumber(c.number || c.name);
-    out[key] = (out[key] ?? 0) + e.qty + e.foilQty;
-  }
-  return out;
-}
-
+/** The deck as text: a line per card ("4 Rem (048) (UE24BT/REZ-1-048)"), then its Action Points. */
 export function deckToText(deck: Deck, cardCache: Record<string, Card>) {
-  const lines = Object.entries(deck.cards)
-    .map(([id, n]) => {
-      const c = cardCache[id];
-      return `${n} ${c?.name ?? id}${c?.number ? ` (${c.number})` : ''}`;
-    })
-    .sort();
-  const aps = Object.entries(deck.actionPoints ?? {})
-    .map(([id, n]) => {
-      const c = cardCache[id];
-      return `${n} ${c?.name ?? id}${c?.number ? ` (${c.number})` : ''}`;
-    })
-    .sort();
-  return `${deck.name}\n\n${lines.join('\n')}${aps.length ? `\n\nAction Points:\n${aps.join('\n')}` : ''}`;
+  const lines = (counts: Record<string, number>) =>
+    Object.entries(counts)
+      .map(([id, n]) => {
+        const c = cardCache[id];
+        return `${n} ${c?.name ?? id}${c?.number ? ` (${c.number})` : ''}`;
+      })
+      .sort()
+      .join('\n');
+  const aps = lines(deck.actionPoints ?? {});
+  return `${deck.name}\n\n${lines(deck.cards)}${aps ? `\n\nAction Points:\n${aps}` : ''}`;
 }

@@ -9,9 +9,11 @@ import { getAppIconName, setAlternateAppIcon, supportsAlternateIcons } from 'exp
 import names from './appIconNames.json';
 import { log, logWarn } from './log';
 
+/** "theme|accent" -> icon name (null: the default icon). */
 const table = names as Record<string, string | null>;
 
-export const iconFor = (themeId: string, accent: string | null) => table[`${themeId}|${accent ?? 'own'}`] ?? null;
+/** The icon for a theme and accent. */
+const iconFor = (themeId: string, accent: string | null) => table[`${themeId}|${accent ?? 'own'}`] ?? null;
 
 /** Set the icon for this theme (or the default when it shouldn't follow the theme), if it isn't already. */
 export async function syncAppIcon(themeId: string, accent: string | null, follow: boolean) {

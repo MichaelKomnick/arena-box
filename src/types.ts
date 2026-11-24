@@ -1,4 +1,11 @@
+/**
+ * The shapes of the app's data. These are what's saved on the phone and in backups, so renaming or
+ * removing a field here needs a migration in store/useStore.ts.
+ */
+
+/** One printing of a card, from the catalog. Alternate printings are separate cards with the same number. */
 export interface Card {
+  /** TCGplayer product id ("715632"), or "<id>-foil" for the foil of an Action Point. */
   id: string;
   name: string;
   /** Printed card number, e.g. "UA01BT/CGH-1-001" */
@@ -9,20 +16,13 @@ export interface Card {
   setName?: string;
   /** Series code derived from the card number, e.g. "CGH", "JJK" */
   series?: string;
-  /** TCGplayer Market Price (USD) of the card's main version: Normal, or Foil when it only comes as foil. */
+  /** TCGplayer Market Price in USD: Normal, or Foil when it only comes as foil. */
   marketPrice?: number;
-  /**
-   * TCGplayer Market Price of the foil version, when the same card (same ID) also comes in foil,
-   * e.g. Action Points (AP01 Normal $0.54, Foil $29.23).
-   */
-  foilPrice?: number;
-  printing?: string;
   tcgplayerUrl?: string;
+  /** Printed details, as the data service names them: type, energy, ap, trigger, text, color… (see catalog/sync.ts). */
   attributes?: Record<string, unknown>;
   /** When marketPrice was last fetched (ms). */
   priceAt?: number;
-  /** 'feed' = from the ArenaBox data service; unset = older tcgapi.dev data (IDs differ). */
-  source?: 'feed';
   /** Fingerprint of the card's artwork, for cards with alt-art siblings (see src/scan/art.ts). */
   art?: string;
 }
@@ -30,21 +30,20 @@ export interface Card {
 /** Copies of one card in one binder. */
 export interface BinderQty {
   qty: number;
-  foilQty: number;
+  /** When this place first got the card (ms). */
   addedAt: number;
 }
 
 /**
- * One card across the whole collection. qty/foilQty are totals over all
- * binders, kept in sync by the store so code that only cares about "how many
- * do I own" doesn't need to know about binders.
+ * One card across the whole collection. qty is the total over all binders and
+ * decks, kept in sync by the store so code that only cares about "how many do
+ * I own" doesn't need to know about them.
  */
 export interface CollectionEntry {
   cardId: string;
   qty: number;
-  foilQty: number;
   addedAt: number;
-  /** binderId -> copies in that binder */
+  /** Place -> copies there. A place is a binder id, or "deck:<id>" for copies in a deck. */
   binders: Record<string, BinderQty>;
 }
 
@@ -64,6 +63,7 @@ export interface CardList {
   cards: Record<string, number>;
 }
 
+/** A deck: what it should hold (cards, actionPoints), and which real copies are in it (pulled). */
 export interface Deck {
   id: string;
   name: string;
@@ -72,7 +72,7 @@ export interface Deck {
   /** Colors the deck plays (one is conventional, more are allowed). */
   colors?: string[];
   notes?: string;
-  /** cardId -> copies */
+  /** The 50 cards: cardId -> copies. Never Action Points. */
   cards: Record<string, number>;
   /** Action Point cards (3 per deck, set aside, not part of the 50): cardId -> copies. */
   actionPoints?: Record<string, number>;
@@ -87,14 +87,10 @@ export interface Deck {
   updatedAt: number;
 }
 
-export interface CardSet {
-  id: string;
-  name: string;
-  abbreviation?: string;
-  releaseDate?: string;
-  cardCount?: number;
-}
-
+/**
+ * Why a scan should be double-checked: 'name' = matched by name only (could be a different card),
+ * 'printing' = several printings share the number (regular, box topper, foil…).
+ */
 export type Doubt = 'name' | 'printing';
 
 /** A scanned card waiting in the review list (Auto-add off). */
@@ -102,15 +98,10 @@ export interface QueueItem {
   key: string;
   cardId: string;
   count: number;
-  foil: boolean;
   /** Other cards the scan could have been (printings, same-name versions). */
   optionIds: string[];
-  /**
-   * Why the user should double-check this scan: 'name' = matched by name only (could be a
-   * different card), 'printing' = several printings share the number (regular vs box topper…).
-   * true is the older form of 'name'.
-   */
-  unsure?: Doubt | boolean;
+  /** Set when the person should double-check this row. */
+  unsure?: Doubt;
 }
 
 /** One scan, kept in the scan history. */
@@ -133,5 +124,4 @@ export interface SetSync {
   cardCount?: number;
   /** The data service's fingerprint of this set's file; a new value means its cards changed. */
   hash?: string;
-  syncedAt?: number;
 }

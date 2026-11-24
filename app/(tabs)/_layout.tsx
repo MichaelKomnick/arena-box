@@ -12,6 +12,7 @@ const icon =
   (name: string) =>
   ({ color, focused, size }: { color: string; focused: boolean; size: number }) => <Ionicons name={(focused ? name : `${name}-outline`) as IconName} size={size} color={color} />;
 
+/** The five tabs. */
 export default function TabsLayout() {
   return (
     <Tabs

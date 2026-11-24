@@ -15,7 +15,7 @@
         "NSCameraUsageDescription": "ArenaBox uses the camera to scan Union Arena cards into your collection.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "buildNumber": "1"
+      "buildNumber": "2"
     },
     "android": {
       "package": "com.arenabox.app",

@@ -7,8 +7,9 @@
  * card picture and a list of fixes). Older data without it: the generated energy color
  * ("P" -> Purple), else the activation energy color (Events). Every card has one color at most.
  */
-import { baseName, compareCards, compareText, normalizeNumber, shortNumber } from '../scan/parse';
+import { baseName, compareCards, normalizeNumber, shortNumber } from '../scan/parse';
 import { variantScore } from '../scan/printings';
+import { compareText } from '../textFormat';
 import type { Card } from '../types';
 
 /** The five Union Arena colors, in display order. */
@@ -23,6 +24,7 @@ export const COLOR_SWATCH: Record<string, string> = {
   Purple: '#8e4ec6',
 };
 
+/** A set, as the set lists show it. */
 export interface SeriesInfo {
   code: string;
   name: string;
@@ -36,7 +38,7 @@ export function seriesCode(card: Card): string | undefined {
   return /^[A-Z][A-Z0-9]{2}$/.test(code) ? code : undefined;
 }
 
-/** Generated-energy letters -> colors (Blue is written U or B). */
+/** Energy letters in the card data -> colors (Blue is written U or B). */
 export const ENERGY_LETTERS: Record<string, string> = { P: 'Purple', R: 'Red', U: 'Blue', B: 'Blue', G: 'Green', Y: 'Yellow' };
 
 /** A card's color as a one-item list; empty for colorless cards (Action Points) or missing data. */
@@ -57,14 +59,12 @@ export function cardColors(card: Card): string[] {
 export const isActionPoint = (c: Card) =>
   String((c.attributes as any)?.type ?? '') === 'Action Point' || /-AP\d+\*?$/i.test(shortNumber(c.number)) || /^action point card/i.test(c.name);
 
-/** Cards that go in the 50-card deck. */
-const isDeckCard = (c: Card) => !isActionPoint(c);
-
 /** Every Action Point card, any set, by name then number. */
 export function actionPointCards(cardCache: Record<string, Card>): Card[] {
   return Object.values(cardCache).filter(isActionPoint).sort(compareCards);
 }
 
+/** The last result of seriesList, reused until the catalog changes (it's a new object then). */
 let cache: { source: Record<string, Card>; series: SeriesInfo[] } | null = null;
 
 /**
@@ -76,7 +76,7 @@ export function seriesList(cardCache: Record<string, Card>): SeriesInfo[] {
   const by = new Map<string, { names: Map<string, number>; colors: Map<string, number>; n: number }>();
   for (const c of Object.values(cardCache)) {
     const code = seriesCode(c);
-    if (!code || !isDeckCard(c)) continue;
+    if (!code || isActionPoint(c)) continue;
     const e = by.get(code) ?? { names: new Map(), colors: new Map(), n: 0 };
     e.n++;
     const name = String((c.attributes as any)?.series ?? '').trim();
@@ -97,18 +97,16 @@ export function seriesList(cardCache: Record<string, Card>): SeriesInfo[] {
   return series;
 }
 
-/** A card that fits a deck, with all its printings (regular first, then alt arts and promos). */
-export interface DeckCard {
+/** A card and all its printings (regular first, then alternate printings and promos). */
+interface PrintingGroup {
   regular: Card;
   printings: Card[];
-  /** The card's color; empty when no color is known yet (shown with an "unknown color" flag). */
-  colors: string[];
 }
 
-/** A card and all its printings (regular first, then alt arts and promos). */
-export interface PrintingGroup {
-  regular: Card;
-  printings: Card[];
+/** A card that fits a deck, with all its printings. */
+export interface DeckCard extends PrintingGroup {
+  /** The card's color; empty when no color is known yet (shown with an "unknown color" flag). */
+  colors: string[];
 }
 
 /**
@@ -120,7 +118,7 @@ export interface PrintingGroup {
  * them the product code before the "/" counts too; a booster's serial-numbered AP01★ shares it
  * and stays an alternate printing. Other cards reprinted in a starter deck are the same card.
  */
-export function printingGroups(cards: Card[]): PrintingGroup[] {
+function printingGroups(cards: Card[]): PrintingGroup[] {
   const groups = new Map<string, Card[]>();
   for (const c of cards) {
     const product = isActionPoint(c) ? normalizeNumber(c.number).split('/')[0] : '';
@@ -139,39 +137,66 @@ export function printingRows(cards: Card[], all: boolean): { card: Card; printin
 }
 
 /**
+ * A card's color, from its regular printing: the source data occasionally labels an alternate
+ * printing with the wrong color (Edward Elric FMA-1-040 is Blue, its SR★ listed as Purple). Only
+ * when the regular one has none do the others count. Empty when no color is known.
+ */
+const groupColors = ({ regular, printings }: PrintingGroup) => {
+  const own = cardColors(regular);
+  return own.length ? own : printings.flatMap(cardColors);
+};
+
+/** Whether a card of these colors can go in a deck of those. Unknown colors can, so none go missing. */
+const colorsFit = (card: string[], deck: string[]) => !deck.length || !card.length || card.some((c) => deck.includes(c));
+
+/**
  * Cards that fit a deck: the set, and any of the chosen colors. Printings of one card (number
  * and name) are grouped, regular printing first; the 4-copy limit counts the number across them.
- *
- * A card's color comes from its regular printing: the source data occasionally labels an alt
- * art with the wrong color (Edward Elric FMA-1-040 is Blue, its SR★ listed as Purple), and
- * files a different card under another's number, hence grouping by name too.
  */
 export function deckCards(cardCache: Record<string, Card>, series: string, colors: string[]): DeckCard[] {
-  const out: DeckCard[] = [];
-  for (const { regular, printings } of printingGroups(Object.values(cardCache).filter((c) => seriesCode(c) === series && isDeckCard(c)))) {
-    const cols = cardColors(regular).length ? cardColors(regular) : printings.flatMap(cardColors);
-    // Cards with no known color are always offered (flagged in the list), so none go missing.
-    if (colors.length && cols.length && !cols.some((x) => colors.includes(x))) continue;
-    out.push({ regular, printings, colors: cols.slice(0, 1) });
-  }
-  return out.sort((a, b) => compareCards(a.regular, b.regular));
+  return printingGroups(Object.values(cardCache).filter((c) => seriesCode(c) === series && !isActionPoint(c)))
+    .map((g) => ({ ...g, colors: groupColors(g).slice(0, 1) }))
+    .filter((g) => colorsFit(groupColors(g), colors))
+    .sort((a, b) => compareCards(a.regular, b.regular));
 }
 
+/** Cards by short number ("REZ-1-048"), built once per catalog and forgotten with it. */
+const byNumberIndex = new WeakMap<Record<string, Card>, Map<string, Card[]>>();
+function cardsWithNumber(cardCache: Record<string, Card>, short: string): Card[] {
+  let index = byNumberIndex.get(cardCache);
+  if (!index) {
+    index = new Map();
+    for (const c of Object.values(cardCache)) {
+      const k = shortNumber(c.number);
+      const list = index.get(k);
+      if (list) list.push(c);
+      else index.set(k, [c]);
+    }
+    byNumberIndex.set(cardCache, index);
+  }
+  return index.get(short) ?? [];
+}
+
+/** The card with all its printings, for one printing's id. */
+function groupOf(cardCache: Record<string, Card>, cardId: string): PrintingGroup | undefined {
+  const card = cardCache[cardId];
+  if (!card) return undefined;
+  return printingGroups(cardsWithNumber(cardCache, shortNumber(card.number))).find((g) => g.printings.some((p) => p.id === cardId));
+}
+
+/** Every printing of a card (same number and name), regular first; empty for an unknown id. */
+export const printingsOf = (cardCache: Record<string, Card>, cardId: string): Card[] => groupOf(cardCache, cardId)?.printings ?? [];
 
 /**
  * Why a card can't go in a deck, or undefined when it can. A deck plays one set (series code) in
  * its chosen colors, as Add Cards lists them; Action Points come from any set and have no color.
- * Decks made before set and colors existed take any card. The color comes from the card's regular
- * printing (alt arts are sometimes listed with the wrong color; see deckCards), and cards with no
- * known color are allowed, as in Add Cards.
+ * Decks made before set and colors existed take any card.
  */
-export function deckMisfit(card: Card, deck: { name: string; series?: string; colors?: string[] }, cardCache: Record<string, Card>): string | undefined {
+export function deckMisfit(card: Card, deck: { series?: string; colors?: string[] }, cardCache: Record<string, Card>): string | undefined {
   if (isActionPoint(card)) return undefined;
   const series = seriesCode(card);
   if (deck.series && series !== deck.series) return `Other set: ${series ?? 'unknown'} (the deck is ${deck.series})`;
-  if (!deck.colors?.length) return undefined;
-  const group = printingGroups(Object.values(cardCache).filter((c) => shortNumber(c.number) === shortNumber(card.number))).find((g) => g.printings.some((p) => p.id === card.id));
-  const cols = group && cardColors(group.regular).length ? cardColors(group.regular) : cardColors(card);
-  if (cols.length && !cols.some((c) => deck.colors!.includes(c))) return `${cols[0]} card (the deck is ${deck.colors.join('/')})`;
-  return undefined;
+  const group = groupOf(cardCache, card.id);
+  const cols = group ? groupColors(group) : cardColors(card);
+  return colorsFit(cols, deck.colors ?? []) ? undefined : `${cols[0]} card (the deck is ${deck.colors!.join('/')})`;
 }

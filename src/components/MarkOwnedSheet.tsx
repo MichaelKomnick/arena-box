@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { SlotStatus } from '../deck/copies';
-import { printingLabel } from '../scan/printings';
+import { pullOrder, SlotStatus, stillNeeded } from '../deck/copies';
+import { listName, printingName } from '../scan/printings';
+import { sumCounts } from '../store/collection';
 import { colors } from '../theme';
-import { Button, CardImage, Stepper, styles as ui } from './ui';
+import { Button, CardImage, SheetHeader, Stepper, styles as ui } from './ui';
 
 /**
  * Mark As Owned: copies you have in hand but never added. Pick how many of each printing; they
@@ -13,14 +14,12 @@ import { Button, CardImage, Stepper, styles as ui } from './ui';
  */
 export function MarkOwnedSheet({
   status,
-  name,
   onChooseOther,
   onSubmit,
   onClose,
 }: {
   /** The deck card being marked (null: closed). */
   status: SlotStatus | null;
-  name: string;
   /** Action Points: opens the Add Action Points screen to pick other Action Points as stand-ins. */
   onChooseOther?: () => void;
   onSubmit: (counts: Record<string, number>) => void;
@@ -31,22 +30,17 @@ export function MarkOwnedSheet({
   useEffect(() => setCounts({}), [open, status?.slot.id]);
   if (!status) return null;
 
-  const missing = Math.max(0, status.needed - status.inDeck);
-  const chosen = Object.values(counts).reduce((a, b) => a + b, 0);
-  // The deck card's own printing first, then the others.
-  const printings = [status.slot, ...status.printings.map((p) => p.card).filter((c) => c.id !== status.slot.id)];
+  const missing = stillNeeded(status);
+  const chosen = sumCounts(counts);
+  // The deck card's own printing first, then its others (not other Action Points: see below).
+  const printings = pullOrder(status).filter((p) => !status.others.includes(p)).map((p) => p.card);
 
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={[ui.screen, { padding: 16, gap: 12 }]} edges={['top', 'bottom']}>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Text style={[ui.h2, { flex: 1 }]}>Mark As Owned</Text>
-          <Pressable onPress={onClose} hitSlop={10}>
-            <Text style={{ color: colors.muted, fontWeight: '600' }}>Cancel</Text>
-          </Pressable>
-        </View>
+        <SheetHeader title="Mark As Owned" onClose={onClose} />
         <Text style={ui.muted}>
-          {name}: the deck still needs {missing}. Pick how many of each printing you have in hand; they're added to your collection, straight into this deck.
+          {listName(status.slot.name)}: the deck still needs {missing}. Pick how many of each printing you have in hand; they're added to your collection, straight into this deck.
         </Text>
         <ScrollView contentContainerStyle={{ gap: 12, paddingVertical: 4 }}>
           {printings.map((c) => {
@@ -55,7 +49,7 @@ export function MarkOwnedSheet({
               <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 12, padding: 10 }}>
                 <CardImage card={c} width={56} />
                 <View style={{ flex: 1 }}>
-                  <Text style={ui.name}>{printingLabel(c).replace(/\*/g, '★')}</Text>
+                  <Text style={ui.name}>{printingName(c)}</Text>
                   {c.id === status.slot.id ? (
                     <Text style={ui.muted}>The printing this deck asks for</Text>
                   ) : (

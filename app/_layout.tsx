@@ -9,7 +9,7 @@ import { StackHeader } from '../src/components/BackHeader';
 import { AppMenuHost } from '../src/components/AppMenu';
 import { Tutorial } from '../src/components/Tutorial';
 import { installLog, log } from '../src/log';
-import { initIap } from '../src/iap';
+import { connect } from '../src/iap';
 import { useUnlocks } from '../src/purchases';
 import { themeById, useTheme } from '../src/themes';
 
@@ -30,6 +30,10 @@ function useCatalogSync() {
   }, []);
 }
 
+/**
+ * The app's root: starts the log, the card data sync and the store connection, loads the theme, and
+ * holds the screens (expo-router makes one from each file in app/), the tutorial and the menus.
+ */
 export default function RootLayout() {
   useCatalogSync();
   // Screens visited, for the log.
@@ -39,8 +43,13 @@ export default function RootLayout() {
   // The saved theme is read before the first screen is drawn, so the app opens in its colors.
   const { loaded, version, themeId } = useTheme();
   useEffect(() => void useTheme.getState().load(), []);
-  // Store prices and purchases (Unlimited, Themes).
-  useEffect(() => void initIap(), []);
+  // Store prices and purchases (Unlimited, Themes), again when the app comes back to the front (a
+  // refund, or a code redeemed in the App Store).
+  useEffect(() => {
+    void connect();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && void connect());
+    return () => sub.remove();
+  }, []);
   // Buying, restoring or losing the Themes unlock puts the home-screen icon in line with the theme.
   useEffect(() => useUnlocks.subscribe((s, prev) => s.themes !== prev.themes && useTheme.getState().syncIcon()), []);
   // A theme change redraws everything (key below), which can land on the first tab: go back to

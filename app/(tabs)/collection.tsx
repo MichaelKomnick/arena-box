@@ -1,22 +1,33 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useNavigation } from 'expo-router';
-import { canMakeMore } from '../../src/iap';
 import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { NamePrompt } from '../../src/components/NamePrompt';
 import { PriceStatus } from '../../src/components/PriceStatus';
 import { Button, HistoryButton, Segmented, styles } from '../../src/components/ui';
-import { missingCards, missingPrintings } from '../../src/lists/missing';
+import { canMakeMore } from '../../src/iap';
+import { MissingRow, missingCards, missingPrintings } from '../../src/lists/missing';
+import { copies, sumCounts } from '../../src/store/collection';
 import { useStore } from '../../src/store/useStore';
+import { plural } from '../../src/textFormat';
 import { colors, copiesValue, formatPrice } from '../../src/theme';
+import type { Card } from '../../src/types';
 
+/** What a binder (or everything) holds. */
 interface Stats {
   count: number;
   unique: number;
   value: number;
 }
 
+/** Stats to start counting from. */
 const empty = (): Stats => ({ count: 0, unique: 0, value: 0 });
+/** Add n copies of a card to the stats. */
+const tally = (stats: Stats, card: Card | undefined, n: number) => {
+  stats.count += n;
+  stats.unique += 1;
+  stats.value += copiesValue(card, n);
+};
 
 /** Collection tab: Binders (your cards, plus "All cards") or Lists (missing cards and your own lists). Opens on Binders. */
 export default function CollectionScreen() {
@@ -33,17 +44,8 @@ export default function CollectionScreen() {
     const byBinder: Record<string, Stats> = {};
     for (const e of Object.values(collection)) {
       const card = cardCache[e.cardId];
-      const n = e.qty + e.foilQty;
-      all.count += n;
-      all.unique += 1;
-      all.value += copiesValue(card, e.qty, e.foilQty);
-      for (const [id, b] of Object.entries(e.binders)) {
-        const s = (byBinder[id] ??= empty());
-        const bn = b.qty + b.foilQty;
-        s.count += bn;
-        s.unique += 1;
-        s.value += copiesValue(card, b.qty, b.foilQty);
-      }
+      tally(all, card, copies(e));
+      for (const [id, q] of Object.entries(e.binders)) tally((byBinder[id] ??= empty()), card, copies(q));
     }
     return { all, byBinder };
   }, [collection, cardCache]);
@@ -64,7 +66,7 @@ export default function CollectionScreen() {
           {title}
         </Text>
         <Text style={styles.muted}>
-          {stats.count} cards · {stats.unique} unique
+          {plural(stats.count, 'card')} · {stats.unique} unique
         </Text>
       </View>
       <View style={{ alignItems: 'flex-end' }}>
@@ -125,7 +127,9 @@ function ListsView() {
   const [naming, setNaming] = useState(false);
   const cards = useMemo(() => missingCards(decks, cardCache, collection), [decks, cardCache, collection]);
   const printings = useMemo(() => missingPrintings(decks, cardCache, collection), [decks, cardCache, collection]);
-  const short = (rows: { have: number; needed: number }[]) => rows.reduce((a, r) => a + r.needed - r.have, 0);
+  /** "12 cards · 15 copies short", or that nothing is missing. */
+  const summary = (rows: MissingRow[], noun: string) =>
+    `${rows.length ? `${plural(rows.length, noun)} · ${plural(rows.reduce((a, r) => a + r.needed - r.have, 0), 'copy', 'copies')} short` : 'Nothing missing'} · updates with your decks`;
 
   const Row = ({ glyph, glyphColor, title, line, onPress }: { glyph: string; glyphColor?: string; title: string; line: string; onPress: () => void }) => (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.row, { paddingVertical: 14 }, pressed && { backgroundColor: colors.surface2 }]}>
@@ -155,21 +159,20 @@ function ListsView() {
             glyph="⚠"
             glyphColor={colors.bad}
             title="Missing Cards"
-            line={cards.length ? `${cards.length} card${cards.length === 1 ? '' : 's'} · ${short(cards)} copies short · updates with your decks` : 'Nothing missing · updates with your decks'}
+            line={summary(cards, 'card')}
             onPress={() => router.push('/list/missing-cards')}
           />
           <Row
             glyph="★"
             glyphColor={colors.warn}
             title="Missing Alternate Printings"
-            line={printings.length ? `${printings.length} printing${printings.length === 1 ? '' : 's'} · ${short(printings)} copies short · updates with your decks` : 'Nothing missing · updates with your decks'}
+            line={summary(printings, 'printing')}
             onPress={() => router.push('/list/missing-printings')}
           />
         </View>
       }
       renderItem={({ item }) => {
-        const n = Object.values(item.cards).reduce((a, b) => a + b, 0);
-        return <Row glyph="📋" title={item.name} line={`${n} card${n === 1 ? '' : 's'}`} onPress={() => router.push(`/list/${item.id}`)} />;
+        return <Row glyph="📋" title={item.name} line={plural(sumCounts(item.cards), 'card')} onPress={() => router.push(`/list/${item.id}`)} />;
       }}
       ListFooterComponent={
         <>
