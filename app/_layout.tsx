@@ -1,12 +1,19 @@
-import { Stack } from 'expo-router';
+import { router, Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
-import { AppState } from 'react-native';
+import { Fragment, useEffect, useRef } from 'react';
+import { AppState, View } from 'react-native';
 import { syncCatalog } from '../src/catalog/sync';
 import { useStore } from '../src/store/useStore';
 import { colors } from '../src/theme';
 import { StackHeader } from '../src/components/BackHeader';
 import { AppMenuHost } from '../src/components/AppMenu';
+import { Tutorial } from '../src/components/Tutorial';
+import { installLog, log } from '../src/log';
+import { initIap } from '../src/iap';
+import { themeById, useTheme } from '../src/themes';
+
+// The app's log (sent with bug reports) starts before anything else runs.
+installLog();
 
 /** Sync the card catalog when the app opens or comes back to the foreground. */
 function useCatalogSync() {
@@ -24,9 +31,28 @@ function useCatalogSync() {
 
 export default function RootLayout() {
   useCatalogSync();
+  // Screens visited, for the log.
+  const path = usePathname();
+  useEffect(() => log('screen', path), [path]);
+
+  // The saved theme is read before the first screen is drawn, so the app opens in its colors.
+  const { loaded, version, themeId } = useTheme();
+  useEffect(() => void useTheme.getState().load(), []);
+  // Store prices and purchases (Unlimited, Themes).
+  useEffect(() => void initIap(), []);
+  // A theme change redraws everything (key below), which can land on the first tab: go back to
+  // Settings, where the theme was changed.
+  const firstVersion = useRef(version);
+  useEffect(() => {
+    if (version === firstVersion.current) return;
+    log('theme', 'changed to', themeId);
+    setTimeout(() => router.navigate('/settings'), 0);
+  }, [version, themeId]);
+  if (!loaded) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
+
   return (
-    <>
-      <StatusBar style="light" />
+    <Fragment key={version}>
+      <StatusBar style={themeById(themeId).light ? 'dark' : 'light'} />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: colors.surface },
@@ -51,9 +77,12 @@ export default function RootLayout() {
         {/* A normal screen, so it has a back arrow (a modal sheet only closed by swiping down). */}
         <Stack.Screen name="deck/add" options={{ title: 'Add Cards' }} />
         <Stack.Screen name="deck/ap" options={{ title: 'Add Action Points' }} />
+        <Stack.Screen name="bug-report" options={{ title: 'Report A Bug' }} />
       </Stack>
+      {/* The tour: opens by itself the first time, and from Settings. */}
+      <Tutorial />
       {/* The app's themed menus and dialogs (showMenu) appear here. */}
       <AppMenuHost />
-    </>
+    </Fragment>
   );
 }

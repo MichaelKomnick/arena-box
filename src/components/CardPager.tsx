@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { shortNumber } from '../scan/parse';
-import { colors } from '../theme';
+import { colors, themed } from '../theme';
 import { listName } from './ui';
 import type { Card } from '../types';
 
@@ -109,7 +109,7 @@ export function CardPager<T>({
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -126,4 +126,4 @@ const s = StyleSheet.create({
   name: { color: colors.muted, fontSize: 13, fontWeight: '600' },
   number: { color: colors.muted, fontSize: 11 },
   count: { color: colors.muted, fontSize: 12 },
-});
+}));

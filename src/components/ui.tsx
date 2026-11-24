@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, TextInputProps, useWindowDimensions, View, ViewStyle } from 'react-native';
-import { colors, formatPrice, priceText } from '../theme';
+import { colors, formatPrice, priceText, themed, withAlpha } from '../theme';
 import { Ionicons } from '@expo/vector-icons';
 import { useStore } from '../store/useStore';
 import { tidyText } from '../textFormat';
@@ -22,7 +22,7 @@ export function Button({ title, onPress, kind = 'primary', style, disabled }: { 
         style,
       ]}
     >
-      <Text style={styles.btnText}>{title}</Text>
+      <Text style={[styles.btnText, kind === 'ghost' && { color: colors.text }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -50,7 +50,12 @@ export function SettingsButton({ onPress, label }: { onPress: () => void; label:
 }
 
 /** The header's "History" button (Collection tab, binders), opening the change history. */
-export const HistoryButton = ({ onPress }: { onPress: () => void }) => <HeaderButton title="History" onPress={onPress} label="Change history" />;
+/** History (the clock, as in the tutorial): every change, with undo. */
+export const HistoryButton = ({ onPress }: { onPress: () => void }) => (
+  <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel="History" style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
+    <Ionicons name="time-outline" size={24} color={colors.accent} style={{ lineHeight: 24, textAlign: 'center' }} />
+  </Pressable>
+);
 
 /**
  * Text box. clearable: shows a round ✕ at the right end while there's text, which empties it
@@ -94,7 +99,7 @@ export function Segmented<K extends string>({ options, value, onChange }: { opti
             accessibilityState={{ selected: on }}
             style={({ pressed }) => [{ flex: 1, paddingVertical: 10, borderRadius: 9, alignItems: 'center', backgroundColor: on ? colors.accent : 'transparent' }, pressed && !on && { backgroundColor: colors.surface2 }]}
           >
-            <Text style={{ color: on ? '#fff' : colors.muted, fontWeight: '700', fontSize: 15 }}>{o.label}</Text>
+            <Text style={{ color: on ? colors.onAccent : colors.muted, fontWeight: '700', fontSize: 15 }}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -112,7 +117,7 @@ export function Chip({ label, active, onPress, disabled }: { label: string; acti
       accessibilityState={{ selected: active, disabled }}
       style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, backgroundColor: active ? colors.accent : colors.surface2, marginRight: 6, opacity: disabled ? 0.35 : 1 }}
     >
-      <Text style={{ color: '#fff', fontWeight: '600', fontSize: 13, textDecorationLine: disabled ? 'line-through' : 'none' }}>{label}</Text>
+      <Text style={{ color: active ? colors.onAccent : colors.text, fontWeight: '600', fontSize: 13, textDecorationLine: disabled ? 'line-through' : 'none' }}>{label}</Text>
     </Pressable>
   );
 }
@@ -275,7 +280,7 @@ export function CardRow({
 }) {
   const layout = useCardLayout();
   const { width } = useWindowDimensions();
-  const pressStyle = ({ pressed }: { pressed: boolean }) => [selected && { backgroundColor: 'rgba(255,90,54,0.12)' }, pressed && { backgroundColor: colors.surface2 }];
+  const pressStyle = ({ pressed }: { pressed: boolean }) => [selected && { backgroundColor: withAlpha(colors.accent, 0.12) }, pressed && { backgroundColor: colors.surface2 }];
 
   if (layout === 'grid') {
     const imageWidth = Math.floor((width - 2 * GRID_PAD - GRID_GAP) / 2);
@@ -344,11 +349,11 @@ export function CardRow({
   );
 }
 
-export const styles = StyleSheet.create({
+export const styles = themed(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   // justifyContent centers the label vertically when a row of buttons is taller than this one.
   btn: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  btnText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  btnText: { color: colors.onAccent, fontWeight: '700', fontSize: 15 },
   clear: { position: 'absolute', right: 10, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
   clearTxt: { color: colors.bg, fontSize: 12, fontWeight: '900' },
   input: { backgroundColor: colors.surface, color: colors.text, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11, fontSize: 16, borderWidth: 1, borderColor: colors.border },
@@ -366,10 +371,10 @@ export const styles = StyleSheet.create({
   text: { color: colors.text, fontSize: 15 },
   placeholder: { backgroundColor: colors.surface2, borderRadius: 6, alignItems: 'center', justifyContent: 'center', padding: 4 },
   badge: { backgroundColor: colors.accent, borderRadius: 12, minWidth: 28, paddingHorizontal: 8, paddingVertical: 3, alignItems: 'center', marginLeft: 8 },
-  badgeTxt: { color: '#fff', fontWeight: '800', fontSize: 13 },
+  badgeTxt: { color: colors.onAccent, fontWeight: '800', fontSize: 13 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
   stepTxt: { color: colors.text, fontSize: 20, fontWeight: '700' },
   stepVal: { color: colors.text, fontSize: 17, fontWeight: '700', minWidth: 24, textAlign: 'center' },
   empty: { color: colors.muted, textAlign: 'center', marginTop: 48, paddingHorizontal: 32, fontSize: 15, lineHeight: 22 },
-});
+}));

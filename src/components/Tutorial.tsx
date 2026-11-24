@@ -1,0 +1,152 @@
+import { Ionicons } from '@expo/vector-icons';
+import React, { useEffect, useRef, useState } from 'react';
+import { FlatList, Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useStore } from '../store/useStore';
+import { colors } from '../theme';
+import { sheetBottom } from './AppMenu';
+import { Button, styles } from './ui';
+
+interface Page {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  points: string[];
+}
+
+/** What the app does, one page per part. Keep it short: it's a quick tour, not a manual. */
+const PAGES: Page[] = [
+  {
+    icon: 'albums-outline',
+    title: 'Welcome To ArenaBox',
+    points: [
+      'Your Union Arena collection, decks and card prices, all on your phone.',
+      'Every card is saved on the phone, so search and scanning work even offline. Card data and prices update once a day.',
+      'Swipe to see what you can do, or tap Skip. You can open this again from Settings.',
+    ],
+  },
+  {
+    icon: 'scan-outline',
+    title: 'Scan Cards',
+    points: [
+      'Hold a card inside the frame on the Scan tab. ArenaBox reads its number and name.',
+      'Some cards come in look-alike printings (★). When it isn\'t sure which one you have, it asks, with its best guess first.',
+      'Auto-Add on puts scans straight into the binder shown at the top. Off, they wait in Scanned Cards for you to check first.',
+    ],
+  },
+  {
+    icon: 'search-outline',
+    title: 'Search And Filter',
+    points: [
+      'Search every card, or browse by set.',
+      'The Filter button on any card list narrows it by set, color, costs, card type, trigger, rarity and printing, and sorts it.',
+      'Switch between List and Grid with the button beside it. On a card\'s page, swipe or use the arrows to go to the next card.',
+    ],
+  },
+  {
+    icon: 'folder-open-outline',
+    title: 'Binders And Lists',
+    points: [
+      'Binders hold your cards: make one for each real binder or box. All Cards shows everything you own, with its market value from TCGplayer.',
+      'Lists are for cards you want or plan to trade. They don\'t count toward your collection.',
+      'Missing Cards and Missing Alternate Printings fill in by themselves from your decks.',
+    ],
+  },
+  {
+    icon: 'layers-outline',
+    title: 'Decks',
+    points: [
+      'Build decks from any set. ArenaBox keeps you to 4 copies of a card and 4 Color, Final or Special triggers.',
+      'Track your real copies: Pull cards from your binders into the deck, use another printing as a stand-in, or Mark As Owned.',
+      'Return To Collection puts a deck\'s cards back where they came from.',
+    ],
+  },
+  {
+    icon: 'time-outline',
+    title: 'Undo Anything',
+    points: [
+      'The clock button opens History: every change to your cards, binders and decks, and you can undo any of them.',
+      'Settings has backups (Export and Import), the theme, and Report A Bug if something goes wrong.',
+    ],
+  },
+];
+
+/**
+ * The tour: shown once when the app first opens (after the saved data loads), and from Settings
+ * with Show Tutorial. Swipe between pages; Skip or Done closes it.
+ */
+export function Tutorial() {
+  const seen = useStore((s) => s.tutorialSeen);
+  const open = useStore((s) => s.tutorialOpen);
+  const close = useStore((s) => s.closeTutorial);
+  // Wait for the saved data, so it doesn't flash open for someone who has seen it.
+  const [hydrated, setHydrated] = useState(useStore.persist.hasHydrated());
+  useEffect(() => useStore.persist.onFinishHydration(() => setHydrated(true)), []);
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const [page, setPage] = useState(0);
+  const list = useRef<FlatList<Page>>(null);
+  const visible = hydrated && (open || !seen);
+  const last = page === PAGES.length - 1;
+
+  const go = (i: number) => {
+    list.current?.scrollToIndex({ index: i, animated: true });
+    setPage(i);
+  };
+  const done = () => {
+    close();
+    setPage(0);
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={done}>
+      <View style={[styles.screen, { paddingTop: insets.top + 8, paddingBottom: sheetBottom(insets.bottom) }]}>
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, minHeight: 32 }}>
+          {!last ? (
+            <Pressable onPress={done} hitSlop={12} accessibilityRole="button">
+              <Text style={{ color: colors.muted, fontWeight: '600', fontSize: 16 }}>Skip</Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <FlatList
+          ref={list}
+          data={PAGES}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          keyExtractor={(p) => p.title}
+          getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+          onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
+          renderItem={({ item }) => (
+            <View style={{ width, paddingHorizontal: 28, paddingTop: 24, gap: 18 }}>
+              <View style={{ alignItems: 'center', gap: 14 }}>
+                <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
+                  <Ionicons name={item.icon} size={42} color={colors.accent} />
+                </View>
+                <Text style={[styles.h1, { textAlign: 'center' }]} accessibilityRole="header">
+                  {item.title}
+                </Text>
+              </View>
+              {item.points.map((p) => (
+                <View key={p} style={{ flexDirection: 'row', gap: 10 }}>
+                  <Text style={[styles.text, { color: colors.accent }]}>•</Text>
+                  <Text style={[styles.text, { flex: 1, lineHeight: 22 }]}>{p}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+        />
+        {/* Page dots and the next / done button. */}
+        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, marginBottom: 16 }}>
+          {PAGES.map((p, i) => (
+            <Pressable key={p.title} onPress={() => go(i)} hitSlop={6} accessibilityLabel={`Page ${i + 1} of ${PAGES.length}`}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: i === page ? colors.accent : colors.border }} />
+            </Pressable>
+          ))}
+        </View>
+        <View style={{ paddingHorizontal: 16 }}>
+          <Button title={last ? 'Done' : 'Next'} onPress={() => (last ? done() : go(page + 1))} />
+        </View>
+      </View>
+    </Modal>
+  );
+}

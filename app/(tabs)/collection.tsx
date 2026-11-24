@@ -1,4 +1,6 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router, useNavigation } from 'expo-router';
+import { canMakeMore } from '../../src/iap';
 import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { NamePrompt } from '../../src/components/NamePrompt';
@@ -6,7 +8,7 @@ import { PriceStatus } from '../../src/components/PriceStatus';
 import { Button, HistoryButton, Segmented, styles } from '../../src/components/ui';
 import { missingCards, missingPrintings } from '../../src/lists/missing';
 import { useStore } from '../../src/store/useStore';
-import { colors, formatPrice } from '../../src/theme';
+import { colors, copiesValue, formatPrice } from '../../src/theme';
 
 interface Stats {
   count: number;
@@ -30,17 +32,17 @@ export default function CollectionScreen() {
     const all = empty();
     const byBinder: Record<string, Stats> = {};
     for (const e of Object.values(collection)) {
-      const price = cardCache[e.cardId]?.marketPrice ?? 0;
+      const card = cardCache[e.cardId];
       const n = e.qty + e.foilQty;
       all.count += n;
       all.unique += 1;
-      all.value += price * n;
+      all.value += copiesValue(card, e.qty, e.foilQty);
       for (const [id, b] of Object.entries(e.binders)) {
         const s = (byBinder[id] ??= empty());
         const bn = b.qty + b.foilQty;
         s.count += bn;
         s.unique += 1;
-        s.value += price * bn;
+        s.value += copiesValue(card, b.qty, b.foilQty);
       }
     }
     return { all, byBinder };
@@ -56,7 +58,7 @@ export default function CollectionScreen() {
 
   const Row = ({ title, stats, onPress, strong }: { title: string; stats: Stats; onPress: () => void; strong?: boolean }) => (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.row, { paddingVertical: 14 }, pressed && { backgroundColor: colors.surface2 }]}>
-      <Text style={{ fontSize: 22, marginRight: 12 }}>{strong ? '▤' : '📁'}</Text>
+      <Ionicons name={strong ? 'albums-outline' : 'folder-open-outline'} size={24} color={strong ? colors.accent : colors.text} style={{ marginRight: 12, width: 28, textAlign: 'center' }} />
       <View style={{ flex: 1 }}>
         <Text style={[styles.name, strong && { fontWeight: '800' }]}>
           {title}
@@ -95,7 +97,7 @@ export default function CollectionScreen() {
     <View style={styles.screen}>
       <View style={{ padding: 12, gap: 10 }}>
         {switcher}
-        <Button title="＋  New Binder" onPress={() => setNaming(true)} />
+        <Button title="＋  New Binder" onPress={() => canMakeMore() && setNaming(true)} />
         <PriceStatus cardIds={allIds} />
       </View>
       <NamePrompt visible={naming} title="New binder" placeholder="e.g. Jujutsu Kaisen binder" onSubmit={create} onClose={() => setNaming(false)} />
@@ -147,7 +149,7 @@ function ListsView() {
               <Text style={[styles.text, { fontWeight: '700' }]}>Lists don't count toward your collection.</Text>
               <Text style={styles.muted}>Cards on a list aren't owned, and aren't in your binders, totals or market value.</Text>
             </View>
-            <Button title="＋  New List" onPress={() => setNaming(true)} />
+            <Button title="＋  New List" onPress={() => canMakeMore() && setNaming(true)} />
           </View>
           <Row
             glyph="⚠"

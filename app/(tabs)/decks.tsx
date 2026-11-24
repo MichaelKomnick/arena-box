@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { canMakeMore } from '../../src/iap';
 import React, { useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { DeckSetup } from '../../src/components/DeckSetup';
@@ -15,7 +16,7 @@ export default function DecksScreen() {
   return (
     <View style={styles.screen}>
       <View style={{ padding: 12 }}>
-        <Button title="＋  New Deck" onPress={() => setCreating(true)} />
+        <Button title="＋  New Deck" onPress={() => canMakeMore() && setCreating(true)} />
       </View>
       <DeckSetup
         visible={creating}

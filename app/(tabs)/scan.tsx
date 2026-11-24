@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import TextRecognition from '@react-native-ml-kit/text-recognition';
 import { useIsFocused } from '@react-navigation/native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
@@ -12,22 +13,30 @@ import { ScanReview } from '../../src/components/ScanReview';
 import { Button, CardImage, CardRow, CardRowGroup, cardRows, LayoutToggle, styles as ui, useCardLayout } from '../../src/components/ui';
 import { identifyFromText, ScanResult } from '../../src/scan/identify';
 import { cleanOcrText, readCardNumbers, shortNumber } from '../../src/scan/parse';
+import { log, logError } from '../../src/log';
 import { recordAs, useStore } from '../../src/store/useStore';
-import { colors, formatPrice, priceText, marketValueText } from '../../src/theme';
+import { colors, copiesValue, formatPrice, priceText, marketValueText, themed, withAlpha } from '../../src/theme';
 import type { Card, Doubt } from '../../src/types';
 import { pickPrinting, printingLabel } from '../../src/scan/printings';
 import { Crop, hasDifferentArt, matchArt } from '../../src/scan/art';
-import { CardEditor, doubtLabel, ScanEdit } from '../../src/components/ScanReview';
+import { CardEditor, doubtLabel, hasFoilPrinting, ScanEdit } from '../../src/components/ScanReview';
 
 const SCAN_INTERVAL_MS = 1200;
 const SCAN_PICTURE_SIZE = '1920x1080';
 /** What the card outline shows: its color says what the scanner is doing right now. */
 type GuideKind = 'idle' | 'reading' | 'found' | 'pick';
+/** Read when drawn (not when the file loads), so they follow the theme. */
 const GUIDE_COLORS: Record<GuideKind, string> = {
   idle: 'rgba(255,255,255,0.75)',
-  reading: colors.warn,
-  found: colors.good,
-  pick: colors.warn,
+  get reading() {
+    return colors.warn;
+  },
+  get found() {
+    return colors.good;
+  },
+  get pick() {
+    return colors.warn;
+  },
 };
 const IDLE_GUIDE = { kind: 'idle' as GuideKind, label: 'Place a card in the frame' };
 const PAUSED_LABEL = 'Scanning is paused. Unpause it to continue scanning cards.';
@@ -301,6 +310,7 @@ export default function ScanScreen() {
 
       if (!held.current) setGuide(sawText ? 'reading' : 'idle', sawText ? 'Reading… keep the card number (bottom left) in view' : IDLE_GUIDE.label);
       const result = await identifyFromText(text);
+      if (result.matches.length) log('scan', `read ${result.source}:`, [...new Set(result.matches.map((c) => c.number))].slice(0, 4).join(', '));
 
       if (h && held.current) {
         // No clean number read this time. A partly-read number pointing at a
@@ -387,18 +397,29 @@ export default function ScanScreen() {
       // Ask right away (scanning pauses) when the doubt can be settled by looking at the card:
       // which card it is, or which promo / stamped version. Otherwise a doubt would only show up
       // in Scanned Cards, possibly hundreds of cards later. Box toppers differ only in foil, which
-      // the camera can't see: those keep the regular card and just get marked.
-      if (byName || (printingDoubt && readable)) {
+      // the camera can't see: those keep the regular card and just get marked. Action Points that
+      // come in regular and foil ("(Foil)" printings, often worth far more) are asked, though.
+      const foilChoice = !byName && printingDoubt && ordered.some((c) => c.id.endsWith('-foil'));
+      if (byName || (printingDoubt && readable) || foilChoice) {
+        log('scan', 'asked which', byName ? 'card' : foilChoice ? 'regular or foil' : 'printing', ordered.slice(0, 4).map((c) => `${c.number} ${c.rarity ?? ''}`).join(', '));
         setPending({ ...result, matches: ordered });
-        setGuide('pick', byName ? 'Which card is this? Pick below' : 'Which printing is this? Pick below');
+        setGuide('pick', byName ? 'Which card is this? Pick below' : foilChoice ? 'Regular or foil? Pick below' : 'Which printing is this? Pick below');
         setScanning(false);
-        setStatus(byName ? 'Several cards match. Pick the right one.' : 'Several printings match. Check the stamp, then pick.');
+        setStatus(
+          byName
+            ? 'Several cards match. Pick the right one.'
+            : foilChoice
+              ? 'This card comes in regular and foil. Pick the one you have.'
+              : 'Several printings match. Check the stamp, then pick.'
+        );
         return false;
       }
+      log('scan', 'matched', first.number, first.rarity ?? '', printingDoubt ? '(printing unsure)' : '');
       accept(first, result.number, ordered, printingDoubt ? 'printing' : undefined);
     } catch (e: any) {
       setGuide('reading', 'Scan error, trying again');
       setStatus(`Scan error: ${e?.message ?? e}`);
+      logError('scan', e);
     } finally {
       if (uri) FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
       busy.current = false;
@@ -453,7 +474,7 @@ export default function ScanScreen() {
       badge={item.unsure ? '⚠' : undefined} // Grid shows no text, so flag cards to check here too
       detail={
         <Text style={[s.small, { color: item.unsure ? colors.warn : colors.accent }]}>
-          {item.unsure ? doubtLabel(item.unsure) : `${printingLabel(item.card)} · Change ›`}
+          {item.unsure ? doubtLabel(item.unsure, hasFoilPrinting(item.card.id, useStore.getState().cardCache)) : `${printingLabel(item.card)} · Change ›`}
           {item.binderId !== binderId ? ` · ${binders.find((b) => b.id === item.binderId)?.name ?? ''}` : ''}
         </Text>
       }
@@ -486,7 +507,7 @@ export default function ScanScreen() {
   );
 
   const sessionCount = session.reduce((a, s) => a + s.count, 0);
-  const sessionValue = session.reduce((a, s) => a + s.count * (s.card.marketPrice ?? 0), 0);
+  const sessionValue = session.reduce((a, s) => a + (s.foil ? copiesValue(s.card, 0, s.count) : copiesValue(s.card, s.count)), 0);
 
   return (
     <View style={ui.screen} ref={rootRef} onLayout={measureFrame}>
@@ -511,12 +532,12 @@ export default function ScanScreen() {
             style={s.toggle}
             accessibilityLabel={`Scanning into ${binderName}. Change binder`}
           >
-            <Text style={s.toggleTxt}>
-              📁 {binderName} ▾
-            </Text>
+            <Ionicons name="folder-open-outline" size={16} color="#fff" style={{ marginRight: 6 }} />
+            <Text style={s.toggleTxt}>{binderName} ▾</Text>
           </Pressable>
           <Pressable onPress={() => router.push('/scan-history')} style={s.toggle} accessibilityLabel="Scan history">
-            <Text style={s.toggleTxt}>🕘 History</Text>
+            <Ionicons name="time-outline" size={16} color="#fff" style={{ marginRight: 6 }} />
+            <Text style={s.toggleTxt}>History</Text>
           </Pressable>
           <Pressable onPress={() => setScanning((v) => !v)} style={s.toggle}>
             <Text style={[s.toggleTxt, { color: scanning ? colors.good : colors.warn }]}>{scanning ? '● Scanning' : '❚❚ Paused'}</Text>
@@ -664,7 +685,7 @@ export default function ScanScreen() {
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   guideArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   guide: { borderWidth: 2, borderRadius: 14 },
   guideActive: { borderWidth: 4 },
@@ -674,7 +695,7 @@ const s = StyleSheet.create({
   topBar: { flexDirection: 'row', gap: 8, padding: 12, flexWrap: 'wrap' },
   toggle: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40, flexShrink: 1 },
   toggleTxt: { color: '#fff', fontWeight: '600' },
-  panel: { backgroundColor: 'rgba(15,17,21,0.94)', padding: 14, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
+  panel: { backgroundColor: withAlpha(colors.bg, 0.94), padding: 14, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
   // minHeight (not height) keeps the panel steady for short messages but lets long ones wrap.
   status: { color: colors.text, fontWeight: '600', marginBottom: 10, minHeight: 40 },
   listBtn: { flex: 1, backgroundColor: colors.surface2, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, justifyContent: 'center', minHeight: 46 },
@@ -683,4 +704,4 @@ const s = StyleSheet.create({
   offlineTxt: { color: colors.warn, fontSize: 12, fontWeight: '600' },
   small: { color: colors.text, fontSize: 12 },
   count: { color: colors.text, fontWeight: '700', minWidth: 18, textAlign: 'center' },
-});
+}));

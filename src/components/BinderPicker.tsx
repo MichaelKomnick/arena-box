@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { sheetBottom } from './AppMenu';
+import { limitReached, offerLimitUnlock } from '../iap';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
+import { sheetBottom } from './AppMenu';
 import { Button, Input, styles } from './ui';
 
 /** Copies per binder, for showing counts next to binder names. */
@@ -16,10 +17,140 @@ export function useBinderCounts() {
   return counts;
 }
 
+export interface PickerItem {
+  id: string;
+  name: string;
+  /** Shown on the right (cards in it). */
+  count?: number;
+  /** Can't be picked (shown dimmed), e.g. a deck the card doesn't fit; detail says why. */
+  disabled?: boolean;
+  /** A line under the name. */
+  detail?: string;
+}
+
 /**
- * Bottom-sheet list of binders with a "new binder" field.
- * excludeId hides one binder (e.g. the one you're moving cards out of).
+ * Bottom sheet for picking where something goes: a binder, deck or list. A row per choice with its
+ * card count, and a "＋ New …" row at the bottom: either a name field (binders, lists) or, with
+ * onNew, a form of its own (decks). Making a new one respects the free limit (src/iap.ts).
  */
+export function PickerSheet({
+  visible,
+  title,
+  note,
+  items,
+  selectedId,
+  onPick,
+  onClose,
+  onDismiss,
+  newLabel,
+  newPlaceholder,
+  onCreate,
+  onNew,
+}: {
+  visible: boolean;
+  title: string;
+  /** A line under the title (e.g. "Lists don't count toward your collection."). */
+  note?: string;
+  items: PickerItem[];
+  selectedId?: string;
+  onPick: (id: string) => void;
+  onClose: () => void;
+  /** iOS: called once the sheet has finished closing (open the next sheet or close the one behind it here). */
+  onDismiss?: () => void;
+  /** "Binder", "Deck", "List": the new row reads "＋ New Binder". */
+  newLabel: string;
+  newPlaceholder?: string;
+  /** Make one from a name; returns its id, which is then picked. */
+  onCreate?: (name: string) => string;
+  /** Make one with a form of its own (opened after this sheet closes). */
+  onNew?: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState('');
+
+  function create() {
+    const n = name.trim();
+    if (!n || !onCreate) return;
+    const id = onCreate(n);
+    setName('');
+    setNaming(false);
+    onPick(id);
+  }
+
+  function close() {
+    setNaming(false);
+    setName('');
+    onClose();
+  }
+
+  function startNew() {
+    // At the free limit, or a form of its own: close this sheet first (one sheet at a time on iOS).
+    if (limitReached()) {
+      close();
+      setTimeout(offerLimitUnlock, 500);
+    } else if (onNew) {
+      close();
+      setTimeout(onNew, 500);
+    } else setNaming(true);
+  }
+
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={close} onDismiss={onDismiss}>
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} onPress={close} />
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {/* Same fixed bottom space as the app's menus (insets read outside the Modal). */}
+        <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: 520, paddingBottom: sheetBottom(insets.bottom) }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, paddingBottom: note && !naming ? 2 : 8 }}>
+            <Text style={[styles.h2, { flex: 1 }]}>{naming ? `New ${newLabel}` : title}</Text>
+            <Pressable onPress={close} hitSlop={10}>
+              <Text style={{ color: colors.muted, fontWeight: '600' }}>Cancel</Text>
+            </Pressable>
+          </View>
+          {note && !naming ? <Text style={[styles.muted, { paddingHorizontal: 16, paddingBottom: 8 }]}>{note}</Text> : null}
+          {naming ? (
+            <View style={{ padding: 16, paddingTop: 4, gap: 12 }}>
+              <Input value={name} onChangeText={setName} placeholder={newPlaceholder} autoFocus onSubmitEditing={create} returnKeyType="done" />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Button title="Back" kind="ghost" onPress={() => setNaming(false)} style={{ flex: 1 }} />
+                <Button title="Create" onPress={create} disabled={!name.trim()} style={{ flex: 1 }} />
+              </View>
+            </View>
+          ) : (
+            <FlatList
+              data={items}
+              keyExtractor={(b) => b.id}
+              renderItem={({ item }) => (
+                <Pressable
+                  onPress={() => onPick(item.id)}
+                  disabled={item.disabled}
+                  accessibilityState={{ disabled: item.disabled }}
+                  style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface2 }, item.disabled && { opacity: 0.45 }]}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.name}>{item.name}</Text>
+                    {item.detail ? <Text style={styles.muted}>{item.detail}</Text> : null}
+                  </View>
+                  {item.count != null ? <Text style={styles.muted}>{item.count}</Text> : null}
+                  <Text style={{ color: colors.accent, fontWeight: '800', width: 24, textAlign: 'right' }}>{item.id === selectedId ? '✓' : ''}</Text>
+                </Pressable>
+              )}
+              ListFooterComponent={
+                onCreate || onNew ? (
+                  <Pressable onPress={startNew} style={({ pressed }) => [styles.row, { paddingVertical: 14 }, pressed && { backgroundColor: colors.surface2 }]}>
+                    <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 16 }}>＋  New {newLabel}</Text>
+                  </Pressable>
+                ) : null
+              }
+            />
+          )}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+/** Binder picker (PickerSheet with your binders). excludeId hides one binder (e.g. the one you're moving cards out of). */
 export function BinderPicker({
   visible,
   title,
@@ -35,73 +166,23 @@ export function BinderPicker({
   excludeId?: string;
   onPick: (binderId: string) => void;
   onClose: () => void;
-  /** iOS: called once the sheet has finished closing (open the next sheet or close the one behind it here). */
   onDismiss?: () => void;
 }) {
-  const insets = useSafeAreaInsets();
   const binders = useStore((s) => s.binders);
   const createBinder = useStore((s) => s.createBinder);
   const counts = useBinderCounts();
-  const [naming, setNaming] = useState(false);
-  const [name, setName] = useState('');
-
-  function create() {
-    const n = name.trim();
-    if (!n) return;
-    const id = createBinder(n);
-    setName('');
-    setNaming(false);
-    onPick(id);
-  }
-
-  function close() {
-    setNaming(false);
-    setName('');
-    onClose();
-  }
-
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={close} onDismiss={onDismiss}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} onPress={close} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {/* Same fixed bottom space as the app's menus (insets read outside the Modal). */}
-        <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: 520, paddingBottom: sheetBottom(insets.bottom) }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, paddingBottom: 8 }}>
-            <Text style={[styles.h2, { flex: 1 }]}>{naming ? 'New binder' : title}</Text>
-            <Pressable onPress={close} hitSlop={10}>
-              <Text style={{ color: colors.muted, fontWeight: '600' }}>Cancel</Text>
-            </Pressable>
-          </View>
-          {naming ? (
-            <View style={{ padding: 16, paddingTop: 4, gap: 12 }}>
-              <Input value={name} onChangeText={setName} placeholder="e.g. Jujutsu Kaisen binder" autoFocus onSubmitEditing={create} returnKeyType="done" />
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <Button title="Back" kind="ghost" onPress={() => setNaming(false)} style={{ flex: 1 }} />
-                <Button title="Create" onPress={create} disabled={!name.trim()} style={{ flex: 1 }} />
-              </View>
-            </View>
-          ) : (
-          <FlatList
-            data={binders.filter((b) => b.id !== excludeId)}
-            keyExtractor={(b) => b.id}
-            renderItem={({ item }) => (
-              <Pressable onPress={() => onPick(item.id)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface2 }]}>
-                <Text style={[styles.name, { flex: 1 }]}>
-                  {item.name}
-                </Text>
-                <Text style={styles.muted}>{counts[item.id] ?? 0}</Text>
-                <Text style={{ color: colors.accent, fontWeight: '800', width: 24, textAlign: 'right' }}>{item.id === selectedId ? '✓' : ''}</Text>
-              </Pressable>
-            )}
-            ListFooterComponent={
-              <Pressable onPress={() => setNaming(true)} style={({ pressed }) => [styles.row, { paddingVertical: 14 }, pressed && { backgroundColor: colors.surface2 }]}>
-                <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 16 }}>＋  New Binder</Text>
-              </Pressable>
-            }
-          />
-          )}
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    <PickerSheet
+      visible={visible}
+      title={title}
+      items={binders.filter((b) => b.id !== excludeId).map((b) => ({ id: b.id, name: b.name, count: counts[b.id] ?? 0 }))}
+      selectedId={selectedId}
+      onPick={onPick}
+      onClose={onClose}
+      onDismiss={onDismiss}
+      newLabel="Binder"
+      newPlaceholder="e.g. Jujutsu Kaisen binder"
+      onCreate={createBinder}
+    />
   );
 }

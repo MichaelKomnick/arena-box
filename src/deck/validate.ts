@@ -1,5 +1,6 @@
 import type { Card, Deck } from '../types';
 import { shortNumber } from '../scan/parse';
+import { copiesValue } from '../theme';
 import { LIMITED_TRIGGERS, MAX_COPIES, TRIGGER_LIMIT, triggerCounts } from './rules';
 
 export const DECK_SIZE = 50;
@@ -35,7 +36,7 @@ export function analyzeDeck(deck: Deck, cardCache: Record<string, Card>, owned: 
     const card = cardCache[cardId];
     total += n;
     if (!card) continue;
-    value += (card.marketPrice ?? 0) * n;
+    value += copiesValue(card, n); // deck slots are counted as normal copies
     const key = shortNumber(card.number || card.name);
     byNumber[key] = (byNumber[key] ?? 0) + n;
     if (card.series) series.add(card.series);

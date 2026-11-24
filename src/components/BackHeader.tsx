@@ -3,7 +3,7 @@ import type { NativeStackHeaderProps } from '@react-navigation/native-stack';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors } from '../theme';
+import { colors, themed } from '../theme';
 
 /**
  * The app's header, on every screen and full-screen pop-up: a dark bar below the status bar with
@@ -47,10 +47,10 @@ export function TabHeader({ route, options }: BottomTabHeaderProps) {
   return <BackHeader title={title} right={options.headerRight?.({ tintColor: colors.accent, canGoBack: false })} />;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   header: { backgroundColor: colors.surface },
   row: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4 },
   side: { flexDirection: 'row', alignItems: 'center', minWidth: 72 },
   chevron: { color: colors.text, fontSize: 32, lineHeight: 34, marginRight: 4, marginTop: -2 },
   title: { flex: 1, textAlign: 'center', color: colors.text, fontSize: 17, fontWeight: '600' },
-});
+}));

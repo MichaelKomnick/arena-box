@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { seriesList } from '../deck/catalog';
 import { applyFilter, ART_TYPES, availableOptions, CardFilter, changedCount, filterOptions, GENERATED_VALUES, listDefault, RowAccess, SortKey, SORTS } from '../filters';
 import { useStore } from '../store/useStore';
-import { colors } from '../theme';
+import { colors, themed } from '../theme';
 import { Button, Chip, LayoutToggle, styles as ui } from './ui';
 
 /** Filter groups and sorts a list can leave out of its sheet. */
@@ -203,7 +203,7 @@ function FilterSheet<T>({
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   label: { color: colors.text, fontWeight: '700', fontSize: 15 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 },
   count: {
@@ -218,5 +218,5 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  countTxt: { color: '#fff', fontSize: 10, fontWeight: '800' },
-});
+  countTxt: { color: colors.onAccent, fontSize: 10, fontWeight: '800' },
+}));
