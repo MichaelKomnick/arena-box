@@ -102,7 +102,7 @@ export function PurchasesSection() {
           {(['unlimited', 'themes'] as Unlock[]).map((u) => (
             <View key={u} style={{ flexDirection: 'row', alignItems: 'center' }}>
               <Text style={[styles.text, { flex: 1 }]}>{UNLOCK_NAMES[u]}</Text>
-              <Switch value={unlocks[u]} onValueChange={(v) => unlocks.setUnlocked({ [u]: v })} trackColor={{ true: colors.accent, false: colors.surface2 }} />
+              <Switch value={unlocks[u]} onValueChange={(v) => unlocks.setUnlocked({ [u]: v })} trackColor={{ true: colors.accent }} />
             </View>
           ))}
         </View>

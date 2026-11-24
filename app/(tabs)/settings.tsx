@@ -73,7 +73,7 @@ export default function SettingsScreen() {
           <Text style={[styles.text, { fontWeight: '600' }]}>Action Points From The Deck's Set</Text>
           <Text style={styles.muted}>Add Action Points starts filtered to the deck's set, to keep them on theme. You can still pick any set in its filter.</Text>
         </View>
-        <Switch value={apMatchDeckSet} onValueChange={setApMatchDeckSet} trackColor={{ true: colors.accent, false: colors.surface2 }} accessibilityLabel="Action Points from the deck's set" />
+        <Switch value={apMatchDeckSet} onValueChange={setApMatchDeckSet} trackColor={{ true: colors.accent }} accessibilityLabel="Action Points from the deck's set" />
       </View>
 
       <Text style={[styles.h2, { marginTop: 16 }]}>Theme</Text>
