@@ -1,7 +1,7 @@
 import { useStore } from '../store/useStore';
 import type { Card } from '../types';
 import { fuzzyNameMatch, fuzzyNumberMatch, pickByCardText } from './fuzzy';
-import { baseName, candidateNameLines, readCardNumbers, shortNumber, textShowsNumber } from './parse';
+import { baseName, candidateNameLines, cleanOcrText, readCardNumbers, shortNumber, textShowsNumber } from './parse';
 
 export interface ScanResult {
   number?: string;
@@ -16,6 +16,7 @@ export interface ScanResult {
  * number OCR caught. No network: the whole catalog is downloaded ahead of time.
  */
 export async function identifyFromText(text: string): Promise<ScanResult> {
+  text = cleanOcrText(text);
   const { findCachedByNumber, cardCache } = useStore.getState();
   const numbers = readCardNumbers(text);
 

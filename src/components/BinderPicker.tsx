@@ -27,6 +27,7 @@ export function BinderPicker({
   excludeId,
   onPick,
   onClose,
+  onDismiss,
 }: {
   visible: boolean;
   title: string;
@@ -34,6 +35,8 @@ export function BinderPicker({
   excludeId?: string;
   onPick: (binderId: string) => void;
   onClose: () => void;
+  /** iOS: called once the sheet has finished closing (open the next sheet or close the one behind it here). */
+  onDismiss?: () => void;
 }) {
   const insets = useSafeAreaInsets();
   const binders = useStore((s) => s.binders);
@@ -58,7 +61,7 @@ export function BinderPicker({
   }
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={close} onDismiss={onDismiss}>
       <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} onPress={close} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {/* Same fixed bottom space as the app's menus (insets read outside the Modal). */}

@@ -6,7 +6,7 @@
  * card and far from every other one, so we pick the clearly closest card.
  */
 import type { Card } from '../types';
-import { shortNumber } from './parse';
+import { nameLineOrder, shortNumber } from './parse';
 
 /** Uppercase letters and digits only; Ü→U and similar. */
 export const squash = (s: string) =>
@@ -123,7 +123,8 @@ function nameWords(name: string): string[] {
  */
 export function fuzzyNameMatch(text: string, cardCache: Record<string, Card>): Card[] {
   const { byWord } = getIndex(cardCache);
-  const lines = text.split('\n').slice(0, 4);
+  // Lines just above the card-type label first, then the first lines (see nameLineOrder).
+  const lines = nameLineOrder(text).slice(0, 6);
   let best: { cards: Card[]; score: number } | undefined;
   for (const line of lines) {
     const hay = squash(line);

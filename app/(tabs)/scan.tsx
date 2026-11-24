@@ -11,7 +11,7 @@ import { BinderPicker } from '../../src/components/BinderPicker';
 import { ScanReview } from '../../src/components/ScanReview';
 import { Button, CardImage, CardRow, CardRowGroup, cardRows, LayoutToggle, styles as ui, useCardLayout } from '../../src/components/ui';
 import { identifyFromText, ScanResult } from '../../src/scan/identify';
-import { readCardNumbers, shortNumber } from '../../src/scan/parse';
+import { cleanOcrText, readCardNumbers, shortNumber } from '../../src/scan/parse';
 import { recordAs, useStore } from '../../src/store/useStore';
 import { colors, formatPrice, priceText, marketValueText } from '../../src/theme';
 import type { Card, Doubt } from '../../src/types';
@@ -268,8 +268,10 @@ export default function ScanScreen() {
       uri = photo?.uri;
       if (!uri) return false;
       const ocr = await TextRecognition.recognize(uri);
+      // Accents and the UNION ARENA logo removed (see cleanOcrText).
+      const text = cleanOcrText(ocr.text);
       const sawText = ocr.text.trim().length > 0;
-      const numbers = readCardNumbers(ocr.text).map(shortNumber);
+      const numbers = readCardNumbers(text).map(shortNumber);
       // The held card was removed from Scanned Cards: forget it, so scanning it again adds it again.
       if (held.current && !heldStillListed(held.current, auto, sessionRef.current)) held.current = null;
       const h = held.current;
@@ -298,7 +300,7 @@ export default function ScanScreen() {
       }
 
       if (!held.current) setGuide(sawText ? 'reading' : 'idle', sawText ? 'Reading… keep the card number (bottom left) in view' : IDLE_GUIDE.label);
-      const result = await identifyFromText(ocr.text);
+      const result = await identifyFromText(text);
 
       if (h && held.current) {
         // No clean number read this time. A partly-read number pointing at a
@@ -376,7 +378,7 @@ export default function ScanScreen() {
           // Art comparison is a bonus: on any failure, fall back to the printing picker.
         }
       }
-      const picked = byName ? { ordered: candidates, unsure: false, readable: false } : pickPrinting(candidates, ocr.text);
+      const picked = byName ? { ordered: candidates, unsure: false, readable: false } : pickPrinting(candidates, text);
       // Not sure from the art: still show the closest art first as the best guess.
       const ordered = artOrder ? [...picked.ordered].sort((a, b) => artOrder!.indexOf(a) - artOrder!.indexOf(b)) : picked.ordered;
       const { unsure: printingDoubt, readable } = picked;
