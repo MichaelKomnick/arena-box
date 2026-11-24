@@ -12,7 +12,7 @@ import { Button, styles } from './ui';
  * Dark and Light are free; locked ones show a lock and offer the Themes unlock when tapped.
  */
 export function ThemeSection() {
-  const { themeId, accent, setTheme } = useTheme();
+  const { themeId, accent, setTheme, matchIcon, setMatchIcon } = useTheme();
   const unlocked = useUnlocks((s) => s.themes);
 
   return (
@@ -45,6 +45,16 @@ export function ThemeSection() {
           );
         })}
       </View>
+
+      {unlocked ? (
+        <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[styles.text, { fontWeight: '600' }]}>Match App Icon To Theme</Text>
+            <Text style={styles.muted}>The home-screen icon changes to the theme's colors. iOS shows a short note each time it changes.</Text>
+          </View>
+          <Switch value={matchIcon} onValueChange={setMatchIcon} trackColor={{ true: colors.accent }} accessibilityLabel="Match app icon to theme" />
+        </View>
+      ) : null}
 
       <Text style={[styles.text, { fontWeight: '600', marginTop: 4 }]}>Accent Color</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>

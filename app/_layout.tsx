@@ -10,6 +10,7 @@ import { AppMenuHost } from '../src/components/AppMenu';
 import { Tutorial } from '../src/components/Tutorial';
 import { installLog, log } from '../src/log';
 import { initIap } from '../src/iap';
+import { useUnlocks } from '../src/purchases';
 import { themeById, useTheme } from '../src/themes';
 
 // The app's log (sent with bug reports) starts before anything else runs.
@@ -40,6 +41,8 @@ export default function RootLayout() {
   useEffect(() => void useTheme.getState().load(), []);
   // Store prices and purchases (Unlimited, Themes).
   useEffect(() => void initIap(), []);
+  // Buying, restoring or losing the Themes unlock puts the home-screen icon in line with the theme.
+  useEffect(() => useUnlocks.subscribe((s, prev) => s.themes !== prev.themes && useTheme.getState().syncIcon()), []);
   // A theme change redraws everything (key below), which can land on the first tab: go back to
   // Settings, where the theme was changed.
   const firstVersion = useRef(version);
