@@ -59,7 +59,7 @@ export default function ScanHistoryScreen() {
                 card={cardCache[item.cardId]}
                 onPress={() => openCard(shownScans.map((e) => e.cardId), shownScans.indexOf(item))}
                 right={
-                  <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+                  <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 12 }}>
                     <Text style={[styles.muted, item.queued && { color: colors.warn }]}>
                       {item.queued ? '⧗ Review list' : `📁 ${binders.find((b) => b.id === item.binderId)?.name ?? 'Deleted binder'}`}
                     </Text>

@@ -132,7 +132,7 @@ export default function AddToDeck() {
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <Input clearable value={q} onChangeText={setQ} placeholder="Search name, number or effect text" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
+              <Input clearable value={q} onChangeText={setQ} placeholder="Name, number, effect" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
               <ListControls list="addCards" rows={typed} access={ACCESS} hide={hide} printingsToggle />
             </View>
           </View>

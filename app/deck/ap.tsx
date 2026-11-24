@@ -100,7 +100,7 @@ export default function AddActionPoints() {
               </>
             )}
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <Input clearable value={q} onChangeText={setQ} placeholder="Search by set or name (e.g. Slime, AP03)" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
+              <Input clearable value={q} onChangeText={setQ} placeholder="Set or name" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
               <ListControls {...controls} />
             </View>
           </View>
