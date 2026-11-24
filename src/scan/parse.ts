@@ -1,11 +1,17 @@
 /**
+ * Reading card numbers and names out of scanned text.
+ *
  * Union Arena card numbers look like:  UA01BT/CGH-1-001,  EX02BT/JJK-2-045,
  * UA10ST/BLC-1-003, UAPR/HTR-1-012 (promos). OCR often confuses
  * O/0, I/1, S/5 and drops the slash, so matching is deliberately forgiving.
  */
 
+import { compareText, stripAccents } from '../textFormat';
+
+/** A full card number: set code, series, number (dashes required). */
 const NUMBER_RE = /\b([A-Z]{2,3}\d{0,2}[A-Z]{0,3})\s*[\/|lI1]?\s*([A-Z0-9]{2,4})\s*[-–—]\s*([0-9OIlS]{1,2})\s*[-–—]\s*([0-9OIlS]{3})\b/g;
 
+/** Letters read in place of digits, put right. */
 const fixDigits = (s: string) => s.replace(/[O]/g, '0').replace(/[Il]/g, '1').replace(/S/g, '5');
 
 /**
@@ -21,10 +27,7 @@ const AP_SHORT_RE = /([A-Z][A-Z0-9]{2})\s*[-–—]\s*([0-9OIlS])\s*[-–—\/]?
  * isn't taken for the card named Arena.
  */
 export function cleanOcrText(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\b([A-Za-z]{2,6})\s+arena\b/gi, (m, w: string) => (editDistance(w.toLowerCase(), 'union') <= 3 ? '' : m));
+  return stripAccents(text).replace(/\b([A-Za-z]{2,6})\s+arena\b/gi, (m, w: string) => (editDistance(w.toLowerCase(), 'union') <= 3 ? '' : m));
 }
 
 /** Plain edit distance (insertions, deletions, substitutions). */
@@ -38,23 +41,22 @@ function editDistance(a: string, b: string): number {
   return prev[b.length];
 }
 
+/** A card number in one form, for comparing: uppercase, no spaces, plain dashes. */
 export function normalizeNumber(n: string) {
   return n.toUpperCase().replace(/\s+/g, '').replace(/[–—]/g, '-');
 }
 
-/** Extract candidate card numbers from raw OCR text, best guess first. */
-export function extractCardNumbers(text: string): string[] {
+/** Set codes start with one of these (UA and UE boosters, EX extra boosters, PR promos). */
+const SET_CODE = /^(UA|UE|EX|PR)/;
+
+/** Full numbers in the text ("UE24BT/REZ-1-012", "UE24BT/REZ-1-AP01"), in the order found. */
+function extractCardNumbers(text: string): string[] {
   const upper = text.toUpperCase();
   const found = new Set<string>();
-  for (const m of upper.matchAll(NUMBER_RE)) {
-    const [, setCode, series, a, b] = m;
-    if (!/^(UA|UE|EX|PR)/.test(setCode) && !/^UAPR/.test(setCode)) continue;
-    found.add(`${setCode}/${series}-${fixDigits(a)}-${fixDigits(b)}`);
-  }
-  for (const m of upper.matchAll(AP_NUMBER_RE)) {
-    const [, setCode, series, a, b] = m;
-    if (!/^(UA|UE|EX|PR)/.test(setCode)) continue;
-    found.add(`${setCode}/${series}-${fixDigits(a)}-AP${fixDigits(b)}`);
+  for (const [re, prefix] of [[NUMBER_RE, ''], [AP_NUMBER_RE, 'AP']] as const) {
+    for (const [, setCode, series, a, b] of upper.matchAll(re)) {
+      if (SET_CODE.test(setCode)) found.add(`${setCode}/${series}-${fixDigits(a)}-${prefix}${fixDigits(b)}`);
+    }
   }
   return [...found];
 }
@@ -66,21 +68,19 @@ export function extractCardNumbers(text: string): string[] {
  */
 const SHORT_RE = /([A-Z][A-Z0-9]{2})\s*[-–—]\s*([0-9OIlS])\s*[-–—]\s*([0-9OIlS]{3})(?![0-9])/g;
 
-/** Extract candidate short numbers ("REZ-1-012") when the full number can't be read. */
-export function extractShortNumbers(text: string): string[] {
+/** Short numbers in the text ("REZ-1-012", "REZ-1-AP01"), for when the full number can't be read. */
+function extractShortNumbers(text: string): string[] {
+  const upper = text.toUpperCase();
   const found = new Set<string>();
-  for (const m of text.toUpperCase().matchAll(SHORT_RE)) {
-    const [, series, a, b] = m;
-    found.add(`${series}-${fixDigits(a)}-${fixDigits(b)}`);
-  }
-  for (const m of text.toUpperCase().matchAll(AP_SHORT_RE)) {
-    const [, series, a, b] = m;
-    found.add(`${series}-${fixDigits(a)}-AP${fixDigits(b)}`);
+  for (const [re, prefix] of [[SHORT_RE, ''], [AP_SHORT_RE, 'AP']] as const) {
+    for (const [, series, a, b] of upper.matchAll(re)) found.add(`${series}-${fixDigits(a)}-${prefix}${fixDigits(b)}`);
   }
   return [...found];
 }
 
+/** Digits with the letters OCR confuses them with, as regular expression parts. */
 const LOOKALIKE: Record<string, string> = { '0': '[0O]', '1': '[1IL]', '5': '[5S]' };
+/** Text made safe to put in a regular expression. */
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
@@ -170,16 +170,6 @@ export const baseName = (n: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+$/, ''); // "Asuna-" as read -> "asuna"
 
-/**
- * Card-number order: plain character-by-character (lexicographic) comparison of the full
- * printed number, e.g. "UE24BT/REZ-1-012". localeCompare is locale-aware (it treats
- * punctuation and case specially), which reorders numbers unexpectedly.
- */
-export const compareNumbers = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
-/** Plain character-by-character comparison (no locale rules), used for names too. */
-export const compareText = compareNumbers;
-
 /** Default order for card lists: by name (character by character), then card number. */
 export const compareCards = (a: { name: string; number: string }, b: { name: string; number: string }) =>
-  compareText(a.name, b.name) || compareNumbers(a.number, b.number);
+  compareText(a.name, b.name) || compareText(a.number, b.number);

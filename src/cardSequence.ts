@@ -6,6 +6,7 @@ import { router } from 'expo-router';
  * different lists further back in the navigation.
  */
 const sequences = new Map<string, string[]>();
+/** How many lists to remember. */
 const KEEP = 8;
 
 /**

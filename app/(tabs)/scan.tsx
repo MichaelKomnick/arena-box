@@ -1,3 +1,11 @@
+/**
+ * The Scan tab. A loop takes a photo, reads its text (ML Kit, on the phone), works out which card
+ * it is (src/scan/), and adds it to a binder (Auto-Add on) or to the review list (off).
+ *
+ * What to look at first: scanOnce is one pass of the loop, from photo to card. `held` is the card
+ * just added, so a card left in view isn't added again. `pending` is a question the scanner is
+ * asking (which card, which printing, normal or foil); the loop pauses while it's on screen.
+ */
 import { Ionicons } from '@expo/vector-icons';
 import TextRecognition from '@react-native-ml-kit/text-recognition';
 import { useIsFocused } from '@react-navigation/native';
@@ -9,19 +17,22 @@ import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { catalogComplete } from '../../src/catalog/sync';
 import { BinderPicker } from '../../src/components/BinderPicker';
-import { ScanReview } from '../../src/components/ScanReview';
-import { Button, CardImage, CardRow, CardRowGroup, cardRows, LayoutToggle, styles as ui, useCardLayout } from '../../src/components/ui';
+import { CardEditor, ScanEdit, ScannedCardsButton, ScannedRow, ScanReview } from '../../src/components/ScanReview';
+import { Button, CardImage, CardRowGroup, cardRows, LayoutToggle, SheetHeader, styles as ui, useCardLayout } from '../../src/components/ui';
+import { log, logError } from '../../src/log';
+import { Crop, hasDifferentArt, matchArt } from '../../src/scan/art';
+import { CARD_RATIO } from '../../src/scan/cardBox';
 import { identifyFromText, ScanResult } from '../../src/scan/identify';
 import { cleanOcrText, readCardNumbers, shortNumber } from '../../src/scan/parse';
-import { log, logError } from '../../src/log';
+import { isFoilPrinting, pickPrinting, printingLabel } from '../../src/scan/printings';
 import { recordAs, useStore } from '../../src/store/useStore';
-import { colors, copiesValue, formatPrice, priceText, marketValueText, themed, withAlpha } from '../../src/theme';
+import { plural } from '../../src/textFormat';
+import { colors, copiesValue, formatPrice, marketValueText, themed, withAlpha } from '../../src/theme';
 import type { Card, Doubt } from '../../src/types';
-import { pickPrinting, printingLabel } from '../../src/scan/printings';
-import { Crop, hasDifferentArt, matchArt } from '../../src/scan/art';
-import { CardEditor, doubtLabel, hasFoilPrinting, ScanEdit } from '../../src/components/ScanReview';
 
+/** Time between photos while nothing new is in view. */
 const SCAN_INTERVAL_MS = 1200;
+/** Photo size: full 12 MP photos every scan stall the preview; 1080p is plenty to read the card number. */
 const SCAN_PICTURE_SIZE = '1920x1080';
 /** What the card outline shows: its color says what the scanner is doing right now. */
 type GuideKind = 'idle' | 'reading' | 'found' | 'pick';
@@ -38,6 +49,8 @@ const GUIDE_COLORS: Record<GuideKind, string> = {
     return colors.warn;
   },
 };
+/** What the scanner says with nothing in view, in the panel and under the frame, and while paused. */
+const START_STATUS = 'Point the camera at a card. Keep the card number (bottom left) in view.';
 const IDLE_GUIDE = { kind: 'idle' as GuideKind, label: 'Place a card in the frame' };
 const PAUSED_LABEL = 'Scanning is paused. Unpause it to continue scanning cards.';
 
@@ -46,8 +59,6 @@ const AMBIGUOUS_RETRIES = 4;
 /** While a card is in view but not matched yet, try again this soon instead of waiting the full interval. */
 const RETRY_MS = 150;
 
-/** Width / height of a Union Arena card. */
-const CARD_RATIO = 0.716;
 /**
  * After a card is added (or skipped), the scanner "holds" it: seeing the same card
  * again is assumed to be that card still in view (or shown again), not another copy.
@@ -69,12 +80,14 @@ function heldStillListed(h: Held, auto: boolean, session: Scanned[]): boolean {
   return useStore.getState().scanQueue.some((q) => h.ids.has(q.cardId) || q.optionIds.some((id) => h.ids.has(id)));
 }
 
+/** Hold these cards (the printings a scan could be). */
 function holdFor(cards: Card[], number?: string): Held {
   const numbers = new Set(cards.map((c) => shortNumber(c.number)).filter(Boolean));
   if (number) numbers.add(shortNumber(number));
   return { numbers, ids: new Set(cards.map((c) => c.id)), name: cards[0]?.name ?? 'This card' };
 }
 
+/** A rectangle on screen. */
 interface Rect {
   x: number;
   y: number;
@@ -82,12 +95,11 @@ interface Rect {
   h: number;
 }
 
+/** A row of this session's Scanned Cards (Auto-Add on). */
 interface Scanned {
   card: Card;
   count: number;
-  foil: boolean;
   binderId: string;
-  at: number;
   /** Other printings it could be, when the scan couldn't tell them apart. */
   optionIds?: string[];
   unsure?: Doubt;
@@ -95,6 +107,7 @@ interface Scanned {
   scannedId: string;
 }
 
+/** The Scan tab's screen (see the top of the file). */
 export default function ScanScreen() {
   const [permission, requestPermission] = useCameraPermissions();
   const focused = useIsFocused();
@@ -118,7 +131,7 @@ export default function ScanScreen() {
   const logScan = useStore((s) => s.logScan);
   const [scanning, setScanning] = useState(true);
   const layout = useCardLayout();
-  const [status, setStatus] = useState('Point the camera at a card. Keep the card number (bottom left) in view.');
+  const [status, setStatus] = useState(START_STATUS);
   const [pending, setPending] = useState<ScanResult | null>(null);
   const [session, setSession] = useState<Scanned[]>([]);
   const sessionRef = useRef(session);
@@ -173,18 +186,19 @@ export default function ScanScreen() {
       })()
     : null;
 
+  /** Auto-Add on: add a scanned card to the binder and to this session's list. */
   const commit = useCallback(
     (card: Card, number?: string, doubt?: { optionIds: string[]; unsure: Doubt }) => {
-      recordAs('scan', () => addToCollection(card.id, 1, false, binderId), `scan:${binderId}`);
+      recordAs('scan', () => addToCollection(card.id, 1, binderId), `scan:${binderId}`);
       logScan({ cardId: card.id, binderId });
       held.current = holdFor([card], number);
       setSession((prev) => {
         // Only back-to-back scans of the same card share a row (see queueCard).
         const top = prev[0];
-        if (top && top.card.id === card.id && !top.foil && top.binderId === binderId) {
-          return [{ ...top, count: top.count + 1, at: Date.now(), optionIds: doubt?.optionIds ?? top.optionIds, unsure: top.unsure ?? doubt?.unsure }, ...prev.slice(1)];
+        if (top && top.card.id === card.id && top.binderId === binderId) {
+          return [{ ...top, count: top.count + 1, optionIds: doubt?.optionIds ?? top.optionIds, unsure: top.unsure ?? doubt?.unsure }, ...prev.slice(1)];
         }
-        return [{ card, count: 1, foil: false, binderId, at: Date.now(), scannedId: card.id, ...doubt }, ...prev];
+        return [{ card, count: 1, binderId, scannedId: card.id, ...doubt }, ...prev];
       });
       setPending(null);
       setStatus(
@@ -204,21 +218,20 @@ export default function ScanScreen() {
   const splitRow = useCallback(
     (item: Scanned, e: ScanEdit) => {
       const card = useStore.getState().cardCache[e.cardId];
-      const same = e.cardId === item.card.id && e.foil === item.foil;
-      if (!card || same) return setSession((prev) => prev.map((x) => (x === item ? { ...x, unsure: undefined } : x)));
+      if (!card || e.cardId === item.card.id) return setSession((prev) => prev.map((x) => (x === item ? { ...x, unsure: undefined } : x)));
       const n = Math.min(e.n, item.count);
       recordAs(
         'scan',
         () => {
-          addToCollection(item.card.id, -n, item.foil, item.binderId);
-          addToCollection(card.id, n, e.foil, item.binderId);
+          addToCollection(item.card.id, -n, item.binderId);
+          addToCollection(card.id, n, item.binderId);
         },
         `scan:${item.binderId}`
       );
       setSession((prev) => {
         const i = prev.indexOf(item);
         if (i < 0) return prev;
-        const changed: Scanned = { ...item, card, foil: e.foil, count: n, unsure: undefined, at: Date.now() };
+        const changed: Scanned = { ...item, card, count: n, unsure: undefined };
         const next = [...prev];
         if (n >= item.count) next[i] = changed;
         else next.splice(i, 1, { ...item, count: item.count - n }, changed);
@@ -267,7 +280,7 @@ export default function ScanScreen() {
     [cropToOutline]
   );
 
-  /** Returns true when a card is in view but not matched yet, so the next attempt should come right away. */
+  /** One pass: photo, text, card. Returns true when a card is in view but not matched yet, so the next attempt should come right away. */
   const scanOnce = useCallback(async (): Promise<boolean> => {
     if (busy.current || !camera.current) return false;
     busy.current = true;
@@ -309,7 +322,7 @@ export default function ScanScreen() {
       }
 
       if (!held.current) setGuide(sawText ? 'reading' : 'idle', sawText ? 'Reading… keep the card number (bottom left) in view' : IDLE_GUIDE.label);
-      const result = await identifyFromText(text);
+      const result = identifyFromText(text);
       if (result.matches.length) log('scan', `read ${result.source}:`, [...new Set(result.matches.map((c) => c.number))].slice(0, 4).join(', '));
 
       if (h && held.current) {
@@ -357,7 +370,7 @@ export default function ScanScreen() {
         setGuide(sawText ? 'reading' : 'idle', sawText ? 'Reading… hold steady, or tap to refocus' : IDLE_GUIDE.label);
         setStatus(
           !sawText
-            ? 'Point the camera at a card. Keep the card number (bottom left) in view.'
+            ? START_STATUS
             : !catalogReady
               ? 'Reading the card… card data is still downloading, so it may not be recognized yet.'
               : 'Reading the card… keep the whole card inside the frame.'
@@ -399,7 +412,7 @@ export default function ScanScreen() {
       // in Scanned Cards, possibly hundreds of cards later. Box toppers differ only in foil, which
       // the camera can't see: those keep the regular card and just get marked. Action Points that
       // come in regular and foil ("(Foil)" printings, often worth far more) are asked, though.
-      const foilChoice = !byName && printingDoubt && ordered.some((c) => c.id.endsWith('-foil'));
+      const foilChoice = !byName && printingDoubt && ordered.some((c) => isFoilPrinting(c.id));
       if (byName || (printingDoubt && readable) || foilChoice) {
         log('scan', 'asked which', byName ? 'card' : foilChoice ? 'regular or foil' : 'printing', ordered.slice(0, 4).map((c) => `${c.number} ${c.rarity ?? ''}`).join(', '));
         setPending({ ...result, matches: ordered });
@@ -425,7 +438,7 @@ export default function ScanScreen() {
       busy.current = false;
     }
     return false;
-  }, [accept, catalogReady, setGuide]);
+  }, [accept, auto, catalogReady, cropToOutline, otherPrintingByArt, setGuide]);
 
   // Leaving the Scan tab ends the session; past scans stay in Scan history.
   useEffect(() => {
@@ -433,7 +446,7 @@ export default function ScanScreen() {
     setSession([]);
     held.current = null;
     setGuideState(IDLE_GUIDE);
-    setStatus('Point the camera at a card. Keep the card number (bottom left) in view.');
+    setStatus(START_STATUS);
   }, [focused]);
 
   const menuOpen = sessionOpen || pickingBinder || reviewMenu || !!choosingRow;
@@ -465,49 +478,24 @@ export default function ScanScreen() {
       </SafeAreaView>
     );
 
-  const sessionKey = (x: Scanned) => `${x.binderId}:${x.card.id}${x.foil ? 'f' : ''}`;
-  // Same layout as every card list (CardRow), like the review list's rows: tap to change the card or printing.
-  const renderSessionRow = ({ item }: { item: Scanned }) => (
-    <CardRow
+  /** − or + on a row of this session's list. */
+  const changeCount = (item: Scanned, delta: 1 | -1) => {
+    recordAs('scan', () => addToCollection(item.card.id, delta, item.binderId), `scan:${item.binderId}`);
+    setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count + delta } : x)).filter((x) => x.count > 0));
+  };
+  const renderSessionRow = (item: Scanned) => (
+    <ScannedRow
       card={item.card}
+      count={item.count}
+      unsure={item.unsure}
+      note={item.binderId !== binderId ? binders.find((b) => b.id === item.binderId)?.name : undefined}
       onPress={() => setChoosingRow(item)}
-      badge={item.unsure ? '⚠' : undefined} // Grid shows no text, so flag cards to check here too
-      detail={
-        <Text style={[s.small, { color: item.unsure ? colors.warn : colors.accent }]}>
-          {item.unsure ? doubtLabel(item.unsure, hasFoilPrinting(item.card.id, useStore.getState().cardCache)) : `${printingLabel(item.card)} · Change ›`}
-          {item.binderId !== binderId ? ` · ${binders.find((b) => b.id === item.binderId)?.name ?? ''}` : ''}
-        </Text>
-      }
-      right={
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Pressable
-            hitSlop={8}
-            accessibilityLabel={`Remove one ${item.card.name}`}
-            onPress={() => {
-              recordAs('scan', () => addToCollection(item.card.id, -1, item.foil, item.binderId), `scan:${item.binderId}`);
-              setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count - 1 } : x)).filter((x) => x.count > 0));
-            }}
-          >
-            <Text style={[s.step, { color: colors.bad }]}>−</Text>
-          </Pressable>
-          <Text style={s.count}>{item.count}</Text>
-          <Pressable
-            hitSlop={8}
-            accessibilityLabel={`Add another ${item.card.name}`}
-            onPress={() => {
-              recordAs('scan', () => addToCollection(item.card.id, 1, item.foil, item.binderId), `scan:${item.binderId}`);
-              setSession((prev) => prev.map((x) => (x === item ? { ...x, count: x.count + 1 } : x)));
-            }}
-          >
-            <Text style={[s.step, { color: colors.good }]}>+</Text>
-          </Pressable>
-        </View>
-      }
+      onChange={(delta) => changeCount(item, delta)}
     />
   );
 
-  const sessionCount = session.reduce((a, s) => a + s.count, 0);
-  const sessionValue = session.reduce((a, s) => a + (s.foil ? copiesValue(s.card, 0, s.count) : copiesValue(s.card, s.count)), 0);
+  const sessionCount = session.reduce((a, x) => a + x.count, 0);
+  const sessionValue = session.reduce((a, x) => a + copiesValue(x.card, x.count), 0);
 
   return (
     <View style={ui.screen} ref={rootRef} onLayout={measureFrame}>
@@ -521,7 +509,6 @@ export default function ScanScreen() {
           // expo-camera: 'off' = continuous autofocus; 'on' = focus once and lock (tap to refocus).
           autofocus={focusMode}
           animateShutter={false}
-          // Full 12 MP photos every scan stall the preview; 1080p is plenty to read the card number.
           pictureSize={SCAN_PICTURE_SIZE}
         />
       )}
@@ -587,9 +574,7 @@ export default function ScanScreen() {
               </Text>
             </View>
           ) : null}
-          <Text style={s.status}>
-            {status}
-          </Text>
+          <Text style={s.status}>{status}</Text>
 
           {pending ? (
             <View style={{ gap: 8 }}>
@@ -605,7 +590,7 @@ export default function ScanScreen() {
                     <Text style={s.small}>{item.name}</Text>
                     <Text style={[s.small, { color: colors.warn, fontWeight: '700' }]}>{printingLabel(item)}</Text>
                     <Text style={[s.small, { color: colors.muted }]}>
-                      {item.rarity} · {priceText(item.marketPrice)}
+                      {item.rarity} · {formatPrice(item.marketPrice)}
                     </Text>
                   </Pressable>
                 )}
@@ -625,38 +610,24 @@ export default function ScanScreen() {
           ) : !auto ? (
             <ScanReview onAdded={setStatus} onMenuChange={setReviewMenu} />
           ) : (
-            <>
-              {/* One fixed-height row, so the panel (and the card outline above it) never changes size. */}
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <Pressable onPress={() => setSessionOpen(true)} style={({ pressed }) => [s.listBtn, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-                  <Text style={s.listBtnTxt}>
-                    📋 Scanned Cards
-                  </Text>
-                  <Text style={[s.small, { color: colors.muted }]}>
-                    {sessionCount} card{sessionCount === 1 ? '' : 's'} · <Text style={{ color: colors.good }}>{marketValueText(sessionValue)}</Text>
-                  </Text>
-                </Pressable>
-              </View>
-            </>
+            // One fixed-height row, so the panel (and the card outline above it) never changes size.
+            <View style={{ flexDirection: 'row' }}>
+              <ScannedCardsButton count={sessionCount} value={sessionValue} onPress={() => setSessionOpen(true)} />
+            </View>
           )}
         </View>
       </SafeAreaView>
       <Modal visible={sessionOpen} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSessionOpen(false)}>
         <SafeAreaView style={[ui.screen, { padding: 16 }]} edges={['top', 'bottom']}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
-            <Text style={[ui.h2, { flex: 1 }]}>Scanned Cards</Text>
-            <LayoutToggle />
-            <Pressable onPress={() => setSessionOpen(false)} hitSlop={10} style={{ marginLeft: 12 }}>
-              <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 16 }}>Done</Text>
-            </Pressable>
-          </View>
+          <SheetHeader title="Scanned Cards" close="Done" onClose={() => setSessionOpen(false)} right={<LayoutToggle />} />
           <Text style={[ui.muted, { marginBottom: 10 }]}>
-            {sessionCount} cards · {marketValueText(sessionValue)} · added to your collection as you scanned. This list clears when you leave the Scan tab; past scans are in History.
+            {plural(sessionCount, 'card')} · {marketValueText(sessionValue)} · added to your collection as you scanned. This list clears when you leave the Scan tab; past scans are in History.
           </Text>
           <FlatList
             data={cardRows(session, layout)}
-            keyExtractor={(row) => row.map(sessionKey).join('|')}
-            renderItem={({ item: row }) => <CardRowGroup items={row} render={(item) => renderSessionRow({ item })} />}
+            // Rows have no id of their own, and one card can have several: their place in the list is the key.
+            keyExtractor={(_, i) => String(i)}
+            renderItem={({ item: row }) => <CardRowGroup items={row} render={renderSessionRow} />}
             style={{ marginHorizontal: -16 }} // cards span the sheet's full width, like other lists
             ListEmptyComponent={<Text style={ui.empty}>Nothing scanned yet this time.</Text>}
           />
@@ -666,7 +637,6 @@ export default function ScanScreen() {
           currentId={choosingRow?.card.id}
           optionIds={choosingRow?.optionIds}
           count={choosingRow?.count}
-          foil={choosingRow?.foil}
           onApply={(e) => choosingRow && splitRow(choosingRow, e)}
           onClose={() => setChoosingRow(null)}
         />
@@ -685,23 +655,20 @@ export default function ScanScreen() {
   );
 }
 
+/** Styles for the camera overlay and the panel below it. */
 const s = themed(() => StyleSheet.create({
   guideArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   guide: { borderWidth: 2, borderRadius: 14 },
   guideActive: { borderWidth: 4 },
   guideLabel: { marginTop: 8, backgroundColor: 'rgba(0,0,0,0.7)', borderRadius: 14, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 5, maxWidth: '92%' },
   guideLabelTxt: { fontWeight: '700', fontSize: 13, textAlign: 'center' },
-  step: { fontWeight: '800', fontSize: 18, paddingHorizontal: 8 },
   topBar: { flexDirection: 'row', gap: 8, padding: 12, flexWrap: 'wrap' },
   toggle: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40, flexShrink: 1 },
   toggleTxt: { color: '#fff', fontWeight: '600' },
   panel: { backgroundColor: withAlpha(colors.bg, 0.94), padding: 14, borderTopLeftRadius: 16, borderTopRightRadius: 16 },
   // minHeight (not height) keeps the panel steady for short messages but lets long ones wrap.
   status: { color: colors.text, fontWeight: '600', marginBottom: 10, minHeight: 40 },
-  listBtn: { flex: 1, backgroundColor: colors.surface2, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, justifyContent: 'center', minHeight: 46 },
-  listBtnTxt: { color: colors.text, fontWeight: '700' },
   offline: { backgroundColor: 'rgba(244,183,64,0.15)', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 8 },
   offlineTxt: { color: colors.warn, fontSize: 12, fontWeight: '600' },
   small: { color: colors.text, fontSize: 12 },
-  count: { color: colors.text, fontWeight: '700', minWidth: 18, textAlign: 'center' },
 }));

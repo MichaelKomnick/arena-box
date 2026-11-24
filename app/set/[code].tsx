@@ -2,15 +2,13 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo } from 'react';
 import { FlatList, Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
-import { Hideable, ListControls, useFilteredRows, useListFilter, usePrintingsHide } from '../../src/components/ListFilter';
+import { Hideable, ListControls, usePrintingRows } from '../../src/components/ListFilter';
 import { CardRow, CardRowGroup, cardRows, styles, useCardLayout } from '../../src/components/ui';
-import { printingRows, seriesCode, seriesList } from '../../src/deck/catalog';
-import type { RowAccess } from '../../src/filters';
-import type { Card } from '../../src/types';
+import { seriesCode, seriesList } from '../../src/deck/catalog';
+import { ownedCount } from '../../src/store/collection';
 import { useStore } from '../../src/store/useStore';
 
-type Row = { card: Card; printings: Card[] };
-const ACCESS: RowAccess<Row> = { card: (r) => r.card };
+/** Every card here is of one set, and not in a binder. */
 const HIDE: Hideable[] = ['sets', 'recent'];
 
 /** Every card in a set (series), every printing, sorted by name then number like other card lists. */
@@ -21,13 +19,8 @@ export default function SetScreen() {
   const layout = useCardLayout();
   const name = useMemo(() => seriesList(cardCache).find((s) => s.code === code)?.name ?? code, [cardCache, code]);
   const all = useMemo(() => Object.values(cardCache).filter((c) => seriesCode(c) === code), [cardCache, code]);
-  const hide = usePrintingsHide('set', HIDE);
-  const allPrintings = !useListFilter('set', hide).regularOnly;
-  // Every printing, or one row per card (its regular printing) with Regular Only on.
-  const rows = useMemo(() => printingRows(all, allPrintings), [all, allPrintings]);
-  const printingCount = useMemo(() => new Map(rows.map((r) => [r.card.id, r.printings.length])), [rows]);
-  // Filtered and sorted with this list's remembered choices (name order by default).
-  const cards = useFilteredRows('set', rows, ACCESS, hide).map((r) => r.card);
+  const { shown: cards, rows, regularOnly, altCount, controls } = usePrintingRows('set', all, HIDE);
+  const noun = regularOnly ? 'cards' : 'printings';
   // A card's page swipes through the set in this order.
   const ids = useMemo(() => cards.map((c) => c.id), [cards]);
 
@@ -40,23 +33,22 @@ export default function SetScreen() {
         ListHeaderComponent={
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 }}>
             <Text style={[styles.muted, { flex: 1 }]}>
-              {cards.length === rows.length ? `${rows.length} ${allPrintings ? 'printings' : 'cards'}` : `${cards.length} of ${rows.length} ${allPrintings ? 'printings' : 'cards'}`} · {code}
+              {cards.length === rows.length ? rows.length : `${cards.length} of ${rows.length}`} {noun} · {code}
             </Text>
-            <ListControls list="set" rows={rows} access={ACCESS} hide={hide} printingsToggle />
+            <ListControls {...controls} />
           </View>
         }
         renderItem={({ item: row }) => (
           <CardRowGroup
             items={row}
             render={(item) => {
-              const own = collection[item.id];
-              const n = own ? own.qty + own.foilQty : 0;
+              const n = ownedCount(collection, item.id);
               return (
                 <CardRow
                   card={item}
                   onPress={() => openCard(ids, ids.indexOf(item.id))}
                   badge={n ? `×${n}` : undefined}
-                  altPrintings={allPrintings ? 0 : (printingCount.get(item.id) ?? 1) - 1}
+                  altPrintings={altCount(item)}
                 />
               );
             }}

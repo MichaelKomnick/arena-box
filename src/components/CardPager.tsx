@@ -1,19 +1,18 @@
 import React, { useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { shortNumber } from '../scan/parse';
+import { listName, numberAndRarity } from '../scan/printings';
 import { colors, themed } from '../theme';
-import { listName } from './ui';
 import type { Card } from '../types';
 
 /** "Rem (048) (SR★)" -> "Rem": a card's name without the number and printing in brackets ("Action Point Card" -> "Action Point", as in lists). */
-export const plainName = (name: string) => listName(name).replace(/\s*\([^)]*\)/g, '').trim() || listName(name);
+const plainName = (name: string) => listName(name).replace(/\s*\([^)]*\)/g, '').trim() || listName(name);
 
 /**
  * Full-width pages side by side: swipe to the previous card (on the left) or the next one (on
  * the right), in the order of the list the card was opened from. At the first or last card the
  * swipe just bounces back. Above the pages, ‹ and › arrows with the previous and next cards'
- * names and numbers ("Rem", "REZ-1-048 SR") show that swiping works (tapping them goes there too); each hides at its end of the list.
- * Used by the card page.
+ * names and numbers ("Rem", "REZ-1-048 SR") show that swiping
+ * works (tapping them goes there too); each hides at its end of the list. Used by the card page.
  */
 export function CardPager<T>({
   items,
@@ -49,21 +48,19 @@ export function CardPager<T>({
   };
   const prev = index > 0 ? cardOf(items[index - 1]) : undefined;
   const next = index < items.length - 1 ? cardOf(items[index + 1]) : undefined;
-  /** "REZ-1-048 SR" */
-  const numberLine = (c: Card) => [shortNumber(c.number), c.rarity].filter(Boolean).join(' ');
 
   return (
     <View style={{ flex: 1 }}>
       {items.length > 1 ? (
         <View style={s.bar}>
           {/* Arrow, then the card's name and number beside it (mirrored on the right). */}
-          <Pressable onPress={() => go(index - 1)} disabled={!prev} style={[s.side, { justifyContent: 'flex-start' }]} accessibilityRole="button" accessibilityLabel={prev ? `Previous card: ${plainName(prev.name)}, ${numberLine(prev)}` : undefined}>
+          <Pressable onPress={() => go(index - 1)} disabled={!prev} style={[s.side, { justifyContent: 'flex-start' }]} accessibilityRole="button" accessibilityLabel={prev ? `Previous card: ${plainName(prev.name)}, ${numberAndRarity(prev)}` : undefined}>
             {prev ? (
               <>
                 <Text style={s.arrow}>‹</Text>
                 <View style={s.details}>
                   <Text style={s.name}>{plainName(prev.name)}</Text>
-                  <Text style={s.number}>{numberLine(prev)}</Text>
+                  <Text style={s.number}>{numberAndRarity(prev)}</Text>
                 </View>
               </>
             ) : null}
@@ -71,12 +68,12 @@ export function CardPager<T>({
           <Text style={s.count}>
             {index + 1} of {items.length}
           </Text>
-          <Pressable onPress={() => go(index + 1)} disabled={!next} style={[s.side, { justifyContent: 'flex-end' }]} accessibilityRole="button" accessibilityLabel={next ? `Next card: ${plainName(next.name)}, ${numberLine(next)}` : undefined}>
+          <Pressable onPress={() => go(index + 1)} disabled={!next} style={[s.side, { justifyContent: 'flex-end' }]} accessibilityRole="button" accessibilityLabel={next ? `Next card: ${plainName(next.name)}, ${numberAndRarity(next)}` : undefined}>
             {next ? (
               <>
                 <View style={[s.details, { alignItems: 'flex-end' }]}>
                   <Text style={[s.name, { textAlign: 'right' }]}>{plainName(next.name)}</Text>
-                  <Text style={[s.number, { textAlign: 'right' }]}>{numberLine(next)}</Text>
+                  <Text style={[s.number, { textAlign: 'right' }]}>{numberAndRarity(next)}</Text>
                 </View>
                 <Text style={s.arrow}>›</Text>
               </>

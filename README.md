@@ -9,6 +9,25 @@ A cross-platform (Android + iOS) app for Union Arena players, built with Expo / 
 - **Camera scanner.** Reads the printed card number (e.g. `UA01BT/CGH-1-001`) on the device with Google ML Kit text recognition and matches it against the saved catalog. Adds cards straight into a chosen binder, or (Auto-Add off) into a review list first; flags cards whose printing (regular, box topper, promo) needs checking; keeps a scan history.
 - **Backup.** Export and import your collection and decks as JSON.
 
+## Code map
+
+Every file starts with what it's for, and every function says what it does. A reading order for a review:
+
+1. **`src/types.ts`**: the shapes of the data.
+2. **`src/store/`**: the data and every way to change it. `useStore.ts` (state and actions), `collection.ts` (the arithmetic on copies), `history.ts` (change history and undo), `references.ts` (which cards your data points at).
+3. **`src/deck/`**: deck rules. `rules.ts` (limits), `catalog.ts` (sets, colors, printings, what fits a deck), `copies.ts` (real copies in decks, stand-ins), `validate.ts` (checking a deck), `addCard.ts` (adding a card from any screen).
+4. **`src/filters.ts`** and **`src/lists/missing.ts`**: filters and sorts; the two automatic lists.
+5. **`src/catalog/`**: downloading card data and prices. `migrate.ts` only serves backups from before the data service.
+6. **`src/scan/`**: from a photo to a card. `parse.ts` (numbers and names in text), `fuzzy.ts` (misread text), `identify.ts` (which card), `printings.ts` (which printing), `art.ts` and `cardBox.ts` (comparing artwork).
+7. **`src/iap.ts`** and **`src/purchases.ts`**: in-app purchases and the free limit.
+8. **`src/themes.ts`**, **`src/theme.ts`**, **`src/appIcon.ts`**: colors and the matching app icon. Icons are made by `scripts/make-icons.mjs`.
+9. **`src/log.ts`**: the log sent with bug reports.
+10. **`src/components/`**: shared pieces of screens. `ui.tsx` (buttons, card rows), `ListFilter.tsx` (filter sheet and hooks), `AppMenu.tsx` (menus), and the sheets.
+11. **`app/`**: the screens; each file is a route (expo-router). `(tabs)/` are the five tabs, and `(tabs)/scan.tsx` is the scanner.
+12. **`plugins/`**: changes to the generated iOS project.
+
+The change history, decks and scanning are pure functions wherever possible, so they can be tested without a phone.
+
 ## Setup
 1. Install **Node.js 20 LTS** (https://nodejs.org).
 2. Install dependencies and align versions with the Expo SDK:

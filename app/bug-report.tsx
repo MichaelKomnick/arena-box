@@ -1,3 +1,7 @@
+/**
+ * Report A Bug. Nothing is sent by the app itself: it writes a report file and opens Mail with it
+ * attached, so the person sees everything before sending.
+ */
 import Constants from 'expo-constants';
 import * as FileSystem from 'expo-file-system';
 import * as MailComposer from 'expo-mail-composer';
@@ -8,12 +12,14 @@ import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
 import { showMenu } from '../src/components/AppMenu';
 import { Button, styles } from '../src/components/ui';
 import { log, logText, previousLogText } from '../src/log';
+import { copies } from '../src/store/collection';
 import { useStore } from '../src/store/useStore';
 import { colors } from '../src/theme';
 
 /** Where bug reports go. */
-export const SUPPORT_EMAIL = 'arenabox@michaelkomnick.me';
+const SUPPORT_EMAIL = 'arenabox@michaelkomnick.me';
 
+/** "0.1.0 (1)" */
 const appVersion = () => {
   const c = Constants.expoConfig;
   return `${c?.version ?? '?'}${c?.ios?.buildNumber ? ` (${c.ios.buildNumber})` : ''}`;
@@ -22,9 +28,9 @@ const appVersion = () => {
 /** Counts only (no card lists or names), so the report shows the size of what the app works with. */
 function dataSummary(): string {
   const s = useStore.getState();
-  const copies = Object.values(s.collection).reduce((a, e) => a + e.qty + e.foilQty, 0);
+  const owned = Object.values(s.collection).reduce((a, e) => a + copies(e), 0);
   return [
-    `Collection: ${Object.keys(s.collection).length} different cards, ${copies} copies`,
+    `Collection: ${Object.keys(s.collection).length} different cards, ${owned} copies`,
     `Binders: ${s.binders.length} · Decks: ${s.decks.length} · Lists: ${s.lists.length}`,
     `Scanned Cards waiting: ${s.scanQueue.length}`,
     `Card data: ${Object.keys(s.cardCache).length} cards, ${Object.keys(s.catalogSets).length} sets, from ${s.catalogSourceAt ?? 'never'}`,
@@ -66,6 +72,7 @@ export default function BugReportScreen() {
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
 
+  /** Write the report and open Mail (or, without a Mail account, offer to share the file). */
   async function send() {
     setBusy(true);
     try {
@@ -108,11 +115,11 @@ export default function BugReportScreen() {
       <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, gap: 4 }}>
         <Text style={[styles.text, { fontWeight: '700' }]}>What's sent</Text>
         <Text style={styles.muted}>
-          Your description, the app and iOS version, how many cards, binders, decks and lists you have (counts only), and the app's log: recent screens, scans and errors. No card lists, names or photos.
+          Your description, the app and iOS version, how many cards, binders, decks and lists you have (counts only), and the app's log: recent screens, errors, and the numbers of cards you scanned lately. No names you gave things, and no photos.
         </Text>
         <Text style={styles.muted}>It goes by email to {SUPPORT_EMAIL}; you'll see the email before it's sent.</Text>
       </View>
-      <Button title={busy ? 'Preparing…' : 'Send Report'} onPress={send} disabled={busy} />
+      <Button title={busy ? 'Preparing' : 'Send Report'} onPress={send} disabled={busy} />
     </ScrollView>
   );
 }

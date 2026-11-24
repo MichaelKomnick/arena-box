@@ -2,22 +2,24 @@ import React, { useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { limitReached, offerLimitUnlock } from '../iap';
+import { copies } from '../store/collection';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 import { sheetBottom } from './AppMenu';
-import { Button, Input, styles } from './ui';
+import { Button, Input, SheetHeader, styles } from './ui';
 
 /** Copies per binder, for showing counts next to binder names. */
-export function useBinderCounts() {
+function useBinderCounts() {
   const collection = useStore((s) => s.collection);
   const counts: Record<string, number> = {};
   for (const e of Object.values(collection)) {
-    for (const [id, b] of Object.entries(e.binders)) counts[id] = (counts[id] ?? 0) + b.qty + b.foilQty;
+    for (const [id, b] of Object.entries(e.binders)) counts[id] = (counts[id] ?? 0) + copies(b);
   }
   return counts;
 }
 
-export interface PickerItem {
+/** A choice in the sheet. */
+interface PickerItem {
   id: string;
   name: string;
   /** Shown on the right (cards in it). */
@@ -101,11 +103,8 @@ export function PickerSheet({
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {/* Same fixed bottom space as the app's menus (insets read outside the Modal). */}
         <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: 520, paddingBottom: sheetBottom(insets.bottom) }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', padding: 16, paddingBottom: note && !naming ? 2 : 8 }}>
-            <Text style={[styles.h2, { flex: 1 }]}>{naming ? `New ${newLabel}` : title}</Text>
-            <Pressable onPress={close} hitSlop={10}>
-              <Text style={{ color: colors.muted, fontWeight: '600' }}>Cancel</Text>
-            </Pressable>
+          <View style={{ padding: 16, paddingBottom: note && !naming ? 2 : 8 }}>
+            <SheetHeader title={naming ? `New ${newLabel}` : title} onClose={close} />
           </View>
           {note && !naming ? <Text style={[styles.muted, { paddingHorizontal: 16, paddingBottom: 8 }]}>{note}</Text> : null}
           {naming ? (

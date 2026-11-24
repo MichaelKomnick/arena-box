@@ -1,13 +1,20 @@
+/**
+ * The app's shared pieces: buttons, inputs, steppers, sheet headers, and the card rows every card
+ * list is made of. Screens use these instead of their own versions, so the app looks and works the
+ * same everywhere.
+ */
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, TextInputProps, useWindowDimensions, View, ViewStyle } from 'react-native';
-import { colors, formatPrice, priceText, themed, withAlpha } from '../theme';
-import { Ionicons } from '@expo/vector-icons';
+import { COLOR_SWATCH } from '../deck/catalog';
+import { listName, numberAndRarity } from '../scan/printings';
 import { useStore } from '../store/useStore';
-import { tidyText } from '../textFormat';
-import { shortNumber } from '../scan/parse';
+import { plural, tidyText } from '../textFormat';
+import { colors, formatPrice, themed, withAlpha } from '../theme';
 import type { Card } from '../types';
 
+/** A filled button: primary (accent), ghost (gray) or danger (red). */
 export function Button({ title, onPress, kind = 'primary', style, disabled }: { title: string; onPress: () => void; kind?: 'primary' | 'ghost' | 'danger'; style?: ViewStyle; disabled?: boolean }) {
   return (
     <Pressable
@@ -28,34 +35,68 @@ export function Button({ title, onPress, kind = 'primary', style, disabled }: { 
 }
 
 /**
- * Text button for the screen header's right side (e.g. a deck's "Edit"), so header buttons
- * all look alike. danger: red, for things like "Clear".
+ * Text button for the screen header's right side (e.g. History's "Clear"), so header buttons all
+ * look alike. danger: red.
  */
-export function HeaderButton({ title, onPress, danger, label }: { title: string; onPress: () => void; danger?: boolean; label?: string }) {
+export function HeaderButton({ title, onPress, danger }: { title: string; onPress: () => void; danger?: boolean }) {
   return (
-    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={label ?? title}>
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button">
       <Text style={{ color: danger ? colors.bad : colors.accent, fontWeight: '600', fontSize: 16 }}>{title}</Text>
     </Pressable>
   );
 }
 
-/** A settings gear for the header's right side (a deck's, binder's or list's settings menu). */
-export function SettingsButton({ onPress, label }: { onPress: () => void; label: string }) {
+/** An icon for the header's right side, centered in a fixed square (an icon on its own is measured off-center). */
+function HeaderIcon({ name, size, label, onPress }: { name: keyof typeof Ionicons.glyphMap; size: number; label: string; onPress: () => void }) {
   return (
-    // A fixed square so the icon sits centered (the glyph alone is measured off-center).
     <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={label} style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
-      <Ionicons name="settings-outline" size={22} color={colors.accent} style={{ lineHeight: 22, textAlign: 'center' }} />
+      <Ionicons name={name} size={size} color={colors.accent} style={{ lineHeight: size, textAlign: 'center' }} />
     </Pressable>
   );
 }
 
-/** The header's "History" button (Collection tab, binders), opening the change history. */
-/** History (the clock, as in the tutorial): every change, with undo. */
-export const HistoryButton = ({ onPress }: { onPress: () => void }) => (
-  <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel="History" style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
-    <Ionicons name="time-outline" size={24} color={colors.accent} style={{ lineHeight: 24, textAlign: 'center' }} />
-  </Pressable>
-);
+/** A settings gear for the header's right side (a deck's, binder's or list's settings menu). */
+export const SettingsButton = ({ onPress, label }: { onPress: () => void; label: string }) => <HeaderIcon name="settings-outline" size={22} label={label} onPress={onPress} />;
+
+/** History (the clock, as in the tutorial) for the header's right side: every change, with undo. */
+export const HistoryButton = ({ onPress }: { onPress: () => void }) => <HeaderIcon name="time-outline" size={24} label="History" onPress={onPress} />;
+
+/**
+ * The top of a pop-up sheet: its title, and Cancel (gray) or Done (accent) at the right to close it.
+ * right: extra controls before that button.
+ */
+export function SheetHeader({ title, close = 'Cancel', onClose, right }: { title: string; close?: 'Cancel' | 'Done'; onClose: () => void; right?: React.ReactNode }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <Text style={[styles.h2, { flex: 1 }]}>{title}</Text>
+      {right}
+      <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
+        <Text style={close === 'Done' ? { color: colors.accent, fontWeight: '700', fontSize: 16 } : { color: colors.muted, fontWeight: '600' }}>{close}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** A day's heading in a history list: "Today", and how many entries it has. */
+export function DayHeader({ title, count }: { title: string; count: string }) {
+  return (
+    <View style={{ backgroundColor: colors.bg, paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6, flexDirection: 'row', justifyContent: 'space-between' }}>
+      <Text style={styles.h2}>{title}</Text>
+      <Text style={styles.muted}>{count}</Text>
+    </View>
+  );
+}
+
+/** Dots for a set's or deck's colors. */
+export function ColorDots({ names, size = 14 }: { names: string[]; size?: number }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: 4 }}>
+      {names.map((c) => (
+        <View key={c} style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: COLOR_SWATCH[c] }} />
+      ))}
+    </View>
+  );
+}
 
 /**
  * Text box. clearable: shows a round ✕ at the right end while there's text, which empties it
@@ -122,6 +163,22 @@ export function Chip({ label, active, onPress, disabled }: { label: string; acti
   );
 }
 
+/** − count + with plain text buttons, on rows that list copies you own or scanned. */
+export function CopyStepper({ count, name, onChange }: { count: number; name: string; onChange: (delta: 1 | -1) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+      <Pressable hitSlop={8} onPress={() => onChange(-1)} accessibilityRole="button" accessibilityLabel={`Remove a copy of ${name}`}>
+        <Text style={[styles.copyStep, { color: colors.bad }]}>−</Text>
+      </Pressable>
+      <Text style={styles.copyCount}>{count}</Text>
+      <Pressable hitSlop={8} onPress={() => onChange(1)} accessibilityRole="button" accessibilityLabel={`Add a copy of ${name}`}>
+        <Text style={[styles.copyStep, { color: colors.good }]}>+</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** − value + with round buttons, for choosing how many (never below 0). */
 export function Stepper({ value, onChange, label }: { value: number; onChange: (n: number) => void; label?: string }) {
   return (
     <View style={styles.stepper}>
@@ -145,56 +202,40 @@ export function Stepper({ value, onChange, label }: { value: number; onChange: (
 export function CardImage({ card, width, large }: { card?: Card; width: number; large?: boolean }) {
   const [failed, setFailed] = useState(false);
   const height = width * 1.4;
-  let face: React.ReactNode;
   if (!card?.imageUrl || failed) {
     const a = (card?.attributes ?? {}) as Record<string, unknown>;
-    face = (
-      <View style={[styles.placeholder, { width, height, justifyContent: 'flex-start', padding: 4, gap: 2 }]}>
-        <Text style={[styles.muted, { color: colors.text, fontWeight: '700', fontSize: width < 70 ? 9 : 11 }]} numberOfLines={width < 70 ? 3 : 4}>
-          {card?.name ?? '?'}
-        </Text>
+    return (
+      // At least the picture's height; taller when the name needs it (text is never cut off).
+      <View style={[styles.placeholder, { width, minHeight: height }]}>
+        <Text style={[styles.muted, { color: colors.text, fontWeight: '700', fontSize: width < 70 ? 9 : 11 }]}>{card?.name ?? '?'}</Text>
         {width >= 70 && a.energy != null ? <Text style={[styles.muted, { fontSize: 10 }]}>Cost {String(a.energy)}{a.bp != null ? ` · ${a.bp} BP` : ''}</Text> : null}
       </View>
     );
-  } else {
-    const uri = large ? card.imageUrl.replace('_200w', '_in_1000x1000') : card.imageUrl;
-    face = <Image source={uri} style={{ width, height, borderRadius: 6 }} contentFit="cover" transition={150} onError={() => setFailed(true)} />;
   }
-  return <>{face}</>;
+  const uri = large ? card.imageUrl.replace('_200w', '_in_1000x1000') : card.imageUrl;
+  return <Image source={uri} style={{ width, height, borderRadius: 6 }} contentFit="cover" transition={150} onError={() => setFailed(true)} />;
 }
 
-/**
- * A card's name in lists and the card page's arrows: "Action Point Card (AP01)" -> "Action Point
- * (AP01)". The card page and its details keep the full name, as TCGplayer shows it.
- */
-export const listName = (name: string) => name.replace(/^Action Point Card\b/i, 'Action Point');
-
-/** "FMA-1-099 C · $1.23" (or "· Normal $0.10 · Foil $158.22" when it also comes in foil): number, rarity and TCGplayer Market Price, on every card in a list. */
-export function idAndPrice(card: Card) {
-  const id = [shortNumber(card.number), card.rarity].filter(Boolean).join(' ');
-  return `${id} · ${priceText(card.marketPrice, card.foilPrice)}`;
-}
+/** "FMA-1-099 C · $1.23": number, rarity and TCGplayer Market Price, on every card in a list. */
+const idAndPrice = (card: Card) => `${numberAndRarity(card)} · ${formatPrice(card.marketPrice)}`;
 
 /**
  * Under a card in Regular Only lists: "2 alternate printings · tap to see" (count = printings
  * besides the one shown). Nothing for cards with a single printing.
  */
-export function AltPrintingsNote({ count, center }: { count: number; center?: boolean }) {
+function AltPrintingsNote({ count }: { count: number }) {
   if (count < 1) return null;
-  return (
-    <Text style={[styles.muted, { color: colors.accent }, center && { textAlign: 'center' }]}>
-      {count} alternate printing{count === 1 ? '' : 's'} · tap to see
-    </Text>
-  );
+  return <Text style={[styles.muted, { color: colors.accent }]}>{plural(count, 'alternate printing')} · tap to see</Text>;
 }
 
 /** Card picture width in List layout. */
-export const ROW_IMAGE_WIDTH = 84;
+const ROW_IMAGE_WIDTH = 84;
 /** Space around and between cards in Grid layout. */
 const GRID_PAD = 16;
 const GRID_GAP = 12;
 
-export type CardLayout = 'list' | 'grid';
+/** How card lists show cards: rows with text, or big pictures two per row. */
+type CardLayout = 'list' | 'grid';
 /** The layout every card list uses (switched with LayoutToggle, remembered). */
 export const useCardLayout = (): CardLayout => useStore((s) => s.cardLayout) ?? 'list';
 
@@ -267,7 +308,7 @@ export function CardRow({
   card: Card;
   /** Regular Only lists: how many other printings the card has ("2 alternate printings · tap to see", in both layouts). */
   altPrintings?: number;
-  /** Extra lines under the card's details, e.g. "2 alternate printings · tap to see". */
+  /** Extra lines under the card's details, e.g. how many are in a deck. */
   detail?: React.ReactNode;
   /** Controls under the details, e.g. a stepper and an owned count. */
   right?: React.ReactNode;
@@ -275,7 +316,9 @@ export function CardRow({
   left?: React.ReactNode;
   onPress?: () => void;
   onLongPress?: () => void;
+  /** A small tag: copies owned ("×3"), or ⚠. */
   badge?: string;
+  /** Tinted, while selecting cards. */
   selected?: boolean;
 }) {
   const layout = useCardLayout();
@@ -349,6 +392,7 @@ export function CardRow({
   );
 }
 
+/** Styles shared by every screen. */
 export const styles = themed(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   // justifyContent centers the label vertically when a row of buttons is taller than this one.
@@ -369,12 +413,20 @@ export const styles = themed(() => StyleSheet.create({
   h1: { color: colors.text, fontSize: 22, fontWeight: '800' },
   h2: { color: colors.text, fontSize: 17, fontWeight: '700' },
   text: { color: colors.text, fontSize: 15 },
-  placeholder: { backgroundColor: colors.surface2, borderRadius: 6, alignItems: 'center', justifyContent: 'center', padding: 4 },
+  placeholder: { backgroundColor: colors.surface2, borderRadius: 6, alignItems: 'center', padding: 4, gap: 2 },
   badge: { backgroundColor: colors.accent, borderRadius: 12, minWidth: 28, paddingHorizontal: 8, paddingVertical: 3, alignItems: 'center', marginLeft: 8 },
   badgeTxt: { color: colors.onAccent, fontWeight: '800', fontSize: 13 },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
   stepTxt: { color: colors.text, fontSize: 20, fontWeight: '700' },
   stepVal: { color: colors.text, fontSize: 17, fontWeight: '700', minWidth: 24, textAlign: 'center' },
+  /** CopyStepper. */
+  copyStep: { fontWeight: '800', fontSize: 22, paddingHorizontal: 8 },
+  copyCount: { color: colors.text, fontWeight: '700', fontSize: 16, minWidth: 22, textAlign: 'center' },
+  /** A box on a screen (card page, settings). */
+  box: { backgroundColor: colors.surface, borderRadius: 12, padding: 16, gap: 12 },
+  /** A row in a box, with a line above it. */
+  boxRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border },
+  /** What a list says when it has nothing to show. */
   empty: { color: colors.muted, textAlign: 'center', marginTop: 48, paddingHorizontal: 32, fontSize: 15, lineHeight: 22 },
 }));

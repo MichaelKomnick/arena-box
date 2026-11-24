@@ -1,15 +1,19 @@
+/**
+ * Scanned cards: their rows, the sheet for correcting one, and (Auto-Add off) the review list that
+ * holds scans until they're added to a binder.
+ */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {FlatList, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { baseName, shortNumber } from '../scan/parse';
-import { printingLabel, variantScore } from '../scan/printings';
+import { hasFoilPrinting, printingLabel, variantScore } from '../scan/printings';
 import { useStore } from '../store/useStore';
-import { colors, copiesValue, formatPrice, priceText, marketValueText, themed } from '../theme';
+import { plural } from '../textFormat';
+import { colors, copiesValue, formatPrice, marketValueText, themed } from '../theme';
 import type { Card, Doubt, QueueItem } from '../types';
 import { BinderPicker } from './BinderPicker';
-import { Button, CardImage, CardRow, CardRowGroup, cardRows, LayoutToggle, Stepper, styles as ui, useCardLayout } from './ui';
+import { Button, CardImage, CardRow, CardRowGroup, cardRows, CopyStepper, LayoutToggle, SheetHeader, Stepper, styles as ui, useCardLayout } from './ui';
 import { AppMenuHost, showMenu } from './AppMenu';
-
 
 /** Cards a scan could be: the scan's own matches, other printings, and same-name versions. */
 function useAlternatives(currentId: string | undefined, optionIds: string[]): Card[] {
@@ -35,33 +39,62 @@ function useAlternatives(currentId: string | undefined, optionIds: string[]): Ca
   }, [currentId, optionIds, cardCache]);
 }
 
-/** Text for a row that needs checking. */
 /**
- * foilChoice: the card also has a "(Foil)" printing (Action Points, starter deck SRs): the camera
- * can't see foil, so the question is just normal or foil.
+ * Why a scanned row should be checked. foilChoice: the card also has a "(Foil)" printing (Action
+ * Points); the camera can't see foil, so the question is just normal or foil.
  */
-export const doubtLabel = (d: Doubt | boolean | undefined, foilChoice?: boolean) =>
-  d === 'printing' ? (foilChoice ? '⚠ Normal or Foil? Tap to choose' : '⚠ Check printing: tap to compare') : d ? '⚠ Tap to confirm which card' : '';
+const doubtLabel = (doubt: Doubt, foilChoice: boolean) =>
+  doubt !== 'printing' ? '⚠ Tap to confirm which card' : foilChoice ? '⚠ Normal or Foil? Tap to choose' : '⚠ Check printing: tap to compare';
 
-/** Whether a card has a "(Foil)" printing (the data service publishes it as "<id>-foil"), or is one. */
-export const hasFoilPrinting = (cardId: string, cardCache: Record<string, unknown>) => cardId.endsWith('-foil') || !!cardCache[`${cardId}-foil`];
+/** A scanned card's row: which printing it is (or why to check it), and − count +. Tap it to change the card. */
+export function ScannedRow({ card, count, unsure, note, onPress, onChange }: { card: Card; count: number; unsure?: Doubt; note?: string; onPress: () => void; onChange: (delta: 1 | -1) => void }) {
+  const foilChoice = useStore((s) => hasFoilPrinting(card.id, s.cardCache));
+  return (
+    <CardRow
+      card={card}
+      onPress={onPress}
+      badge={unsure ? '⚠' : undefined} // Grid shows no text, so flag cards to check here too
+      detail={
+        <Text style={[s.small, { color: unsure ? colors.warn : colors.accent }]}>
+          {unsure ? doubtLabel(unsure, foilChoice) : `${printingLabel(card)} · Change ›`}
+          {note ? ` · ${note}` : ''}
+        </Text>
+      }
+      right={<CopyStepper count={count} name={card.name} onChange={onChange} />}
+    />
+  );
+}
 
+/** The Scan tab's "Scanned Cards" button, with how many and what they're worth. */
+export function ScannedCardsButton({ count, value, check, onPress }: { count: number; value: number; check?: boolean; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [s.listBtn, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+      <Text style={s.listBtnTxt}>
+        📋 Scanned Cards{check ? <Text style={{ color: colors.warn }}> ⚠</Text> : null}
+      </Text>
+      <Text style={[s.small, { color: colors.muted }]}>
+        {plural(count, 'card')} · <Text style={{ color: colors.good }}>{marketValueText(value)}</Text>
+      </Text>
+    </Pressable>
+  );
+}
+
+/** A correction to a scanned row. */
 export interface ScanEdit {
   cardId: string;
-  foil: boolean;
   /** How many of the row's copies to change. */
   n: number;
 }
 
 /**
  * Sheet for correcting a scanned row: how many copies (if more than one) and which
- * card/printing. (Foil box toppers etc. are their own printings in the card data.) Changed copies become their own row; the rest stay as they were.
+ * card/printing (foils are their own printings). Changed copies become their own row; the rest
+ * stay as they were.
  */
 export function CardEditor({
   currentId,
   optionIds = [],
   count = 1,
-  foil = false,
   onApply,
   onClose,
 }: {
@@ -69,7 +102,6 @@ export function CardEditor({
   currentId?: string;
   optionIds?: string[];
   count?: number;
-  foil?: boolean;
   onApply: (edit: ScanEdit) => void;
   onClose: () => void;
 }) {
@@ -82,7 +114,7 @@ export function CardEditor({
   useEffect(() => {
     setSelected(currentId);
     setN(1);
-  }, [currentId, foil, count]);
+  }, [currentId, count]);
 
   const changed = selected !== currentId;
   const many = count > 1;
@@ -90,12 +122,7 @@ export function CardEditor({
   return (
     <Modal visible={!!currentId} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <SafeAreaView style={[ui.screen, { padding: 16, gap: 12 }]} edges={['top', 'bottom']}>
-        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <Text style={[ui.h2, { flex: 1 }]}>Change scanned card</Text>
-          <Pressable onPress={onClose} hitSlop={10}>
-            <Text style={{ color: colors.muted, fontWeight: '600' }}>Cancel</Text>
-          </Pressable>
-        </View>
+        <SheetHeader title="Change scanned card" onClose={onClose} />
 
         {many ? (
           <View style={s.editRow}>
@@ -125,7 +152,7 @@ export function CardEditor({
               <Text style={[ui.muted, { color: colors.warn, fontWeight: '700' }]}>{printingLabel(c)}</Text>
               <Text style={ui.muted}>{c.number}</Text>
               <Text style={ui.muted}>
-                {c.rarity ?? ''} · {priceText(c.marketPrice)}
+                {c.rarity ?? ''} · {formatPrice(c.marketPrice)}
               </Text>
             </Pressable>
           )}
@@ -134,7 +161,7 @@ export function CardEditor({
         <Button
           title={!changed ? 'Looks Right' : many ? `Change ${n} Of ${count} Copies` : 'Save Change'}
           onPress={() => {
-            if (selected) onApply({ cardId: selected, foil, n: changed ? n : count });
+            if (selected) onApply({ cardId: selected, n: changed ? n : count });
             onClose();
           }}
         />
@@ -169,7 +196,7 @@ export function ScanReview({
   useEffect(() => onMenuChange?.(menuOpen), [menuOpen, onMenuChange]);
 
   const total = queue.reduce((a, q) => a + q.count, 0);
-  const value = queue.reduce((a, q) => a + (q.foil ? copiesValue(cardCache[q.cardId], 0, q.count) : copiesValue(cardCache[q.cardId], q.count)), 0);
+  const value = queue.reduce((a, q) => a + copiesValue(cardCache[q.cardId], q.count), 0);
   const unsure = queue.filter((q) => q.unsure).length;
   const choosingItem = queue.find((q) => q.key === choosing) ?? null;
   const editor = (
@@ -177,21 +204,18 @@ export function ScanReview({
       currentId={choosingItem?.cardId}
       optionIds={choosingItem?.optionIds}
       count={choosingItem?.count}
-      foil={choosingItem?.foil}
       onApply={(e) =>
         choosingItem &&
         // "Looks right" on the same card just clears the check flag.
-        (e.cardId === choosingItem.cardId && e.foil === choosingItem.foil
-          ? updateQueueItem(choosingItem.key, { unsure: undefined })
-          : splitQueueItem(choosingItem.key, e.n, { cardId: e.cardId, foil: e.foil }))
+        (e.cardId === choosingItem.cardId ? updateQueueItem(choosingItem.key, { unsure: undefined }) : splitQueueItem(choosingItem.key, e.n, e.cardId))
       }
       onClose={() => setChoosing(null)}
     />
   );
-  const addLabel = `Add ${total} Card${total === 1 ? '' : 's'} To Binder`;
+  const addLabel = `Add ${plural(total, 'Card')} To Binder`;
 
   function confirmClear() {
-    showMenu('Clear scanned cards?', `${total} scanned card${total === 1 ? '' : 's'} will be discarded. Nothing in your collection changes.`, [
+    showMenu('Clear scanned cards?', `${plural(total, 'scanned card')} will be discarded. Nothing in your collection changes.`, [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', style: 'destructive', onPress: () => (clearQueue(), setOpen(false)) },
     ]);
@@ -218,34 +242,22 @@ export function ScanReview({
       // onDismiss does it on iOS; this covers Android, where onDismiss doesn't run.
       setTimeout(finishPicker, 500);
     }
-    onAdded(`Added ${total} card${total === 1 ? '' : 's'} to ${name}.`);
+    onAdded(`Added ${plural(total, 'card')} to ${name}.`);
   }
+
+  // onDismiss: see closeAfterPicker (it does nothing when opened from the Scan tab).
+  const binderPicker = <BinderPicker visible={picking} title={`Add ${plural(total, 'card')} to…`} onPick={addTo} onClose={() => setPicking(false)} onDismiss={finishPicker} />;
 
   const renderRow = ({ item }: { item: QueueItem }) => {
     const card = cardCache[item.cardId];
     if (!card) return null;
-    // Same layout as every card list (CardRow): tap to change the card or printing.
     return (
-      <CardRow
+      <ScannedRow
         card={card}
+        count={item.count}
+        unsure={item.unsure}
         onPress={() => setChoosing(item.key)}
-        badge={item.unsure ? '⚠' : undefined} // Grid shows no text, so flag cards to check here too
-        detail={
-          <Text style={[s.small, { color: item.unsure ? colors.warn : colors.accent }]}>
-            {item.unsure ? doubtLabel(item.unsure, hasFoilPrinting(card.id, cardCache)) : `${printingLabel(card)} · Change ›`}
-          </Text>
-        }
-        right={
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Pressable hitSlop={8} onPress={() => updateQueueItem(item.key, { count: item.count - 1 })} accessibilityLabel={`Remove one ${card.name}`}>
-              <Text style={[s.step, { color: colors.bad }]}>−</Text>
-            </Pressable>
-            <Text style={s.count}>{item.count}</Text>
-            <Pressable hitSlop={8} onPress={() => updateQueueItem(item.key, { count: item.count + 1 })} accessibilityLabel={`Add another ${card.name}`}>
-              <Text style={[s.step, { color: colors.good }]}>+</Text>
-            </Pressable>
-          </View>
-        }
+        onChange={(delta) => updateQueueItem(item.key, { count: item.count + delta })}
       />
     );
   };
@@ -260,31 +272,18 @@ export function ScanReview({
     <View>
       {/* One fixed-height row, so the panel (and the card outline above it) never changes size. */}
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Pressable onPress={() => setOpen(true)} style={({ pressed }) => [s.listBtn, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-          <Text style={s.listBtnTxt}>
-            📋 Scanned Cards{unsure ? <Text style={{ color: colors.warn }}> ⚠</Text> : null}
-          </Text>
-          <Text style={[s.small, { color: colors.muted }]}>
-            {total} card{total === 1 ? '' : 's'} · <Text style={{ color: colors.good }}>{marketValueText(value)}</Text>
-          </Text>
-        </Pressable>
+        <ScannedCardsButton count={total} value={value} check={!!unsure} onPress={() => setOpen(true)} />
         <Button title="Add To Binder" onPress={() => setPicking(true)} disabled={!total} />
       </View>
 
       {/* Pickers opened from the Scan tab. The full-screen list has its own copies,
           because iOS can only show a modal on top of another from inside it. */}
       {!open && editor}
-      {!open && <BinderPicker visible={picking} title={`Add ${total} card${total === 1 ? '' : 's'} to…`} onPick={addTo} onClose={() => setPicking(false)} />}
+      {!open && binderPicker}
 
       <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
         <SafeAreaView style={[ui.screen, { padding: 16, gap: 8 }]} edges={['top', 'bottom']}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <Text style={[ui.h2, { flex: 1 }]}>Scanned Cards</Text>
-            <LayoutToggle />
-            <Pressable onPress={() => setOpen(false)} hitSlop={10} style={{ marginLeft: 12 }}>
-              <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 16 }}>Done</Text>
-            </Pressable>
-          </View>
+          <SheetHeader title="Scanned Cards" close="Done" onClose={() => setOpen(false)} right={<LayoutToggle />} />
           <Text style={ui.muted}>
             {total} cards · {marketValueText(value)} · not in your collection until you add them. Tap a card to change which card or printing it is.
           </Text>
@@ -306,7 +305,7 @@ export function ScanReview({
         {open && editor}
         {/* Menus opened while this sheet is up (e.g. Clear) appear inside it. */}
         {open && <AppMenuHost />}
-        {open && <BinderPicker visible={picking} title={`Add ${total} card${total === 1 ? '' : 's'} to…`} onPick={addTo} onClose={() => setPicking(false)} onDismiss={finishPicker} />}
+        {open && binderPicker}
       </Modal>
     </View>
   );
@@ -316,8 +315,6 @@ const s = themed(() => StyleSheet.create({
   small: { color: colors.text, fontSize: 12 },
   listBtn: { flex: 1, backgroundColor: colors.surface2, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, justifyContent: 'center', minHeight: 46 },
   listBtnTxt: { color: colors.text, fontWeight: '700' },
-  step: { fontWeight: '800', fontSize: 18, paddingHorizontal: 8 },
-  count: { color: colors.text, fontWeight: '700', minWidth: 18, textAlign: 'center' },
   chooseImg: { borderWidth: 3, borderColor: 'transparent', borderRadius: 9, padding: 0 },
   chooseName: { color: colors.text, fontWeight: '600', fontSize: 12, marginTop: 4 },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 12, padding: 12 },

@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import {FlatList, Text, View} from 'react-native';
+import { FlatList, Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
 import { ListControls, useFilteredRows } from '../../src/components/ListFilter';
 import { NamePrompt } from '../../src/components/NamePrompt';
@@ -8,13 +8,17 @@ import { CardRow, CardRowGroup, cardRows, SettingsButton, Stepper, styles, useCa
 import type { RowAccess } from '../../src/filters';
 import { joinNames, missingCards, missingPrintings } from '../../src/lists/missing';
 import { useStore } from '../../src/store/useStore';
+import { plural } from '../../src/textFormat';
 import { colors } from '../../src/theme';
 import type { Card } from '../../src/types';
 import { showMenu } from '../../src/components/AppMenu';
 
+/** A card on the list: how many (your lists), or how many you have and need (the automatic ones). */
 type Row = { card: Card; have?: number; needed?: number; decks?: string[]; n?: number };
+/** How the filters read a row. */
 const ACCESS: RowAccess<Row> = { card: (r) => r.card };
 
+/** The automatic lists, by id. */
 const AUTO: Record<string, { title: string; about: string }> = {
   'missing-cards': {
     title: 'Missing Cards',
@@ -50,6 +54,7 @@ export default function ListScreen() {
   if (!auto && !own) return <Text style={styles.empty}>List not found.</Text>;
   const title = auto?.title ?? own!.name;
 
+  /** Your own list's settings (the header's gear). */
   function openSettings() {
     showMenu('', undefined, [ // no title: the list's name is in the header behind
       { text: 'Change Name', onPress: () => setRenaming(true) },
@@ -91,7 +96,7 @@ export default function ListScreen() {
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <Text style={[styles.muted, { flex: 1 }]}>
-                {rows.length === all.length ? `${all.length} cards` : `${rows.length} of ${all.length} cards`}
+                {rows.length === all.length ? plural(all.length, 'card') : `${rows.length} of ${plural(all.length, 'card')}`}
               </Text>
               <ListControls list={filterKey} rows={all} access={ACCESS} hide={['recent']} />
             </View>

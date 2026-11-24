@@ -7,6 +7,7 @@ import { colors } from '../theme';
 import { sheetBottom } from './AppMenu';
 import { Button, styles } from './ui';
 
+/** One page of the tour. */
 interface Page {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
@@ -88,6 +89,7 @@ export function Tutorial() {
   const visible = hydrated && (open || !seen);
   const last = page === PAGES.length - 1;
 
+  /** Scroll to a page. */
   const go = (i: number) => {
     list.current?.scrollToIndex({ index: i, animated: true });
     setPage(i);
