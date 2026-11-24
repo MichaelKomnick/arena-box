@@ -86,7 +86,7 @@ export function ThemeSection() {
   );
 }
 
-/** Settings → Purchases: each unlock (unlocked, or its price), Restore Purchases, and dev-only switches. */
+/** Settings → Purchases: each unlock (unlocked, or its price) and Restore Purchases. */
 export function PurchasesSection() {
   const unlocks = useUnlocks();
   const prices = useProducts((s) => s.prices);
@@ -105,18 +105,6 @@ export function PurchasesSection() {
       {row('unlimited')}
       {row('themes')}
       <Button title="Restore Purchases" kind="ghost" onPress={() => void restorePurchases()} />
-      {__DEV__ ? (
-        // Dev builds only: try the limits and themes without the App Store.
-        <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 14, gap: 8 }}>
-          <Text style={[styles.muted, { fontWeight: '700' }]}>Dev build only: pretend these are bought</Text>
-          {(['unlimited', 'themes'] as Unlock[]).map((u) => (
-            <View key={u} style={{ flexDirection: 'row', alignItems: 'center' }}>
-              <Text style={[styles.text, { flex: 1 }]}>{UNLOCK_NAMES[u]}</Text>
-              <Switch value={unlocks[u]} onValueChange={(v) => unlocks.setUnlocked({ [u]: v })} trackColor={{ true: colors.accent }} />
-            </View>
-          ))}
-        </View>
-      ) : null}
     </View>
   );
 }
