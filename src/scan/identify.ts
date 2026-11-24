@@ -1,22 +1,28 @@
+/**
+ * From scanned text to the card it is. Order of trust: the card number read cleanly, the number
+ * read with mistakes, the name; each checked against the others so one misread doesn't win.
+ */
 import { useStore } from '../store/useStore';
 import type { Card } from '../types';
 import { fuzzyNameMatch, fuzzyNumberMatch, pickByCardText } from './fuzzy';
-import { baseName, candidateNameLines, cleanOcrText, readCardNumbers, shortNumber, textShowsNumber } from './parse';
+import { baseName, candidateNameLines, readCardNumbers, shortNumber, textShowsNumber } from './parse';
 
+/** What a scan found. */
 export interface ScanResult {
+  /** The card number read, if any. */
   number?: string;
+  /** Cards it could be, best first: printings of one card, or (source 'name') different cards. */
   matches: Card[];
   /** cache: by card number; hint: by name, narrowed by a partly-read number; name: by name only. */
   source: 'cache' | 'name' | 'hint' | 'none';
 }
 
 /**
- * Turn OCR text into card candidates from the catalog saved on the phone:
+ * Turn scanned text (already tidied by cleanOcrText) into card candidates from the catalog on the phone:
  * by card number first, then by a name-like line narrowed by any part of the
  * number OCR caught. No network: the whole catalog is downloaded ahead of time.
  */
-export async function identifyFromText(text: string): Promise<ScanResult> {
-  text = cleanOcrText(text);
+export function identifyFromText(text: string): ScanResult {
   const { findCachedByNumber, cardCache } = useStore.getState();
   const numbers = readCardNumbers(text);
 

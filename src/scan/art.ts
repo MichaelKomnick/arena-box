@@ -16,6 +16,7 @@ import type { Card } from '../types';
 import { findCardBox } from './cardBox';
 import { log } from '../log';
 
+/** The fingerprint's grid, and how much of each edge to ignore (borders, a slightly off crop). */
 const GRID_X = 6;
 const GRID_Y = 8;
 const MARGIN = 0.06;
@@ -41,6 +42,7 @@ const MIN_RATIO = 1.35;
  */
 const NO_EDGES_MARGIN = 1.0;
 
+/** Average color of each grid cell of an image: 6 x 8 cells, red, green and blue each. */
 function gridColors(data: Uint8Array, width: number, height: number): number[] {
   const x0 = Math.floor(width * MARGIN);
   const y0 = Math.floor(height * MARGIN);
@@ -75,6 +77,7 @@ function gridColors(data: Uint8Array, width: number, height: number): number[] {
   return out;
 }
 
+/** Standard or URL-safe base64, padded or not, to bytes. */
 const base64ToBytes = (b64: string) => {
   const std = b64.replace(/-/g, '+').replace(/_/g, '/');
   const bin = atob(std + '='.repeat((4 - (std.length % 4)) % 4));
@@ -83,12 +86,14 @@ const base64ToBytes = (b64: string) => {
   return out;
 };
 
+/** A catalog fingerprint (4 bits per color, base64) back to grid colors. */
 function decodeFingerprint(fp: string): number[] {
   const out: number[] = [];
   for (const b of base64ToBytes(fp)) out.push((b >> 4) * 17, (b & 15) * 17);
   return out;
 }
 
+/** Each color channel centered and scaled, so overall brightness and contrast don't matter. */
 function normalize(colors: number[]): number[] {
   const out = new Array(colors.length);
   for (let ch = 0; ch < 3; ch++) {
@@ -132,15 +137,20 @@ export interface Crop {
   height: number;
 }
 
-/** Grid colors of a part of an (upright) photo. */
-async function cropColors(uri: string, crop: Crop): Promise<number[]> {
-  const small = await ImageManipulator.manipulateAsync(uri, [{ crop }, { resize: { width: 60, height: 84 } }], {
+/** A part of a photo, shrunk to this size, as RGBA pixels. Height follows the width if left out. */
+async function readPixels(uri: string, crop: Crop, size: { width: number; height?: number }) {
+  const small = await ImageManipulator.manipulateAsync(uri, [{ crop }, { resize: size }], {
     compress: 0.9,
     format: ImageManipulator.SaveFormat.JPEG,
     base64: true,
   });
   FileSystem.deleteAsync(small.uri, { idempotent: true }).catch(() => {});
-  const img = jpeg.decode(base64ToBytes(small.base64 ?? ''), { useTArray: true, formatAsRGBA: true });
+  return jpeg.decode(base64ToBytes(small.base64 ?? ''), { useTArray: true, formatAsRGBA: true });
+}
+
+/** Grid colors of a part of an (upright) photo. */
+async function cropColors(uri: string, crop: Crop): Promise<number[]> {
+  const img = await readPixels(uri, crop, { width: 60, height: 84 });
   return gridColors(img.data, img.width, img.height);
 }
 
@@ -154,7 +164,7 @@ const EDGE_IMAGE_WIDTH = 200;
  * 5-8% bigger than the outline) the outline crop matched SR** every time (0.33-0.63 vs 0.44-0.98),
  * the edge crop matched SR every time (0.26-0.34 vs 0.40-0.43). Searching shifted / resized crops
  * did no better: it let the wrong printing find a crop that fit it too (tried 2026-11-23).
- * edges: whether the card's edges were found (without them a match is never taken as sure).
+ * edges: whether the card's edges were found (without them a match needs NO_EDGES_MARGIN).
  */
 async function photoColors(uri: string, crop: (w: number, h: number) => Crop): Promise<{ grid: number[]; edges: boolean }> {
   // The first pass only reports the photo's upright size, so the crop lands in the right place.
@@ -174,13 +184,7 @@ async function photoColors(uri: string, crop: (w: number, h: number) => Crop): P
     area.width = Math.min(upright.width - area.originX, Math.round(outline.width + 2 * padX));
     area.height = Math.min(upright.height - area.originY, Math.round(outline.height + 2 * padY));
     const scale = EDGE_IMAGE_WIDTH / area.width;
-    const small = await ImageManipulator.manipulateAsync(upright.uri, [{ crop: area }, { resize: { width: EDGE_IMAGE_WIDTH } }], {
-      compress: 0.9,
-      format: ImageManipulator.SaveFormat.JPEG,
-      base64: true,
-    });
-    FileSystem.deleteAsync(small.uri, { idempotent: true }).catch(() => {});
-    const img = jpeg.decode(base64ToBytes(small.base64 ?? ''), { useTArray: true, formatAsRGBA: true });
+    const img = await readPixels(upright.uri, area, { width: EDGE_IMAGE_WIDTH });
     const expect = {
       x0: (outline.originX - area.originX) * scale,
       y0: (outline.originY - area.originY) * scale,
@@ -201,13 +205,12 @@ async function photoColors(uri: string, crop: (w: number, h: number) => Crop): P
   }
 }
 
-export interface ArtResult {
+/** The outcome of comparing artwork. */
+interface ArtResult {
   /** Candidates ordered by how well their art matches the photo, best first. */
   ordered: Card[];
   /** The cards sharing the best-matching art, when it clearly beats every other art. */
   sure?: Card[];
-  /** Distances, for tuning (card id -> distance). */
-  distances: Record<string, number>;
 }
 
 /** Compare the photo with each candidate's art. Cards without a fingerprint go last. */
@@ -219,7 +222,7 @@ export async function matchArt(uri: string, crop: (w: number, h: number) => Crop
   log('art', photo.edges ? 'card edges' : 'outline only', ordered.map((c) => `${c.rarity ?? '?'} ${distances[c.id]?.toFixed(2)}`).join(' | '));
   const best = ordered[0];
   const bestD = distances[best.id];
-  if (bestD == null) return { ordered, distances };
+  if (bestD == null) return { ordered };
   // Group cards that share the winning art (e.g. an SR★ and its box topper), then make sure
   // every *other* art is clearly further away.
   const bestArt = decodeFingerprint(best.art!);
@@ -230,5 +233,5 @@ export async function matchArt(uri: string, crop: (w: number, h: number) => Crop
   // Without the card's edges the crop may be off enough to favor the wrong printing, so only a
   // clear-cut gap counts (see NO_EDGES_MARGIN).
   const sure = bestD <= MAX_DISTANCE && (photo.edges ? clear : nextD - bestD >= NO_EDGES_MARGIN) ? sameArt : undefined;
-  return { ordered, sure, distances };
+  return { ordered, sure };
 }

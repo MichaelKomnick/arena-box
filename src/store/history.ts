@@ -6,11 +6,14 @@
  * Undoing applies the opposite change to the collection as it is now, so it stays correct
  * after later changes; anything it can't put back is reported (e.g. cards since removed).
  */
+import { deckIdOf, deckLocation, isDeckLocation, pulledKey } from '../deck/copies';
+import { plural } from '../textFormat';
 import type { Binder, BinderQty, Card, CollectionEntry, Deck } from '../types';
+import { copies, emptyPlace, withPlaces } from './collection';
 
 /** Keep entries this long, and at most this many. */
 export const HISTORY_DAYS = 90;
-export const HISTORY_LIMIT = 5000;
+const HISTORY_LIMIT = 5000;
 
 /** Copies of one card in one binder, before and after (regular, foil). */
 export interface CardChange {
@@ -35,22 +38,23 @@ export interface DeckCardChange {
 }
 
 /** A binder created (before missing), deleted (after missing) or renamed. */
-export interface BinderChange {
+interface BinderChange {
   id: string;
   before?: Binder;
   after?: Binder;
 }
 
 /** A deck's settings: everything except its cards. */
-export type DeckInfo = Omit<Deck, 'cards' | 'actionPoints' | 'pulled' | 'updatedAt'>;
+type DeckInfo = Omit<Deck, 'cards' | 'actionPoints' | 'pulled' | 'updatedAt'>;
 
 /** A deck created, deleted, or with changed name, set, colors or notes. */
-export interface DeckChange {
+interface DeckChange {
   id: string;
   before?: DeckInfo;
   after?: DeckInfo;
 }
 
+/** Everything a change did. */
 export interface Changes {
   cards: CardChange[];
   deckCards: DeckCardChange[];
@@ -58,6 +62,7 @@ export interface Changes {
   decks: DeckChange[];
 }
 
+/** A change in the history. */
 export interface HistoryEntry extends Changes {
   id: string;
   /** When the change was made (the latest part, for merged entries). */
@@ -81,13 +86,16 @@ export interface Tracked {
   decks: Deck[];
 }
 
+/** A deck without its cards. */
 const deckInfo = (d: Deck): DeckInfo => {
   const { cards, actionPoints, pulled, updatedAt, ...info } = d;
   return info;
 };
+/** Whether two decks' settings are the same. */
 const sameInfo = (a: DeckInfo, b: DeckInfo) =>
   a.name === b.name && a.series === b.series && (a.notes ?? '') === (b.notes ?? '') && (a.colors ?? []).join() === (b.colors ?? []).join();
 
+/** Whether nothing changed. */
 export const isEmpty = (c: Changes) => !c.cards.length && !c.deckCards.length && !c.binders.length && !c.decks.length;
 
 /** What changed between two versions of the data. Unchanged parts are skipped by reference. */
@@ -184,7 +192,7 @@ export interface Names {
   deck: (id: string) => string | undefined;
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** A name in quotes, or a fallback when it's unknown. */
 const quoted = (s: string | undefined, fallback: string) => (s ? `"${s}"` : fallback);
 
 /** Copies of cards, as "4 Rem (048)" for one card or "37 cards" for several. */
@@ -196,6 +204,7 @@ function cardsPhrase(ids: Set<string>, count: number, names: Names) {
   return plural(count, 'card');
 }
 
+/** One place's name, or "3 binders". */
 function placesPhrase(ids: string[], names: Names, kind: 'binder' | 'deck') {
   if (ids.length === 1) return (kind === 'binder' ? names.binder(ids[0]) : names.deck(ids[0])) ?? `a deleted ${kind}`;
   return plural(ids.length, kind);
@@ -264,15 +273,12 @@ export function describe(action: string, c: Changes, names: Names): string {
   return 'Changed your collection';
 }
 
-/** Copies a change adds (positive) or removes (negative), for the detail screen. */
-export const cardDelta = (c: CardChange) => c.q1 + c.f1 - (c.q0 + c.f0);
-
 /** Entries that touched a binder or a deck (for their History screens). */
 export function touchesBinder(e: HistoryEntry, binderId: string) {
   return e.cards.some((c) => c.binderId === binderId) || e.binders.some((b) => b.id === binderId);
 }
 export function touchesDeck(e: HistoryEntry, deckId: string) {
-  return e.deckCards.some((c) => c.deckId === deckId) || e.decks.some((d) => d.id === deckId) || e.cards.some((c) => c.binderId === `deck:${deckId}`);
+  return e.deckCards.some((c) => c.deckId === deckId) || e.decks.some((d) => d.id === deckId) || e.cards.some((c) => c.binderId === deckLocation(deckId));
 }
 
 /** Drop entries older than HISTORY_DAYS and past HISTORY_LIMIT (newest first). */
@@ -297,9 +303,9 @@ export function revert(
   const problems: string[] = [];
   let binders = [...now.binders];
   const decks = new Map(now.decks.map((d) => [d.id, d]));
-  const collection = { ...now.collection };
+  let collection = now.collection;
   // A deck counts as a place for copies ("deck:<id>") while the deck exists.
-  const binderExists = (id: string) => binders.some((b) => b.id === id) || (id.startsWith('deck:') && decks.has(id.slice(5)));
+  const binderExists = (id: string) => binders.some((b) => b.id === id) || (isDeckLocation(id) && decks.has(deckIdOf(id)));
 
   // 1. Bring back deleted binders and decks, and undo renames and setting changes.
   for (const b of e.binders) {
@@ -342,9 +348,7 @@ export function revert(
     const short = Math.max(0, -qty) + Math.max(0, -foilQty);
     if (short) problems.push(`${short} ${names.card(c.cardId)?.name ?? 'card'} ${short === 1 ? 'was' : 'were'} no longer in ${names.binder(binderId) ?? 'that binder'}`);
     const binderMap = { ...entry?.binders, [binderId]: { ...cur, qty: Math.max(0, qty), foilQty: Math.max(0, foilQty) } };
-    const next = totals(c.cardId, binderMap, entry?.addedAt ?? at);
-    if (next) collection[c.cardId] = next;
-    else delete collection[c.cardId];
+    collection = withPlaces(collection, c.cardId, binderMap, at);
   }
   for (const c of e.deckCards) {
     const d = decks.get(c.deckId);
@@ -369,18 +373,8 @@ export function revert(
     const target = binderCards?.moveTo && binderCards.moveTo !== b.id && binderExists(binderCards.moveTo) ? binderCards.moveTo : unsortedId;
     let moved = 0;
     for (const [cardId, entry] of Object.entries(collection)) {
-      const q = entry.binders[b.id];
-      if (!q) continue;
-      moved += q.qty + q.foilQty;
-      const map = { ...entry.binders };
-      delete map[b.id];
-      if (!binderCards?.deleteCards) {
-        const t = map[target];
-        map[target] = { qty: (t?.qty ?? 0) + q.qty, foilQty: (t?.foilQty ?? 0) + q.foilQty, addedAt: t?.addedAt ?? q.addedAt };
-      }
-      const next = totals(cardId, map, entry.addedAt);
-      if (next) collection[cardId] = next;
-      else delete collection[cardId];
+      moved += copies(entry.binders[b.id]);
+      collection = emptyPlace(collection, cardId, b.id, binderCards?.deleteCards ? null : target);
     }
     if (moved && !binderCards) problems.push(`${plural(moved, 'card')} added to "${b.after?.name}" since then moved to Unsorted`);
     binders = binders.filter((x) => x.id !== b.id);
@@ -392,25 +386,15 @@ export function revert(
   return { collection, binders, decks: deckList, problems };
 }
 
-/** Same rule as the store: totals over binders, null when no copies are left. */
-function totals(cardId: string, binders: Record<string, BinderQty>, addedAt: number): CollectionEntry | null {
-  const clean: Record<string, BinderQty> = {};
-  let qty = 0;
-  let foilQty = 0;
-  for (const [id, b] of Object.entries(binders)) {
-    if (b.qty + b.foilQty <= 0) continue;
-    clean[id] = b;
-    qty += b.qty;
-    foilQty += b.foilQty;
-  }
-  return qty + foilQty > 0 ? { cardId, qty, foilQty, addedAt, binders: clean } : null;
-}
-
 /** Point entries at new card IDs (when the catalog moves cards to new IDs). */
 export function remapHistory(history: HistoryEntry[], to: (id: string) => string): HistoryEntry[] {
   return history.map((e) => ({
     ...e,
     cards: e.cards.map((c) => ({ ...c, cardId: to(c.cardId) })),
-    deckCards: e.deckCards.map((c) => ({ ...c, cardId: to(c.cardId) })),
+    deckCards: e.deckCards.map((c) => {
+      if (!c.pulled) return { ...c, cardId: to(c.cardId) };
+      const [slot, card, from] = c.cardId.split('|'); // a pulled record's key names two cards
+      return { ...c, cardId: pulledKey(to(slot), to(card), from ?? '') };
+    }),
   }));
 }

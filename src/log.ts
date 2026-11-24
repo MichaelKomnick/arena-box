@@ -3,22 +3,30 @@
  * Kept in memory (the last MAX_LINES) and saved to a file a few seconds after each change (at once
  * for errors), so a crash is still in the log the next time the app opens.
  *
- * Nothing personal goes in here: no card lists, names of binders/decks, photos or the scanned
- * text, only what the app did and what went wrong.
+ * Nothing personal goes in here: no names of binders or decks, no photos and no scanned text. It
+ * does have the numbers of cards scanned recently (Report A Bug says so).
  */
 import * as FileSystem from 'expo-file-system';
 
+/** The log is kept short: the newest lines, each cut at this length. */
 const MAX_LINES = 600;
 const MAX_LINE_LENGTH = 600;
-export const LOG_FILE = `${FileSystem.documentDirectory}app-log.txt`;
+/** This run's log. */
+const LOG_FILE = `${FileSystem.documentDirectory}app-log.txt`;
 /** The log from the previous time the app ran (it may have ended in a crash). */
-export const PREVIOUS_LOG_FILE = `${FileSystem.documentDirectory}app-log-previous.txt`;
+const PREVIOUS_LOG_FILE = `${FileSystem.documentDirectory}app-log-previous.txt`;
 
+/** How serious a line is. */
 type Level = 'info' | 'warn' | 'error';
+/** This run's lines, oldest first. */
 const lines: string[] = [];
+/** The save that's waiting to run, and whether installLog already ran. */
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let installed = false;
+/** The last run's log being set aside; saving waits for it, so it can't overwrite that log first. */
+let rotated: Promise<unknown> = Promise.resolve();
 
+/** Anything logged, as text (errors with the top of their stack). */
 function stringify(v: unknown): string {
   if (v instanceof Error) return `${v.name}: ${v.message}${v.stack ? `\n${v.stack.split('\n').slice(0, 6).join('\n')}` : ''}`;
   if (typeof v === 'string') return v;
@@ -33,13 +41,16 @@ function stringify(v: unknown): string {
 export function log(tag: string, ...parts: unknown[]) {
   write('info', tag, parts);
 }
+/** Same, for something unexpected that the app got over. */
 export function logWarn(tag: string, ...parts: unknown[]) {
   write('warn', tag, parts);
 }
+/** Same, for something that failed. */
 export function logError(tag: string, ...parts: unknown[]) {
   write('error', tag, parts);
 }
 
+/** Add a line, drop the oldest past MAX_LINES, and save soon (at once for errors). */
 function write(level: Level, tag: string, parts: unknown[]) {
   const text = parts.map(stringify).join(' ').slice(0, MAX_LINE_LENGTH);
   lines.push(`${new Date().toISOString()} ${level.toUpperCase().padEnd(5)} [${tag}] ${text}`);
@@ -47,12 +58,16 @@ function write(level: Level, tag: string, parts: unknown[]) {
   scheduleSave(level === 'error' ? 0 : 3000);
 }
 
+/** Save after a pause (a later line restarts it). */
 function scheduleSave(delay: number) {
   if (saveTimer) clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    saveTimer = undefined;
-    FileSystem.writeAsStringAsync(LOG_FILE, lines.join('\n')).catch(() => {});
-  }, delay);
+  saveTimer = setTimeout(save, delay);
+}
+
+/** Write this run's log to its file. */
+function save() {
+  saveTimer = undefined;
+  rotated.then(() => FileSystem.writeAsStringAsync(LOG_FILE, logText())).catch(() => {});
 }
 
 /** This run's log as text. */
@@ -65,7 +80,7 @@ export const logText = () => lines.join('\n');
 export function installLog() {
   if (installed) return;
   installed = true;
-  FileSystem.getInfoAsync(LOG_FILE)
+  rotated = FileSystem.getInfoAsync(LOG_FILE)
     .then((info) => (info.exists ? FileSystem.moveAsync({ from: LOG_FILE, to: PREVIOUS_LOG_FILE }) : undefined))
     .catch(() => {});
 
@@ -84,7 +99,7 @@ export function installLog() {
   const previous = g.ErrorUtils?.getGlobalHandler?.();
   g.ErrorUtils?.setGlobalHandler?.((e: unknown, fatal?: boolean) => {
     write('error', fatal ? 'crash' : 'uncaught', [e]);
-    FileSystem.writeAsStringAsync(LOG_FILE, lines.join('\n')).catch(() => {});
+    save();
     previous?.(e, fatal);
   });
   log('app', 'started');

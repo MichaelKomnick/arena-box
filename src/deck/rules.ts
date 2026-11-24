@@ -7,13 +7,19 @@
  */
 import { triggerKind } from '../filters';
 import { shortNumber } from '../scan/parse';
-import type { Card, Deck } from '../types';
+import type { Card } from '../types';
+
+/** Cards in a full deck (Action Points aren't part of it). */
+export const DECK_SIZE = 50;
+/** A deck has this many Action Point cards, set aside. */
+export const ACTION_POINTS_PER_DECK = 3;
 
 /** Copies of one card number a deck can hold (every printing counts). */
 export const MAX_COPIES = 4;
 
+/** The triggers a deck can only have a few of, and how many cards with each. */
 export const LIMITED_TRIGGERS = ['Color', 'Final', 'Special'] as const;
-export type LimitedTrigger = (typeof LIMITED_TRIGGERS)[number];
+type LimitedTrigger = (typeof LIMITED_TRIGGERS)[number];
 export const TRIGGER_LIMIT = 4;
 
 /** Cards in the deck (not Action Points) with each limited trigger. */
@@ -22,14 +28,14 @@ export function triggerCounts(cards: Record<string, number>, cardCache: Record<s
   for (const [id, n] of Object.entries(cards)) {
     const c = cardCache[id];
     if (!c) continue;
-    const t = triggerKind(c) as LimitedTrigger;
-    if (t in out) out[t] += n;
+    const t = limitedTrigger(c);
+    if (t) out[t] += n;
   }
   return out;
 }
 
 /** Copies of a card's number in a deck, across all its printings. */
-export function copiesOfNumber(cards: Record<string, number>, cardCache: Record<string, Card>, cardId: string) {
+function copiesOfNumber(cards: Record<string, number>, cardCache: Record<string, Card>, cardId: string) {
   const card = cardCache[cardId];
   if (!card) return cards[cardId] ?? 0;
   const key = shortNumber(card.number);
@@ -37,7 +43,7 @@ export function copiesOfNumber(cards: Record<string, number>, cardCache: Record<
 }
 
 /** The limited trigger a card has (Color, Final or Special), if any. */
-export function limitedTrigger(card?: Card): LimitedTrigger | undefined {
+function limitedTrigger(card?: Card): LimitedTrigger | undefined {
   const t = card ? triggerKind(card) : '';
   return (LIMITED_TRIGGERS as readonly string[]).includes(t) ? (t as LimitedTrigger) : undefined;
 }
@@ -60,10 +66,4 @@ export function addBlockedBy(cards: Record<string, number>, cardCache: Record<st
   const t = limitedTrigger(cardCache[cardId]);
   if (t && triggerCounts(cards, cardCache)[t] >= TRIGGER_LIMIT) return t;
   return undefined;
-}
-
-/** Triggers over the limit, e.g. ["5 Final trigger cards"], for the deck's warning. */
-export function triggerProblems(deck: Deck, cardCache: Record<string, Card>) {
-  const counts = triggerCounts(deck.cards, cardCache);
-  return LIMITED_TRIGGERS.filter((t) => counts[t] > TRIGGER_LIMIT).map((t) => `${counts[t]} ${t} trigger cards`);
 }

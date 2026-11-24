@@ -15,6 +15,7 @@ const variantLabels = (name: string) =>
     .join(' ')
     .toLowerCase();
 
+/** Names compared without case or outer spaces. */
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**

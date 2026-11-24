@@ -7,12 +7,15 @@
  * Scanning and search work entirely from the saved catalog.
  */
 import { log, logWarn } from '../log';
+import { ENERGY_LETTERS } from '../deck/catalog';
 import { seriesFromNumber } from '../scan/parse';
+import { referencedCardIds } from '../store/references';
 import { useStore } from '../store/useStore';
 import type { Card, SetSync } from '../types';
 import { buildIdMap } from './migrate';
 
-export const CATALOG_BASE = 'https://arena-box-data.pages.dev/v1';
+/** The data service: static files, no key needed. */
+const CATALOG_BASE = 'https://arena-box-data.pages.dev/v1';
 /** Manifest format this app understands. */
 const FORMAT = 1;
 /** Don't re-check more often than this (quick relaunches, coming back to the app). */
@@ -20,6 +23,7 @@ const CHECK_EVERY_MS = 10 * 60 * 1000;
 /** Save downloaded cards in batches: the catalog is large, and each save rewrites it. */
 const SAVE_EVERY_SETS = 20;
 
+// The data service's files, as they arrive.
 interface FeedSet {
   id: string;
   name: string;
@@ -29,6 +33,7 @@ interface FeedSet {
   file: string;
   hash: string;
 }
+/** The list of sets and their fingerprints, read first. */
 interface Manifest {
   format: number;
   sourceUpdatedAt: string;
@@ -36,6 +41,7 @@ interface Manifest {
   sets: FeedSet[];
   prices: { file: string; hash: string; count: number };
 }
+/** A card in a set's file. */
 interface FeedCard {
   id: string;
   name: string;
@@ -46,9 +52,12 @@ interface FeedCard {
   [attr: string]: unknown;
 }
 
+/** The store's state right now. */
 const st = () => useStore.getState();
+/** The sync in progress, if any (only one at a time). */
 let running: Promise<void> | null = null;
 
+/** Download one of the data service's files. */
 async function getJson<T>(path: string): Promise<T> {
   const res = await fetch(`${CATALOG_BASE}/${path}`, { headers: { Accept: 'application/json' } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -58,6 +67,7 @@ async function getJson<T>(path: string): Promise<T> {
 /** "2026-11-20T20:06:21+0000" -> ms (Hermes needs the "+00:00" form). */
 export const parseSourceTime = (iso: string) => Date.parse(iso.replace(/([+-]\d\d)(\d\d)$/, '$1:$2'));
 
+/** Card details kept from the data service. */
 const DETAIL_KEYS = ['series', 'type', 'energy', 'ap', 'bp', 'generatedEnergy', 'activationEnergy', 'trigger', 'affinities', 'text', 'color'];
 /** Labels for card details on the card page (activation energy and the data service's `color` are kept for color, not shown). */
 export const DETAIL_LABELS: Record<string, string> = {
@@ -72,19 +82,18 @@ export const DETAIL_LABELS: Record<string, string> = {
   text: 'Effect',
 };
 
-const ENERGY_NAMES: Record<string, string> = { P: 'Purple', R: 'Red', U: 'Blue', B: 'Blue', G: 'Green', Y: 'Yellow' };
-
 /** A detail's value as text: energy letters spelled out, always with the amount ("P" -> "Purple ×1", "PP" -> "Purple ×2", "P+" -> "Purple ×1 +"). */
 export function detailText(key: string, value: unknown): string {
   const v = String(value);
   if (key !== 'generatedEnergy') return v;
   const m = /^([A-Z])\1*(\+?)$/.exec(v.trim());
-  const name = m && ENERGY_NAMES[m[1]];
+  const name = m && ENERGY_LETTERS[m[1]];
   if (!name) return v;
   const count = v.trim().replace('+', '').length;
   return `${name} ×${count}${m[2] ? ' +' : ''}`;
 }
 
+/** A card from the data service, as the app keeps it. */
 function toCard(c: FeedCard, set: FeedSet): Card {
   const attributes: Record<string, unknown> = {};
   for (const k of DETAIL_KEYS) if (c[k] != null && c[k] !== '') attributes[k] = c[k];
@@ -106,16 +115,11 @@ function toCard(c: FeedCard, set: FeedSet): Card {
 
 /**
  * Cards a set's new data no longer has (e.g. a printing the data service stopped publishing) leave
- * the saved catalog, unless they're in your collection, a deck, a list or Scanned Cards.
+ * the saved catalog, unless something of yours points at them.
  */
 function dropRemovedCards(setId: string, keep: Set<string>) {
-  const { cardCache, collection, decks, lists, scanQueue, remapCardIds } = st();
-  const used = new Set<string>([
-    ...Object.keys(collection),
-    ...decks.flatMap((d) => [...Object.keys(d.cards), ...Object.keys(d.pulled ?? {}).map((k) => k.split('|')[1])]),
-    ...lists.flatMap((l) => Object.keys(l.cards)),
-    ...scanQueue.map((q) => q.cardId),
-  ]);
+  const { cardCache, remapCardIds } = st();
+  const used = referencedCardIds(st());
   const gone = Object.values(cardCache)
     .filter((c) => c.setId === setId && !keep.has(c.id) && !used.has(c.id))
     .map((c) => c.id);
@@ -125,6 +129,7 @@ function dropRemovedCards(setId: string, keep: Set<string>) {
   }
 }
 
+/** How much of the catalog is on the phone. */
 export function catalogProgress() {
   const { catalogSets, catalogSourceAt } = st();
   const total = Object.keys(catalogSets).length;
@@ -134,6 +139,7 @@ export function catalogProgress() {
 /** Whether search and scanning can rely on the saved catalog alone. */
 export const catalogComplete = () => catalogProgress().complete;
 
+/** One sync: what changed since last time, then prices. Progress goes to syncStatus (shown in Settings). */
 async function runSync(force: boolean) {
   const { setSyncStatus, setCatalogState } = st();
   if (!force && Date.now() - (st().catalogCheckedAt ?? 0) < CHECK_EVERY_MS && catalogComplete()) return;
@@ -160,7 +166,7 @@ async function runSync(force: boolean) {
       const body = await getJson<{ cards: FeedCard[] }>(s.file);
       pending.push(...body.cards.map((c) => toCard(c, s)));
       dropRemovedCards(s.id, new Set(body.cards.map((c) => c.id)));
-      done[s.id] = { id: s.id, name: s.name, abbreviation: s.abbreviation ?? undefined, releaseDate: s.releaseDate ?? undefined, cardCount: s.cardCount, hash: s.hash, syncedAt: Date.now() };
+      done[s.id] = { id: s.id, name: s.name, abbreviation: s.abbreviation ?? undefined, releaseDate: s.releaseDate ?? undefined, cardCount: s.cardCount, hash: s.hash };
       if ((i + 1) % SAVE_EVERY_SETS === 0) save();
     }
     save();
@@ -192,21 +198,15 @@ async function runSync(force: boolean) {
  * can't be matched stay as they are (still shown, just without new prices).
  */
 function migrateSavedCards() {
-  const { cardCache, collection, decks, scanQueue, scanHistory } = st();
-  const all = Object.values(cardCache);
+  const all = Object.values(st().cardCache);
   const oldCards = all.filter((c) => c.source !== 'feed');
   const { map, unmatched } = buildIdMap(oldCards, all.filter((c) => c.source === 'feed'));
   // Keep unmatched old cards that something still refers to; drop the rest.
-  const used = new Set<string>([
-    ...Object.keys(collection),
-    ...decks.flatMap((d) => Object.keys(d.cards)),
-    ...scanQueue.flatMap((q) => [q.cardId, ...q.optionIds]),
-    ...scanHistory.map((h) => h.cardId),
-  ]);
+  const used = referencedCardIds(st());
   const keep = new Set(unmatched.filter((c) => used.has(c.id)).map((c) => c.id));
   st().remapCardIds(map, oldCards.filter((c) => !keep.has(c.id)).map((c) => c.id));
   st().setCatalogState({ needsIdMigration: false });
-  if (__DEV__) console.log(`[catalog] moved ${Object.keys(map).length} saved cards to new IDs; ${keep.size} unmatched kept`);
+  log('sync', `moved ${Object.keys(map).length} saved cards to new IDs; ${keep.size} unmatched kept`);
 }
 
 /** Run the sync (no-op if one is already running). force: check now even if checked recently. */

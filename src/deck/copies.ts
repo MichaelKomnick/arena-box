@@ -7,10 +7,11 @@
  * can be filled by its own printing or by another printing of the same card as a stand-in
  * (e.g. a regular Edward Elric in an SR★★ slot), and copies go back to the binder they came from.
  */
-import { shortNumber } from '../scan/parse';
+import { copies } from '../store/collection';
 import type { Card, CollectionEntry, Deck } from '../types';
-import { isActionPoint, printingGroups } from './catalog';
+import { isActionPoint, printingsOf } from './catalog';
 
+/** A deck as a place in the collection (the key in an entry's binders), and back. */
 export const deckLocation = (deckId: string) => `deck:${deckId}`;
 export const isDeckLocation = (key: string) => key.startsWith('deck:');
 export const deckIdOf = (location: string) => location.slice(5);
@@ -18,13 +19,15 @@ export const deckIdOf = (location: string) => location.slice(5);
 /** "slot|card|from"; from is '' for copies marked owned in the deck (no binder of origin). */
 export const pulledKey = (slot: string, cardId: string, from: string) => `${slot}|${cardId}|${from}`;
 
-export interface PulledCopies {
+/** Copies in a deck: which slot they fill, which printing they are, and where they came from. */
+interface PulledCopies {
   slot: string;
   cardId: string;
   from: string;
   n: number;
 }
 
+/** deck.pulled as a list. */
 export function pulledEntries(deck: Deck): PulledCopies[] {
   return Object.entries(deck.pulled ?? {})
     .filter(([, n]) => n > 0)
@@ -34,36 +37,20 @@ export function pulledEntries(deck: Deck): PulledCopies[] {
     });
 }
 
-/** Cards by short number, built once per catalog (the deck screen asks for every card on each redraw). */
-const byNumberIndex = new WeakMap<Record<string, Card>, Map<string, Card[]>>();
-function cardsWithNumber(cardCache: Record<string, Card>, short: string): Card[] {
-  let index = byNumberIndex.get(cardCache);
-  if (!index) {
-    index = new Map();
-    for (const c of Object.values(cardCache)) {
-      const k = shortNumber(c.number);
-      const list = index.get(k);
-      if (list) list.push(c);
-      else index.set(k, [c]);
-    }
-    byNumberIndex.set(cardCache, index);
-  }
-  return index.get(short) ?? [];
-}
-
-/** Every printing of the card in a slot (same number and name), regular first. */
-export function slotPrintings(cardCache: Record<string, Card>, slotId: string): Card[] {
-  const slot = cardCache[slotId];
-  if (!slot) return [];
-  const same = cardsWithNumber(cardCache, shortNumber(slot.number));
-  return printingGroups(same).find((g) => g.printings.some((p) => p.id === slotId))?.printings ?? [slot];
-}
+/**
+ * Copies to take out of a deck, in order: stand-ins first, so a slot keeps its own printing.
+ * slotId null: every slot.
+ */
+export const returnOrder = (deck: Deck, slotId: string | null) =>
+  pulledEntries(deck)
+    .filter((p) => slotId == null || p.slot === slotId)
+    .sort((a, b) => Number(a.cardId === a.slot) - Number(b.cardId === b.slot));
 
 /** Copies of a printing in binders (not in decks), per binder, most first. */
 export function inBinders(collection: Record<string, CollectionEntry>, cardId: string): { binderId: string; n: number }[] {
   return Object.entries(collection[cardId]?.binders ?? {})
     .filter(([b]) => !isDeckLocation(b))
-    .map(([binderId, q]) => ({ binderId, n: q.qty + q.foilQty }))
+    .map(([binderId, q]) => ({ binderId, n: copies(q) }))
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n);
 }
@@ -72,9 +59,17 @@ export function inBinders(collection: Record<string, CollectionEntry>, cardId: s
 export function inDecks(collection: Record<string, CollectionEntry>, cardId: string) {
   return Object.entries(collection[cardId]?.binders ?? {})
     .filter(([b]) => isDeckLocation(b))
-    .reduce((a, [, q]) => a + q.qty + q.foilQty, 0);
+    .reduce((a, [, q]) => a + copies(q), 0);
 }
 
+/** A printing that can fill a slot, and how many you own in binders and in decks. */
+interface OwnedPrinting {
+  card: Card;
+  inBinders: number;
+  inDecks: number;
+}
+
+/** One slot of a deck (a printing it wants): how far along it is, and what could fill it. */
 export interface SlotStatus {
   slot: Card;
   needed: number;
@@ -90,33 +85,38 @@ export interface SlotStatus {
   /** Copies of the card (any printing) still to get. */
   notOwned: number;
   /** Owned per printing: in binders and in decks. */
-  printings: { card: Card; inBinders: number; inDecks: number }[];
+  printings: OwnedPrinting[];
   /**
    * Other cards that can stand in for this slot, after its own printings: for an Action Point,
    * any other Action Point you own, from any set (e.g. Denji's while you collect Power's).
    */
-  others: { card: Card; inBinders: number; inDecks: number }[];
+  others: OwnedPrinting[];
 }
 
+/** How many of a card a deck wants, whether it's one of the 50 cards or an Action Point. */
+export const deckCount = (deck: Deck, cardId: string) => (deck.cards[cardId] ?? 0) + (deck.actionPoints?.[cardId] ?? 0);
+
+/** Work out a slot's status; null when its card isn't in the catalog (yet). */
 export function slotStatus(deck: Deck, slotId: string, cardCache: Record<string, Card>, collection: Record<string, CollectionEntry>): SlotStatus | null {
   const slot = cardCache[slotId];
   if (!slot) return null;
   // A slot is a deck card or an Action Point (both are tracked the same way).
-  const needed = (deck.cards[slotId] ?? 0) + (deck.actionPoints?.[slotId] ?? 0);
+  const needed = deckCount(deck, slotId);
   const mine = pulledEntries(deck).filter((p) => p.slot === slotId);
   const exact = mine.filter((p) => p.cardId === slotId).reduce((a, p) => a + p.n, 0);
   const standIns = mine.filter((p) => p.cardId !== slotId).reduce((a, p) => a + p.n, 0);
-  const printings = slotPrintings(cardCache, slotId).map((card) => ({
+  const owned = (card: Card): OwnedPrinting => ({
     card,
     inBinders: inBinders(collection, card.id).reduce((a, x) => a + x.n, 0),
     inDecks: inDecks(collection, card.id),
-  }));
+  });
+  const printings = printingsOf(cardCache, slotId).map(owned);
   // Action Points: any other Action Point you own can stand in.
   const own = new Set(printings.map((p) => p.card.id));
   const others = isActionPoint(slot)
     ? Object.keys(collection)
         .filter((id) => !own.has(id) && cardCache[id] && isActionPoint(cardCache[id]))
-        .map((id) => ({ card: cardCache[id], inBinders: inBinders(collection, id).reduce((a, x) => a + x.n, 0), inDecks: inDecks(collection, id) }))
+        .map((id) => owned(cardCache[id]))
         .filter((o) => o.inBinders + o.inDecks > 0)
     : [];
   const availableExact = printings.find((p) => p.card.id === slotId)?.inBinders ?? 0;
@@ -136,6 +136,17 @@ export function slotStatus(deck: Deck, slotId: string, cardCache: Record<string,
   };
 }
 
+/** What can fill a slot, in the order copies are pulled: its own printing, its other printings, then other Action Points. */
+export const pullOrder = (st: SlotStatus): OwnedPrinting[] => [
+  ...st.printings.filter((p) => p.card.id === st.slot.id),
+  ...st.printings.filter((p) => p.card.id !== st.slot.id),
+  ...st.others,
+];
+
+/** Copies a slot still needs. */
+export const stillNeeded = (st: SlotStatus) => Math.max(0, st.needed - st.inDeck);
+
+/** A deck's slots added up (see deckSummary). */
 export interface DeckSummary {
   needed: number;
   inDeck: number;
@@ -162,7 +173,7 @@ export function deckSummary(deck: Deck, cardCache: Record<string, Card>, collect
     out.needed += st.needed;
     out.inDeck += Math.min(st.inDeck, st.needed);
     out.standIns += st.standIns;
-    out.canPull += Math.min(Math.max(0, st.needed - st.inDeck), st.availableExact + st.availableOther);
+    out.canPull += Math.min(stillNeeded(st), st.availableExact + st.availableOther);
     out.toCollect += st.toCollect;
     out.notOwned += st.notOwned;
   }
@@ -183,11 +194,8 @@ export interface PullChoice {
  * would use other Action Points as stand-ins.
  */
 export function defaultPull(st: SlotStatus): { picks: PullChoice[]; choice: boolean } {
-  let want = Math.max(0, st.needed - st.inDeck);
-  // The slot's own printing, its other printings, then (Action Points) other Action Points.
-  const avail = [st.printings.find((p) => p.card.id === st.slot.id), ...st.printings.filter((p) => p.card.id !== st.slot.id), ...st.others].filter(
-    (p): p is SlotStatus['printings'][number] => !!p && p.inBinders > 0
-  );
+  let want = stillNeeded(st);
+  const avail = pullOrder(st).filter((p) => p.inBinders > 0);
   const total = avail.reduce((a, p) => a + p.inBinders, 0);
   const picks: PullChoice[] = [];
   for (const p of avail) {
@@ -198,7 +206,7 @@ export function defaultPull(st: SlotStatus): { picks: PullChoice[]; choice: bool
   }
   // Other Action Points as stand-ins are always a choice (which set's art you play is yours to pick).
   const otherIds = new Set(st.others.map((o) => o.card.id));
-  return { picks, choice: (avail.length > 1 && total > Math.max(0, st.needed - st.inDeck)) || picks.some((p) => otherIds.has(p.cardId)) };
+  return { picks, choice: (avail.length > 1 && total > stillNeeded(st)) || picks.some((p) => otherIds.has(p.cardId)) };
 }
 
 /**
@@ -210,10 +218,7 @@ export function defaultPull(st: SlotStatus): { picks: PullChoice[]; choice: bool
 export function returnPlan(deck: Deck, slotId: string | null, n: number | null, binderIds: Set<string>, unsortedId: string): Map<string, number> {
   const out = new Map<string, number>();
   let want = n ?? Infinity;
-  const entries = pulledEntries(deck)
-    .filter((p) => slotId == null || p.slot === slotId)
-    .sort((a, b) => Number(a.cardId === a.slot) - Number(b.cardId === b.slot));
-  for (const p of entries) {
+  for (const p of returnOrder(deck, slotId)) {
     if (want <= 0) break;
     const k = Math.min(want, p.n);
     const to = p.from && binderIds.has(p.from) ? p.from : unsortedId;

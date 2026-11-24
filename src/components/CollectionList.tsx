@@ -1,35 +1,36 @@
-import { router } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import {FlatList, Pressable, StyleSheet, Text, View} from 'react-native';
-import { BinderPicker } from './BinderPicker';
-import { DEFAULT_BINDER_ID, useStore } from '../store/useStore';
-import { deckIdOf, isDeckLocation } from '../deck/copies';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { openCard } from '../cardSequence';
-import { colors, copiesValue, formatPrice, marketValueText, themed } from '../theme';
-import type { Card } from '../types';
-import { PriceStatus } from './PriceStatus';
-import { Button, CardRow, CardRowGroup, cardRows, Input, styles, useCardLayout } from './ui';
-import { ListControls, useFilteredRows } from './ListFilter';
+import { deckIdOf, isDeckLocation } from '../deck/copies';
 import type { RowAccess } from '../filters';
+import { copies } from '../store/collection';
+import { DEFAULT_BINDER_ID, useStore } from '../store/useStore';
+import { plural } from '../textFormat';
+import { colors, copiesValue, marketValueText, themed } from '../theme';
+import type { Card } from '../types';
 import { showMenu } from './AppMenu';
+import { cardsAndCopies } from './binderCards';
+import { BinderPicker } from './BinderPicker';
+import { ListControls, useFilteredRows } from './ListFilter';
+import { PriceStatus } from './PriceStatus';
+import { Button, CardRow, CardRowGroup, cardRows, CopyStepper, Input, styles, useCardLayout } from './ui';
 
-
+/** A card in the list, with how many copies are here. */
 interface Row {
   card: Card;
-  qty: number;
-  foilQty: number;
+  n: number;
   addedAt: number;
 }
 
 /** How the filters read a row; Value sorts by what the copies are worth, Recently Added by date added. */
 const ACCESS: RowAccess<Row> = {
   card: (r) => r.card,
-  value: (r) => copiesValue(r.card, r.qty, r.foilQty),
+  value: (r) => copiesValue(r.card, r.n),
   addedAt: (r) => r.addedAt,
 };
 
 /** Cards in one binder, or the whole collection when binderId is omitted. */
-export function useCollectionRows(binderId?: string): Row[] {
+function useCollectionRows(binderId?: string): Row[] {
   const collection = useStore((s) => s.collection);
   const cardCache = useStore((s) => s.cardCache);
   return useMemo(() => {
@@ -38,25 +39,24 @@ export function useCollectionRows(binderId?: string): Row[] {
       const card = cardCache[e.cardId];
       if (!card) continue;
       const src = binderId ? e.binders[binderId] : e;
-      if (!src || src.qty + src.foilQty <= 0) continue;
-      out.push({ card, qty: src.qty, foilQty: src.foilQty, addedAt: src.addedAt });
+      if (src && copies(src) > 0) out.push({ card, n: copies(src), addedAt: src.addedAt });
     }
     return out;
   }, [collection, cardCache, binderId]);
 }
 
-export function totalsOf(rows: Row[]) {
-  let count = 0;
-  let value = 0;
-  for (const r of rows) {
-    const n = r.qty + r.foilQty;
-    count += n;
-    value += copiesValue(r.card, r.qty, r.foilQty);
-  }
-  return { count, unique: rows.length, value };
-}
+/** Copies, different cards and market value of the rows. */
+const totalsOf = (rows: Row[]) => ({
+  count: rows.reduce((a, r) => a + r.n, 0),
+  unique: rows.length,
+  value: rows.reduce((a, r) => a + copiesValue(r.card, r.n), 0),
+});
 
-export function CollectionList({ binderId, header, emptyText }: { binderId?: string; header?: React.ReactNode; emptyText: string }) {
+/**
+ * The cards in a binder (or, without binderId, everything you own): totals, search, filters, and
+ * − count + on each card. Long-press a card to select several, then move or delete them.
+ */
+export function CollectionList({ binderId, emptyText }: { binderId?: string; emptyText: string }) {
   const rows = useCollectionRows(binderId);
   const [filter, setFilter] = useState('');
   const layout = useCardLayout();
@@ -69,7 +69,7 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
 
   const binders = useStore((s) => s.binders);
   const collection = useStore((s) => s.collection);
-  const adjustCopies = useStore((s) => s.adjustCopies);
+  const addToCollection = useStore((s) => s.addToCollection);
   const moveCards = useStore((s) => s.moveCards);
   const removeCards = useStore((s) => s.removeCards);
   const binderName = (id: string) => binders.find((b) => b.id === id)?.name ?? 'Binder';
@@ -85,12 +85,11 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
       return next;
     });
   const selectedRows = selected ? rows.filter((r) => selected.has(r.card.id)) : [];
-  const selectedCopies = selectedRows.reduce((a, r) => a + r.qty + r.foilQty, 0);
-  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const selectedCopies = selectedRows.reduce((a, r) => a + r.n, 0);
 
   function confirmDelete() {
     if (!selected?.size) return;
-    const what = `${plural(selected.size, 'card')} (${plural(selectedCopies, 'copy').replace('copys', 'copies')})`;
+    const what = cardsAndCopies(selected.size, selectedCopies);
     showMenu(
       binderId ? `Remove from ${binderName(binderId)}?` : 'Delete from your collection?',
       binderId
@@ -118,14 +117,14 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
 
   /** − / + on a row. In All cards, a card in several binders asks which binder. */
   function change(row: Row, delta: 1 | -1) {
+    const held = (bid: string) => copies(collection[row.card.id]?.binders[bid]);
     const apply = (bid: string) => {
-      const left = (collection[row.card.id]?.binders[bid]?.qty ?? 0) + (collection[row.card.id]?.binders[bid]?.foilQty ?? 0);
-      if (delta < 0 && left <= 1) {
+      if (delta < 0 && held(bid) <= 1) {
         showMenu(`Remove ${row.card.name}?`, `That was the last copy in ${binderName(bid)}.`, [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'Remove', style: 'destructive', onPress: () => adjustCopies(row.card.id, bid, -1) },
+          { text: 'Remove', style: 'destructive', onPress: () => addToCollection(row.card.id, -1, bid) },
         ]);
-      } else adjustCopies(row.card.id, bid, delta);
+      } else addToCollection(row.card.id, delta, bid);
     };
     if (binderId) return apply(binderId);
     // Binders only: copies in decks are changed from the deck.
@@ -136,14 +135,13 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
     }
     if (holding.length === 1) return apply(holding[0]);
     showMenu(delta > 0 ? 'Add a copy to which binder?' : 'Remove a copy from which binder?', row.card.name, [
-      ...holding.map((bid) => ({ text: `${binderName(bid)} (${(collection[row.card.id]?.binders[bid]?.qty ?? 0) + (collection[row.card.id]?.binders[bid]?.foilQty ?? 0)})`, onPress: () => apply(bid) })),
+      ...holding.map((bid) => ({ text: `${binderName(bid)} (${held(bid)})`, onPress: () => apply(bid) })),
       { text: 'Cancel', style: 'cancel' as const },
     ]);
   }
 
   const totals = useMemo(() => totalsOf(rows), [rows]);
   const cardIds = useMemo(() => rows.map((r) => r.card.id), [rows]);
-
 
   // Cards in the order shown: a card's page swipes through these.
   const shownIds = shown.map((r) => r.card.id);
@@ -171,7 +169,6 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
-            {header}
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text style={styles.text}>
                 <Text style={{ fontWeight: '800' }}>{totals.count}</Text> cards · {totals.unique} unique
@@ -189,39 +186,30 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
           <CardRowGroup
             items={row}
             render={(item) => {
-          const isSel = !!selected?.has(item.card.id);
-          const n = item.qty + item.foilQty;
-          return (
-            <CardRow
-              card={item.card}
-              selected={isSel}
-              detail={binderId ? null : <InDecks cardId={item.card.id} />}
-              onPress={() => (selected ? toggle(item.card.id) : openCard(shownIds, shownIds.indexOf(item.card.id)))}
-              onLongPress={() => (selected ? toggle(item.card.id) : setSelected(new Set([item.card.id])))}
-              left={
-                selected ? (
-                  <View style={[cs.bubble, isSel && cs.bubbleOn]} accessibilityRole="checkbox" accessibilityState={{ checked: isSel }}>
-                    {isSel ? <Text style={cs.bubbleTick}>✓</Text> : null}
-                  </View>
-                ) : null
-              }
-              right={
-                selected ? (
-                  <Text style={[styles.text, { fontWeight: '700', marginLeft: 8 }]}>×{n}</Text>
-                ) : (
-                  <View style={cs.stepper}>
-                    <Pressable onPress={() => change(item, -1)} hitSlop={8} accessibilityLabel={`Remove a copy of ${item.card.name}`}>
-                      <Text style={[cs.step, { color: colors.bad }]}>−</Text>
-                    </Pressable>
-                    <Text style={cs.count}>{n}</Text>
-                    <Pressable onPress={() => change(item, 1)} hitSlop={8} accessibilityLabel={`Add a copy of ${item.card.name}`}>
-                      <Text style={[cs.step, { color: colors.good }]}>+</Text>
-                    </Pressable>
-                  </View>
-                )
-              }
-            />
-          );
+              const isSel = !!selected?.has(item.card.id);
+              return (
+                <CardRow
+                  card={item.card}
+                  selected={isSel}
+                  detail={binderId ? null : <InDecks cardId={item.card.id} />}
+                  onPress={() => (selected ? toggle(item.card.id) : openCard(shownIds, shownIds.indexOf(item.card.id)))}
+                  onLongPress={() => (selected ? toggle(item.card.id) : setSelected(new Set([item.card.id])))}
+                  left={
+                    selected ? (
+                      <View style={[cs.bubble, isSel && cs.bubbleOn]} accessibilityRole="checkbox" accessibilityState={{ checked: isSel }}>
+                        {isSel ? <Text style={cs.bubbleTick}>✓</Text> : null}
+                      </View>
+                    ) : null
+                  }
+                  right={
+                    selected ? (
+                      <Text style={[styles.text, { fontWeight: '700', marginLeft: 8 }]}>×{item.n}</Text>
+                    ) : (
+                      <CopyStepper count={item.n} name={item.card.name} onChange={(delta) => change(item, delta)} />
+                    )
+                  }
+                />
+              );
             }}
           />
         )}
@@ -251,9 +239,6 @@ const cs = themed(() => StyleSheet.create({
   bubble: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: colors.muted, marginRight: 10, alignItems: 'center', justifyContent: 'center' },
   bubbleOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   bubbleTick: { color: colors.onAccent, fontWeight: '900', fontSize: 13 },
-  stepper: { flexDirection: 'row', alignItems: 'center', marginLeft: 6 },
-  step: { fontWeight: '800', fontSize: 22, paddingHorizontal: 8 },
-  count: { color: colors.text, fontWeight: '700', fontSize: 16, minWidth: 22, textAlign: 'center' },
 }));
 
 /** All Cards: where a card's copies in decks are ("2 in "Purple FMA" deck"). */
@@ -262,6 +247,6 @@ function InDecks({ cardId }: { cardId: string }) {
   const decks = useStore((s) => s.decks);
   const parts = Object.entries(entry?.binders ?? {})
     .filter(([loc]) => isDeckLocation(loc))
-    .map(([loc, q]) => `${q.qty + q.foilQty} in "${decks.find((d) => d.id === deckIdOf(loc))?.name ?? 'Deleted'}" deck`);
+    .map(([loc, q]) => `${copies(q)} in "${decks.find((d) => d.id === deckIdOf(loc))?.name ?? 'Deleted'}" deck`);
   return parts.length ? <Text style={[styles.muted, { color: colors.accent }]}>🃏 {parts.join(' · ')}</Text> : null;
 }

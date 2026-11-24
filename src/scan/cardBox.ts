@@ -14,6 +14,7 @@
 /** Card width / height (63 x 88 mm). */
 export const CARD_RATIO = 0.716;
 
+/** A rectangle in image pixels. */
 export interface Box {
   x0: number;
   y0: number;

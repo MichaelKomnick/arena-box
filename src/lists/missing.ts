@@ -7,9 +7,11 @@
  * decks want. A card is listed while have < needed, e.g. "Edward Elric 5/6, needed in Purple
  * FMA, Blue Rem & Red Deck" (no deck is singled out as the one that's short).
  */
-import { inBinders, pulledEntries, slotPrintings } from '../deck/copies';
+import { printingsOf } from '../deck/catalog';
+import { inBinders, pulledEntries } from '../deck/copies';
 import type { Card, CollectionEntry, Deck } from '../types';
 
+/** A card on an automatic list: how many you have of how many needed. */
 export interface MissingRow {
   card: Card;
   have: number;
@@ -18,11 +20,14 @@ export interface MissingRow {
   decks: string[];
 }
 
+/** What the decks want of one card (or printing), added up while going through them. */
 type Want = { needed: number; inDecks: number; decks: Set<string>; card: Card; printingIds: string[] };
 
+/** Copies of these printings free in binders. */
 const freeInBinders = (collection: Record<string, CollectionEntry>, ids: string[]) =>
   ids.reduce((a, id) => a + inBinders(collection, id).reduce((b, x) => b + x.n, 0), 0);
 
+/** A deck's slots (cards and Action Points) with how many of each it wants. */
 function slotsOf(deck: Deck) {
   return [...Object.entries(deck.cards), ...Object.entries(deck.actionPoints ?? {})].filter(([, n]) => n > 0);
 }
@@ -33,7 +38,7 @@ export function missingCards(decks: Deck[], cardCache: Record<string, Card>, col
   for (const deck of decks) {
     const pulled = pulledEntries(deck);
     for (const [slot, n] of slotsOf(deck)) {
-      const printings = slotPrintings(cardCache, slot);
+      const printings = printingsOf(cardCache, slot);
       if (!printings.length) continue;
       const key = printings[0].id; // the card's regular printing
       const w = wants.get(key) ?? { needed: 0, inDecks: 0, decks: new Set<string>(), card: printings[0], printingIds: printings.map((p) => p.id) };
@@ -55,7 +60,7 @@ export function missingPrintings(decks: Deck[], cardCache: Record<string, Card>,
       const card = cardCache[slot];
       if (!card) continue;
       // Only alternate printings (★, promos…): a regular printing that's missing is in Missing Cards.
-      if (slotPrintings(cardCache, slot)[0]?.id === slot) continue;
+      if (printingsOf(cardCache, slot)[0]?.id === slot) continue;
       const w = wants.get(slot) ?? { needed: 0, inDecks: 0, decks: new Set<string>(), card, printingIds: [slot] };
       w.needed += n;
       // Only copies of this exact printing count (stand-ins don't).
@@ -67,6 +72,7 @@ export function missingPrintings(decks: Deck[], cardCache: Record<string, Card>,
   return rows(wants, collection);
 }
 
+/** The wants that aren't met, as list rows. */
 function rows(wants: Map<string, Want>, collection: Record<string, CollectionEntry>): MissingRow[] {
   const out: MissingRow[] = [];
   for (const w of wants.values()) {

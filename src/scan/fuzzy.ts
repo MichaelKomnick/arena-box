@@ -5,19 +5,16 @@
  * comes out as "K2PU Take That as a Promise". Each is a few characters from the real
  * card and far from every other one, so we pick the clearly closest card.
  */
+import { stripAccents } from '../textFormat';
 import type { Card } from '../types';
 import { nameLineOrder, shortNumber } from './parse';
 
 /** Uppercase letters and digits only; Ü→U and similar. */
-export const squash = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
+export const squash = (s: string) => stripAccents(s).toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 /** Characters the recognizer confuses on cards; a swap between them costs nothing. */
 const LOOKALIKE: Record<string, string> = { O: '0', D: '0', Q: '0', I: '1', L: '1', J: '1', S: '5', B: '8', Z: '2', G: '6', T: '7' };
+/** A character with its lookalikes treated as one. */
 const canon = (ch: string) => LOOKALIKE[ch] ?? ch;
 
 /**
@@ -55,9 +52,10 @@ function digitTriples(hay: string): Map<string, number[]> {
   return out;
 }
 
+/** The last three digits of a card number. */
 const last3 = (number: string) => /(\d{3})\s*$/.exec(number)?.[1];
 
-/** Index of catalog cards by the last three digits of their number. Rebuilt when the catalog changes. */
+/** Catalog cards by the last three digits of their number, and by the words of their name. Rebuilt when the catalog changes. */
 let index: { source: Record<string, Card>; byLast3: Map<string, Card[]>; byWord: Map<string, Card[]> } | null = null;
 function getIndex(cardCache: Record<string, Card>) {
   if (index?.source === cardCache) return index;
@@ -82,7 +80,7 @@ const NUMBER_MARGIN = 2;
  * misread letters allowed in that code), so digits elsewhere, like the "100" in "1000 BP",
  * can't make a match. Undefined when nothing is close enough or two numbers fit about equally.
  */
-export function fuzzyNumberMatch(text: string, cardCache: Record<string, Card>): { number: string; cards: Card[]; edits: number } | undefined {
+export function fuzzyNumberMatch(text: string, cardCache: Record<string, Card>): { number: string; cards: Card[] } | undefined {
   const { byLast3 } = getIndex(cardCache);
   const hay = squash(text);
   const scored = new Map<string, { cards: Card[]; edits: number }>();
@@ -104,7 +102,7 @@ export function fuzzyNumberMatch(text: string, cardCache: Record<string, Card>):
   const [best, next] = ranked;
   if (!best || best.edits > MAX_NUMBER_EDITS) return undefined;
   if (next && next.edits - best.edits < NUMBER_MARGIN) return undefined;
-  return { number: best.cards[0].number, cards: best.cards, edits: best.edits };
+  return { number: best.cards[0].number, cards: best.cards };
 }
 
 /** Lowercase words of a card name worth indexing ("Rem (048)" -> ["rem"]). */

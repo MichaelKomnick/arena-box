@@ -11,12 +11,13 @@ import { styles } from './ui';
 export const sheetBottom = (safeBottom: number) => Math.max(safeBottom, 12) + 20;
 
 /** A menu choice: same shape as react-native's Alert buttons. */
-export interface MenuButton {
+interface MenuButton {
   text?: string;
   style?: 'default' | 'cancel' | 'destructive';
   onPress?: () => void;
 }
 
+/** A menu on screen. */
 interface Menu {
   title: string;
   message?: string;

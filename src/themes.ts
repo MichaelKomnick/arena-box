@@ -10,9 +10,11 @@ import { syncAppIcon } from './appIcon';
 import { useUnlocks } from './purchases';
 import { colors, setColors } from './theme';
 
+/** A theme's colors (text on the accent is always white). */
 type Palette = Omit<typeof colors, 'onAccent'>;
 
-export interface Theme {
+/** A color theme. */
+interface Theme {
   id: string;
   name: string;
   /** Part of the Themes unlock. */
@@ -22,9 +24,11 @@ export interface Theme {
   palette: Palette;
 }
 
+/** Green, yellow and red that read well on dark and on light backgrounds. */
 const DARK_STATUS = { good: '#3ccf7a', warn: '#f4b740', bad: '#ef4b5b' };
 const LIGHT_STATUS = { good: '#1e9e57', warn: '#b7791f', bad: '#d92d3e' };
 
+/** Every theme, in the order Settings shows them. */
 export const THEMES: Theme[] = [
   {
     id: 'dark',
@@ -82,9 +86,12 @@ export const ACCENTS: { name: string; color: string }[] = [
   { name: 'Gold', color: '#d4a017' },
 ];
 
+/** Where the choice is saved. */
 const KEY = 'arenabox-theme';
+/** A theme by id (Dark if it's unknown). */
 export const themeById = (id: string) => THEMES.find((t) => t.id === id) ?? THEMES[0];
 
+/** The theme in use. */
 interface ThemeState {
   themeId: string;
   accent: string | null;
@@ -98,9 +105,11 @@ interface ThemeState {
   /** Bumped on each change: the app redraws with the new colors. */
   version: number;
   load: () => Promise<void>;
+  /** Switch theme and accent (null: the theme's own): recolors, redraws, saves, and changes the icon. */
   setTheme: (themeId: string, accent: string | null) => void;
 }
 
+/** Put a theme's colors in place for the whole app. */
 function apply(themeId: string, accent: string | null) {
   const t = themeById(themeId);
   setColors({ ...t.palette, accent: accent ?? t.palette.accent });
@@ -108,9 +117,11 @@ function apply(themeId: string, accent: string | null) {
   Appearance.setColorScheme(t.light ? 'light' : 'dark');
 }
 
+/** Save the choice. */
 const save = (s: { themeId: string; accent: string | null; matchIcon: boolean }) =>
   AsyncStorage.setItem(KEY, JSON.stringify({ themeId: s.themeId, accent: s.accent, matchIcon: s.matchIcon })).catch(() => {});
 
+/** The theme in use, for the whole app. */
 export const useTheme = create<ThemeState>()((set, get) => ({
   themeId: 'dark',
   accent: null,

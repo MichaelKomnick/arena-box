@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {ActivityIndicator, Pressable, Text, View} from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { syncCatalog } from '../catalog/sync';
 import { useStore } from '../store/useStore';
 import { timeAgo } from '../time';
@@ -29,6 +29,7 @@ export function PriceStatus({ cardIds }: { cardIds: string[] }) {
 
   if (!cardIds.length) return null;
 
+  /** Look for new prices now, and say how it went. */
   async function check() {
     setBusy(true);
     const before = useStore.getState().pricesHash;

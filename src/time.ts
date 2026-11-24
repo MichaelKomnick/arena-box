@@ -1,3 +1,5 @@
+/** Dates and times as the app words them (on the phone's own locale). */
+
 /** "just now", "5 min ago", "3 h ago", "2 days ago", or a date for older times. */
 export function timeAgo(at: number, now = Date.now()) {
   const min = Math.round((now - at) / 60000);

@@ -1,6 +1,6 @@
-
+import { Collection, copies } from '../store/collection';
 import { DEFAULT_BINDER_ID } from '../store/useStore';
-import type { CollectionEntry } from '../types';
+import { plural } from '../textFormat';
 import { showMenu } from './AppMenu';
 
 /** What happens to a binder's cards when the binder goes away. */
@@ -9,19 +9,13 @@ export interface BinderCardsChoice {
   deleteCards?: boolean;
 }
 
-/** Cards and copies in a binder, and "12 cards (15 copies)" for prompts. */
-export function binderContents(collection: Record<string, CollectionEntry>, binderId: string) {
-  let cardCount = 0;
-  let copyCount = 0;
-  for (const e of Object.values(collection)) {
-    const q = e.binders[binderId];
-    if (q) {
-      cardCount += 1;
-      copyCount += q.qty + q.foilQty;
-    }
-  }
-  const what = `${cardCount} card${cardCount === 1 ? '' : 's'} (${copyCount} ${copyCount === 1 ? 'copy' : 'copies'})`;
-  return { cardCount, copyCount, what };
+/** "12 cards (15 copies)", for prompts. */
+export const cardsAndCopies = (cards: number, copyCount: number) => `${plural(cards, 'card')} (${plural(copyCount, 'copy', 'copies')})`;
+
+/** How many cards a binder holds, and the same in words. */
+export function binderContents(collection: Collection, binderId: string) {
+  const piles = Object.values(collection).flatMap((e) => e.binders[binderId] ?? []);
+  return { cardCount: piles.length, what: cardsAndCopies(piles.length, piles.reduce((a, q) => a + copies(q), 0)) };
 }
 
 /**

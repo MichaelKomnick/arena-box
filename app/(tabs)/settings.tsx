@@ -1,17 +1,19 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { PurchasesSection, ThemeSection } from '../../src/components/SettingsExtras';
 import * as FileSystem from 'expo-file-system';
+import { router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import React from 'react';
-import { router } from 'expo-router';
-import {ActivityIndicator, Linking, ScrollView, Switch, Text, View} from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, Switch, Text, View } from 'react-native';
 import { catalogProgress, parseSourceTime, syncCatalog } from '../../src/catalog/sync';
+import { showMenu } from '../../src/components/AppMenu';
+import { PurchasesSection, ThemeSection } from '../../src/components/SettingsExtras';
 import { Button, styles } from '../../src/components/ui';
+import { referencedCardIds } from '../../src/store/references';
 import { useStore } from '../../src/store/useStore';
 import { colors } from '../../src/theme';
 import { timeAgo } from '../../src/time';
-import { showMenu } from '../../src/components/AppMenu';
 
+/** Settings tab: card data, deck building, theme, purchases, help and backups. */
 export default function SettingsScreen() {
   const importData = useStore((s) => s.importData);
   const cardCount = useStore((s) => Object.keys(s.cardCache).length);
@@ -24,25 +26,27 @@ export default function SettingsScreen() {
   useStore((s) => s.catalogSets); // re-render as sets finish downloading
   const progress = catalogProgress();
 
+  /** Share a file with everything you made (not the catalog, history, settings or purchases). */
   async function exportBackup() {
     const { collection, binders, decks, lists, cardCache } = useStore.getState();
     // Only the cards the backup refers to; the full catalog downloads on any phone.
-    const ids = new Set([...Object.keys(collection), ...decks.flatMap((d) => Object.keys(d.cards)), ...lists.flatMap((l) => Object.keys(l.cards))]);
+    const ids = referencedCardIds({ collection, decks, lists });
     const cards = Object.fromEntries([...ids].filter((id) => cardCache[id]).map((id) => [id, cardCache[id]]));
     const path = `${FileSystem.cacheDirectory}arenabox-backup-${new Date().toISOString().slice(0, 10)}.json`;
     await FileSystem.writeAsStringAsync(path, JSON.stringify({ version: 3, collection, binders, decks, lists, cardCache: cards }));
     await Sharing.shareAsync(path, { mimeType: 'application/json' });
   }
 
+  /** Replace the collection, binders, decks and lists with a backup's. */
   async function importBackup() {
     const res = await DocumentPicker.getDocumentAsync({ type: 'application/json', copyToCacheDirectory: true });
     if (res.canceled) return;
     try {
       importData(await FileSystem.readAsStringAsync(res.assets[0].uri));
       void syncCatalog(true); // moves an older backup's cards to the current card IDs
-      showMenu('Imported', 'Collection, binders and decks restored from backup.');
+      showMenu('Imported', 'Collection, binders, decks and lists restored from backup.');
     } catch (e) {
-      showMenu('Import failed', String(e));
+      showMenu('Import failed', e instanceof Error ? e.message : String(e));
     }
   }
 
