@@ -169,7 +169,7 @@ export function CollectionList({ binderId, emptyText }: { binderId?: string; emp
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 12 }}>
               <Text style={styles.text}>
                 <Text style={{ fontWeight: '800' }}>{totals.count}</Text> cards · {totals.unique} unique
               </Text>

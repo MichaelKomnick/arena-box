@@ -53,7 +53,7 @@ export function CardSearch({
     <View style={{ flex: 1 }}>
       <View style={{ padding: 12, gap: 8 }}>
         <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-          <Input clearable value={q} onChangeText={setQ} placeholder="Card name or number (e.g. Gojo, CGH-1-001)" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
+          <Input clearable value={q} onChangeText={setQ} placeholder="Name or number" returnKeyType="search" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
           <ListControls {...controls} />
         </View>
         {!ready ? (
