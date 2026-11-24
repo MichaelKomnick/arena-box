@@ -4,6 +4,7 @@
  * draws its first screen, so it opens in the right colors.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Appearance } from 'react-native';
 import { create } from 'zustand';
 import { colors, setColors } from './theme';
 
@@ -96,6 +97,8 @@ interface ThemeState {
 function apply(themeId: string, accent: string | null) {
   const t = themeById(themeId);
   setColors({ ...t.palette, accent: accent ?? t.palette.accent });
+  // iOS draws its own controls (switches, the keyboard) light or dark to match.
+  Appearance.setColorScheme(t.light ? 'light' : 'dark');
 }
 
 export const useTheme = create<ThemeState>()((set, get) => ({

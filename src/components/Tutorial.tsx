@@ -39,7 +39,7 @@ const PAGES: Page[] = [
     points: [
       'Search every card, or browse by set.',
       'The Filter button on any card list narrows it by set, color, costs, card type, trigger, rarity and printing, and sorts it.',
-      'Switch between List and Grid with the button beside it. On a card\'s page, swipe or use the arrows to go to the next card.',
+      'Switch between List and Grid with the button beside it. On a card\'s page, tap the arrows at the top or swipe left and right to go to the next or previous card.',
     ],
   },
   {
