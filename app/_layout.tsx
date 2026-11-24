@@ -9,7 +9,7 @@ import { StackHeader } from '../src/components/BackHeader';
 import { AppMenuHost } from '../src/components/AppMenu';
 import { Tutorial } from '../src/components/Tutorial';
 import { installLog, log } from '../src/log';
-import { connect } from '../src/iap';
+import { connect, recheck } from '../src/iap';
 import { useUnlocks } from '../src/purchases';
 import { themeById, useTheme } from '../src/themes';
 
@@ -47,7 +47,7 @@ export default function RootLayout() {
   // refund, or a code redeemed in the App Store).
   useEffect(() => {
     void connect();
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && void connect());
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && void recheck());
     return () => sub.remove();
   }, []);
   // Buying, restoring or losing the Themes unlock puts the home-screen icon in line with the theme.

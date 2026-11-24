@@ -4,8 +4,9 @@
  * nobody is charged there.
  *
  * The flow:
- * 1. connect() (when the app opens or comes back to the front) connects to the store, listens for
- *    purchases, loads prices, and checks what's bought (checkPurchases).
+ * 1. connect() (when the app opens) connects to the store, listens for purchases, loads prices, and
+ *    checks what's bought (checkPurchases). recheck() checks again when the app comes back to the
+ *    front.
  * 2. offerUnlock() shows what an unlock does and its price; buy() starts Apple's purchase sheet.
  * 3. A purchase, a refund, or a code redeemed in the App Store all arrive as "purchase updated".
  *    Whichever it was, the app finishes it and checks again what's bought.
@@ -62,6 +63,9 @@ if (Platform.OS === 'ios') RNIap.setup({ storekitMode: 'STOREKIT2_MODE' });
 
 /** Purchases and failures are listened for once, however often we connect. */
 let listening = false;
+
+/** A purchase is under way (Apple's sheet is up, or about to be). */
+let buying = false;
 
 /** Start listening for purchases and failures. */
 function listen() {
@@ -125,8 +129,8 @@ async function checkPurchases(): Promise<Unlock[]> {
 }
 
 /**
- * Connect to the store, load prices and check what's bought. Called when the app opens or comes
- * back to the front, and before buying when that didn't work (the phone was offline).
+ * Connect to the store, load prices and check what's bought. Called when the app opens, and again
+ * when that didn't work (the phone was offline).
  */
 export async function connect() {
   try {
@@ -146,20 +150,51 @@ export async function connect() {
   }
 }
 
+/**
+ * Check again what's bought, when the app comes back to the front (a refund, or a code redeemed in
+ * the App Store). Not during a purchase: Apple's sheet opening and closing looks like leaving the
+ * app and coming back, and the purchase reports itself.
+ */
+export async function recheck() {
+  if (buying) return;
+  if (Object.keys(useProducts.getState().prices).length) await checkPurchases();
+  else await connect();
+}
+
+/** A store error in plain words. The library's messages start with the product's ID. */
+function explain(e: any): string {
+  const reason = String(e?.message ?? e).replace(/^.*? failed for sku:\S+\s*/i, '');
+  if (/network|connection|internet|offline|timed out/i.test(reason)) return 'The connection to the App Store was lost. Check your internet connection and try again.';
+  return reason || 'The App Store is not available right now. Please try again later.';
+}
+
 /** Start a purchase (Apple's sheet). The unlock itself happens in checkPurchases, once it goes through. */
 async function buy(unlock: Unlock) {
-  const sku = PRODUCT_IDS[unlock];
+  if (buying) return;
+  buying = true;
   log('iap', 'buy', unlock);
   try {
     if (!priceOf(unlock)) await connect();
     if (useUnlocks.getState()[unlock]) return; // connecting found it's already bought
     if (!priceOf(unlock)) throw new Error('The App Store is not available right now. Please try again later.');
+    const sku = PRODUCT_IDS[unlock];
     await RNIap.requestPurchase(Platform.OS === 'android' ? { skus: [sku] } : { sku, andDangerouslyFinishTransactionAutomaticallyIOS: false });
   } catch (e: any) {
-    if (e?.code === RNIap.ErrorCode.E_USER_CANCELLED) return;
+    if (e?.code === RNIap.ErrorCode.E_USER_CANCELLED) return log('iap', 'cancelled', unlock);
     // Ask To Buy: a parent has to approve; it unlocks by itself when they do.
-    if (e?.code === RNIap.ErrorCode.E_DEFERRED_PAYMENT) return showMenu('Waiting For Approval', 'It unlocks as soon as the purchase is approved.');
-    showMenu("Purchase Didn't Go Through", e?.message ?? String(e));
+    if (e?.code === RNIap.ErrorCode.E_DEFERRED_PAYMENT) {
+      log('iap', 'waiting for approval', unlock);
+      return showMenu('Waiting For Approval', 'It unlocks as soon as the purchase is approved.');
+    }
+    logWarn('iap', 'buy failed', unlock, e?.code, e?.message ?? e);
+    // It may have gone through even though the answer was lost.
+    if ((await checkPurchases()).includes(unlock)) return;
+    showMenu("Purchase Didn't Go Through", `${explain(e)}\n\nIf it did go through, it unlocks here by itself. Trying again won't charge you twice.`, [
+      { text: 'Try Again', onPress: () => void buy(unlock) },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  } finally {
+    buying = false;
   }
 }
 
@@ -174,7 +209,8 @@ export async function restorePurchases() {
     else showMenu('Nothing To Restore', 'No ArenaBox purchases were found for this Apple ID.');
   } catch (e: any) {
     if (e?.code === RNIap.ErrorCode.E_USER_CANCELLED) return;
-    showMenu("Couldn't Restore Purchases", e?.message ?? String(e));
+    logWarn('iap', 'restore failed', e?.code, e?.message ?? e);
+    showMenu("Couldn't Restore Purchases", explain(e));
   }
 }
 
