@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo } from 'react';
 import {Pressable, SectionList, Text, View} from 'react-native';
@@ -81,14 +82,14 @@ function firstCard(e: HistoryEntry, cardCache: Record<string, any>) {
 }
 
 function HistoryRow({ entry, card }: { entry: HistoryEntry; card?: any }) {
-  const glyph = entry.decks.length || entry.deckCards.length ? '▦' : '📁';
+  const glyph = entry.decks.length || entry.deckCards.length ? 'layers-outline' : 'folder-open-outline';
   return (
     <Pressable onPress={() => router.push(`/history/${entry.id}`)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surface2 }]}>
       {card ? (
         <CardImage card={card} width={56} />
       ) : (
         <View style={{ width: 56, alignItems: 'center' }}>
-          <Text style={{ fontSize: 26, color: colors.muted }}>{glyph}</Text>
+          <Ionicons name={glyph} size={28} color={colors.muted} />
         </View>
       )}
       <View style={{ flex: 1, marginLeft: 12 }}>

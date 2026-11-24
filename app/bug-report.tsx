@@ -1,0 +1,118 @@
+import Constants from 'expo-constants';
+import * as FileSystem from 'expo-file-system';
+import * as MailComposer from 'expo-mail-composer';
+import { router } from 'expo-router';
+import * as Sharing from 'expo-sharing';
+import React, { useState } from 'react';
+import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { showMenu } from '../src/components/AppMenu';
+import { Button, styles } from '../src/components/ui';
+import { log, logText, previousLogText } from '../src/log';
+import { useStore } from '../src/store/useStore';
+import { colors } from '../src/theme';
+
+/** Where bug reports go. */
+export const SUPPORT_EMAIL = 'arenabox@michaelkomnick.me';
+
+const appVersion = () => {
+  const c = Constants.expoConfig;
+  return `${c?.version ?? '?'}${c?.ios?.buildNumber ? ` (${c.ios.buildNumber})` : ''}`;
+};
+
+/** Counts only (no card lists or names), so the report shows the size of what the app works with. */
+function dataSummary(): string {
+  const s = useStore.getState();
+  const copies = Object.values(s.collection).reduce((a, e) => a + e.qty + e.foilQty, 0);
+  return [
+    `Collection: ${Object.keys(s.collection).length} different cards, ${copies} copies`,
+    `Binders: ${s.binders.length} · Decks: ${s.decks.length} · Lists: ${s.lists.length}`,
+    `Scanned Cards waiting: ${s.scanQueue.length}`,
+    `Card data: ${Object.keys(s.cardCache).length} cards, ${Object.keys(s.catalogSets).length} sets, from ${s.catalogSourceAt ?? 'never'}`,
+  ].join('\n');
+}
+
+/** The report file attached to the email. */
+async function writeReport(description: string): Promise<string> {
+  const previous = await previousLogText();
+  const text = [
+    'ArenaBox bug report',
+    `Created: ${new Date().toISOString()}`,
+    `App version: ${appVersion()}`,
+    `System: ${Platform.OS} ${Platform.Version}`,
+    '',
+    'What happened:',
+    description.trim() || '(not described)',
+    '',
+    dataSummary(),
+    '',
+    '--- Log since the app last opened ---',
+    logText(),
+    '',
+    '--- Log from the time before (it may have ended in a crash) ---',
+    previous || '(none)',
+  ].join('\n');
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const uri = `${FileSystem.cacheDirectory}ArenaBox-report-${stamp}.txt`;
+  await FileSystem.writeAsStringAsync(uri, text);
+  return uri;
+}
+
+/**
+ * Report A Bug (from Settings): describe what happened, then Send Report opens Mail with the
+ * description and the app's log attached, addressed to SUPPORT_EMAIL. Without a Mail account the
+ * report can be shared another way.
+ */
+export default function BugReportScreen() {
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function send() {
+    setBusy(true);
+    try {
+      log('report', 'sending bug report');
+      const file = await writeReport(description);
+      if (await MailComposer.isAvailableAsync()) {
+        const result = await MailComposer.composeAsync({
+          recipients: [SUPPORT_EMAIL],
+          subject: `ArenaBox bug report (${appVersion()})`,
+          body: `${description.trim()}\n\n(The app's log is attached.)`,
+          attachments: [file],
+        });
+        if (result.status === MailComposer.MailComposerStatus.SENT) {
+          showMenu('Thank You', 'Your report was sent.', [{ text: 'OK', onPress: () => router.back() }]);
+        }
+      } else {
+        showMenu('No Mail Account', `Mail isn't set up on this phone. Share the report file another way, and send it to ${SUPPORT_EMAIL}.`, [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Share Report', onPress: () => void Sharing.shareAsync(file, { mimeType: 'text/plain', dialogTitle: 'ArenaBox bug report' }) },
+        ]);
+      }
+    } catch (e) {
+      showMenu("Couldn't Make The Report", String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+      <Text style={styles.text}>What happened? What did you do just before, and what did you expect instead?</Text>
+      <TextInput
+        value={description}
+        onChangeText={setDescription}
+        multiline
+        placeholder="e.g. I tapped Add To Binder in Scanned Cards and the screen went blank."
+        placeholderTextColor={colors.muted}
+        style={[styles.input, { minHeight: 140, textAlignVertical: 'top' }]}
+      />
+      <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, gap: 4 }}>
+        <Text style={[styles.text, { fontWeight: '700' }]}>What's sent</Text>
+        <Text style={styles.muted}>
+          Your description, the app and iOS version, how many cards, binders, decks and lists you have (counts only), and the app's log: recent screens, scans and errors. No card lists, names or photos.
+        </Text>
+        <Text style={styles.muted}>It goes by email to {SUPPORT_EMAIL}; you'll see the email before it's sent.</Text>
+      </View>
+      <Button title={busy ? 'Preparing…' : 'Send Report'} onPress={send} disabled={busy} />
+    </ScrollView>
+  );
+}

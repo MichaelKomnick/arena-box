@@ -1,7 +1,9 @@
 import * as DocumentPicker from 'expo-document-picker';
+import { PurchasesSection, ThemeSection } from '../../src/components/SettingsExtras';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import React from 'react';
+import { router } from 'expo-router';
 import {ActivityIndicator, Linking, ScrollView, Switch, Text, View} from 'react-native';
 import { catalogProgress, parseSourceTime, syncCatalog } from '../../src/catalog/sync';
 import { Button, styles } from '../../src/components/ui';
@@ -15,6 +17,7 @@ export default function SettingsScreen() {
   const cardCount = useStore((s) => Object.keys(s.cardCache).length);
   const syncStatus = useStore((s) => s.syncStatus);
   const apMatchDeckSet = useStore((s) => s.apMatchDeckSet);
+  const openTutorial = useStore((s) => s.openTutorial);
   const setApMatchDeckSet = useStore((s) => s.setApMatchDeckSet);
   const catalogCheckedAt = useStore((s) => s.catalogCheckedAt);
   const catalogSourceAt = useStore((s) => s.catalogSourceAt);
@@ -72,6 +75,16 @@ export default function SettingsScreen() {
         </View>
         <Switch value={apMatchDeckSet} onValueChange={setApMatchDeckSet} trackColor={{ true: colors.accent, false: colors.surface2 }} accessibilityLabel="Action Points from the deck's set" />
       </View>
+
+      <Text style={[styles.h2, { marginTop: 16 }]}>Theme</Text>
+      <ThemeSection />
+
+      <Text style={[styles.h2, { marginTop: 16 }]}>Purchases</Text>
+      <PurchasesSection />
+
+      <Text style={[styles.h2, { marginTop: 16 }]}>Help</Text>
+      <Button title="Show Tutorial" kind="ghost" onPress={openTutorial} />
+      <Button title="Report A Bug" kind="ghost" onPress={() => router.push('/bug-report')} />
 
       <Text style={[styles.h2, { marginTop: 16 }]}>Backup</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>

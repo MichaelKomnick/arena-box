@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { baseName, shortNumber } from '../scan/parse';
 import { printingLabel, variantScore } from '../scan/printings';
 import { useStore } from '../store/useStore';
-import { colors, formatPrice, priceText, marketValueText } from '../theme';
+import { colors, copiesValue, formatPrice, priceText, marketValueText, themed } from '../theme';
 import type { Card, Doubt, QueueItem } from '../types';
 import { BinderPicker } from './BinderPicker';
 import { Button, CardImage, CardRow, CardRowGroup, cardRows, LayoutToggle, Stepper, styles as ui, useCardLayout } from './ui';
@@ -36,7 +36,15 @@ function useAlternatives(currentId: string | undefined, optionIds: string[]): Ca
 }
 
 /** Text for a row that needs checking. */
-export const doubtLabel = (d: Doubt | boolean | undefined) => (d === 'printing' ? '⚠ Check printing: tap to compare' : d ? '⚠ Tap to confirm which card' : '');
+/**
+ * foilChoice: the card also has a "(Foil)" printing (Action Points, starter deck SRs): the camera
+ * can't see foil, so the question is just normal or foil.
+ */
+export const doubtLabel = (d: Doubt | boolean | undefined, foilChoice?: boolean) =>
+  d === 'printing' ? (foilChoice ? '⚠ Normal or Foil? Tap to choose' : '⚠ Check printing: tap to compare') : d ? '⚠ Tap to confirm which card' : '';
+
+/** Whether a card has a "(Foil)" printing (the data service publishes it as "<id>-foil"), or is one. */
+export const hasFoilPrinting = (cardId: string, cardCache: Record<string, unknown>) => cardId.endsWith('-foil') || !!cardCache[`${cardId}-foil`];
 
 export interface ScanEdit {
   cardId: string;
@@ -161,7 +169,7 @@ export function ScanReview({
   useEffect(() => onMenuChange?.(menuOpen), [menuOpen, onMenuChange]);
 
   const total = queue.reduce((a, q) => a + q.count, 0);
-  const value = queue.reduce((a, q) => a + q.count * (cardCache[q.cardId]?.marketPrice ?? 0), 0);
+  const value = queue.reduce((a, q) => a + (q.foil ? copiesValue(cardCache[q.cardId], 0, q.count) : copiesValue(cardCache[q.cardId], q.count)), 0);
   const unsure = queue.filter((q) => q.unsure).length;
   const choosingItem = queue.find((q) => q.key === choosing) ?? null;
   const editor = (
@@ -224,7 +232,7 @@ export function ScanReview({
         badge={item.unsure ? '⚠' : undefined} // Grid shows no text, so flag cards to check here too
         detail={
           <Text style={[s.small, { color: item.unsure ? colors.warn : colors.accent }]}>
-            {item.unsure ? doubtLabel(item.unsure) : `${printingLabel(card)} · Change ›`}
+            {item.unsure ? doubtLabel(item.unsure, hasFoilPrinting(card.id, cardCache)) : `${printingLabel(card)} · Change ›`}
           </Text>
         }
         right={
@@ -304,7 +312,7 @@ export function ScanReview({
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   small: { color: colors.text, fontSize: 12 },
   listBtn: { flex: 1, backgroundColor: colors.surface2, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 6, justifyContent: 'center', minHeight: 46 },
   listBtnTxt: { color: colors.text, fontWeight: '700' },
@@ -313,4 +321,4 @@ const s = StyleSheet.create({
   chooseImg: { borderWidth: 3, borderColor: 'transparent', borderRadius: 9, padding: 0 },
   chooseName: { color: colors.text, fontWeight: '600', fontSize: 12, marginTop: 4 },
   editRow: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 12, padding: 12 },
-});
+}));

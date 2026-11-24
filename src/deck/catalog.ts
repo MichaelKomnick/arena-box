@@ -157,3 +157,21 @@ export function deckCards(cardCache: Record<string, Card>, series: string, color
   return out.sort((a, b) => compareCards(a.regular, b.regular));
 }
 
+
+/**
+ * Why a card can't go in a deck, or undefined when it can. A deck plays one set (series code) in
+ * its chosen colors, as Add Cards lists them; Action Points come from any set and have no color.
+ * Decks made before set and colors existed take any card. The color comes from the card's regular
+ * printing (alt arts are sometimes listed with the wrong color; see deckCards), and cards with no
+ * known color are allowed, as in Add Cards.
+ */
+export function deckMisfit(card: Card, deck: { name: string; series?: string; colors?: string[] }, cardCache: Record<string, Card>): string | undefined {
+  if (isActionPoint(card)) return undefined;
+  const series = seriesCode(card);
+  if (deck.series && series !== deck.series) return `Other set: ${series ?? 'unknown'} (the deck is ${deck.series})`;
+  if (!deck.colors?.length) return undefined;
+  const group = printingGroups(Object.values(cardCache).filter((c) => shortNumber(c.number) === shortNumber(card.number))).find((g) => g.printings.some((p) => p.id === card.id));
+  const cols = group && cardColors(group.regular).length ? cardColors(group.regular) : cardColors(card);
+  if (cols.length && !cols.some((c) => deck.colors!.includes(c))) return `${cols[0]} card (the deck is ${deck.colors.join('/')})`;
+  return undefined;
+}

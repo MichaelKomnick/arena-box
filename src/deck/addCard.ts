@@ -4,6 +4,7 @@ import { listName } from '../components/ui';
 import { MAX_COPIES } from './validate';
 import { addBlockedBy, TRIGGER_LIMIT, triggerCounts } from './rules';
 import { showMenu } from '../components/AppMenu';
+import { deckMisfit } from './catalog';
 
 /**
  * Add (or remove) copies of a card in a deck from any screen. The store refuses to go past 4
@@ -16,6 +17,13 @@ export function addCardToDeck(deckId: string, cardId: string, delta: number) {
   const deck = s.decks.find((d) => d.id === deckId);
   if (!deck) return 0;
   const name = listName(s.cardCache[cardId]?.name ?? 'This card');
+  // Only cards of the deck's set and colors (Add Cards lists only those; this covers adding from a card's page).
+  const card = s.cardCache[cardId];
+  const misfit = delta > 0 && card ? deckMisfit(card, deck, s.cardCache) : undefined;
+  if (misfit) {
+    showMenu("Doesn't Fit This Deck", `${name} can't go in "${deck.name}": ${misfit}.`);
+    return 0;
+  }
   const changed = s.addToDeck(deckId, cardId, delta);
   if (delta > 0 && changed < delta) {
     const after = useStore.getState().decks.find((d) => d.id === deckId)?.cards ?? deck.cards;

@@ -14,6 +14,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import jpeg from 'jpeg-js';
 import type { Card } from '../types';
 import { findCardBox } from './cardBox';
+import { log } from '../log';
 
 const GRID_X = 6;
 const GRID_Y = 8;
@@ -215,6 +216,7 @@ export async function matchArt(uri: string, crop: (w: number, h: number) => Crop
   const distances: Record<string, number> = {};
   for (const c of cards) if (c.art) distances[c.id] = compare(photo.grid, decodeFingerprint(c.art));
   const ordered = [...cards].sort((a, b) => (distances[a.id] ?? 9) - (distances[b.id] ?? 9));
+  log('art', photo.edges ? 'card edges' : 'outline only', ordered.map((c) => `${c.rarity ?? '?'} ${distances[c.id]?.toFixed(2)}`).join(' | '));
   const best = ordered[0];
   const bestD = distances[best.id];
   if (bestD == null) return { ordered, distances };

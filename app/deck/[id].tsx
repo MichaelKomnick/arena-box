@@ -19,7 +19,7 @@ import { MarkOwnedSheet } from '../../src/components/MarkOwnedSheet';
 import { openCard } from '../../src/cardSequence';
 import { addCardToDeck } from '../../src/deck/addCard';
 import { TriggerCounter } from '../../src/components/TriggerCounter';
-import { colors, formatPrice, marketValueText } from '../../src/theme';
+import { colors, formatPrice, marketValueText, themed } from '../../src/theme';
 import { showMenu } from '../../src/components/AppMenu';
 
 /** How the filters read a deck row. */
@@ -403,11 +403,11 @@ export default function DeckDetail() {
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   setup: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 12, padding: 12 },
   colorTag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   dot: { width: 12, height: 12, borderRadius: 6 },
-});
+}));
 
 /** A printing's short name for deck lines: "Regular", "SR★★", "Box Topper Foil". */
 const printingName = (c: Card) => printingLabel(c).replace(/\*/g, '★');

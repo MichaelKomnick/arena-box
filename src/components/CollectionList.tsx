@@ -5,7 +5,7 @@ import { BinderPicker } from './BinderPicker';
 import { DEFAULT_BINDER_ID, useStore } from '../store/useStore';
 import { deckIdOf, isDeckLocation } from '../deck/copies';
 import { openCard } from '../cardSequence';
-import { colors, formatPrice, marketValueText } from '../theme';
+import { colors, copiesValue, formatPrice, marketValueText, themed } from '../theme';
 import type { Card } from '../types';
 import { PriceStatus } from './PriceStatus';
 import { Button, CardRow, CardRowGroup, cardRows, Input, styles, useCardLayout } from './ui';
@@ -24,7 +24,7 @@ interface Row {
 /** How the filters read a row; Value sorts by what the copies are worth, Recently Added by date added. */
 const ACCESS: RowAccess<Row> = {
   card: (r) => r.card,
-  value: (r) => (r.card.marketPrice ?? 0) * (r.qty + r.foilQty),
+  value: (r) => copiesValue(r.card, r.qty, r.foilQty),
   addedAt: (r) => r.addedAt,
 };
 
@@ -51,7 +51,7 @@ export function totalsOf(rows: Row[]) {
   for (const r of rows) {
     const n = r.qty + r.foilQty;
     count += n;
-    value += (r.card.marketPrice ?? 0) * n;
+    value += copiesValue(r.card, r.qty, r.foilQty);
   }
   return { count, unique: rows.length, value };
 }
@@ -244,17 +244,17 @@ export function CollectionList({ binderId, header, emptyText }: { binderId?: str
   );
 }
 
-const cs = StyleSheet.create({
+const cs = themed(() => StyleSheet.create({
   selectBar: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
   barLink: { color: colors.accent, fontWeight: '700' },
   actionBar: { flexDirection: 'row', gap: 10, padding: 12, paddingBottom: 28, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
   bubble: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: colors.muted, marginRight: 10, alignItems: 'center', justifyContent: 'center' },
   bubbleOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  bubbleTick: { color: '#fff', fontWeight: '900', fontSize: 13 },
+  bubbleTick: { color: colors.onAccent, fontWeight: '900', fontSize: 13 },
   stepper: { flexDirection: 'row', alignItems: 'center', marginLeft: 6 },
   step: { fontWeight: '800', fontSize: 22, paddingHorizontal: 8 },
   count: { color: colors.text, fontWeight: '700', fontSize: 16, minWidth: 22, textAlign: 'center' },
-});
+}));
 
 /** All Cards: where a card's copies in decks are ("2 in "Purple FMA" deck"). */
 function InDecks({ cardId }: { cardId: string }) {

@@ -6,6 +6,7 @@
  * changed and, if it changed, the prices file. There's no key and no request limit.
  * Scanning and search work entirely from the saved catalog.
  */
+import { log, logWarn } from '../log';
 import { seriesFromNumber } from '../scan/parse';
 import { useStore } from '../store/useStore';
 import type { Card, SetSync } from '../types';
@@ -103,6 +104,27 @@ function toCard(c: FeedCard, set: FeedSet): Card {
   };
 }
 
+/**
+ * Cards a set's new data no longer has (e.g. a printing the data service stopped publishing) leave
+ * the saved catalog, unless they're in your collection, a deck, a list or Scanned Cards.
+ */
+function dropRemovedCards(setId: string, keep: Set<string>) {
+  const { cardCache, collection, decks, lists, scanQueue, remapCardIds } = st();
+  const used = new Set<string>([
+    ...Object.keys(collection),
+    ...decks.flatMap((d) => [...Object.keys(d.cards), ...Object.keys(d.pulled ?? {}).map((k) => k.split('|')[1])]),
+    ...lists.flatMap((l) => Object.keys(l.cards)),
+    ...scanQueue.map((q) => q.cardId),
+  ]);
+  const gone = Object.values(cardCache)
+    .filter((c) => c.setId === setId && !keep.has(c.id) && !used.has(c.id))
+    .map((c) => c.id);
+  if (gone.length) {
+    remapCardIds({}, gone);
+    log('sync', `removed ${gone.length} cards no longer in set ${setId}`);
+  }
+}
+
 export function catalogProgress() {
   const { catalogSets, catalogSourceAt } = st();
   const total = Object.keys(catalogSets).length;
@@ -137,6 +159,7 @@ async function runSync(force: boolean) {
       setSyncStatus({ running: true, message: `Downloading card data (${i + 1} of ${changed.length} sets)…` });
       const body = await getJson<{ cards: FeedCard[] }>(s.file);
       pending.push(...body.cards.map((c) => toCard(c, s)));
+      dropRemovedCards(s.id, new Set(body.cards.map((c) => c.id)));
       done[s.id] = { id: s.id, name: s.name, abbreviation: s.abbreviation ?? undefined, releaseDate: s.releaseDate ?? undefined, cardCount: s.cardCount, hash: s.hash, syncedAt: Date.now() };
       if ((i + 1) % SAVE_EVERY_SETS === 0) save();
     }
@@ -152,7 +175,9 @@ async function runSync(force: boolean) {
 
     if (st().needsIdMigration) migrateSavedCards();
     setSyncStatus({ running: false, message: `Card data up to date: ${manifest.cardCount.toLocaleString()} cards.` });
+    log('sync', `up to date: ${changed.length} sets changed, ${manifest.cardCount} cards`);
   } catch (e) {
+    logWarn('sync', 'failed', e);
     setSyncStatus({
       running: false,
       message: catalogComplete()

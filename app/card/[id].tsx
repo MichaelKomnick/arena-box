@@ -3,21 +3,21 @@ import React, { useMemo, useState } from 'react';
 import {Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import { DETAIL_LABELS, detailText } from '../../src/catalog/sync';
 import { printingLabel } from '../../src/scan/printings';
-import { BinderPicker } from '../../src/components/BinderPicker';
+import { BinderPicker, PickerSheet } from '../../src/components/BinderPicker';
+import { DeckSetup } from '../../src/components/DeckSetup';
 import { Button, CardImage, Stepper, styles } from '../../src/components/ui';
 import { useStore } from '../../src/store/useStore';
 import { MAX_COPIES } from '../../src/deck/validate';
 import { addCardToDeck } from '../../src/deck/addCard';
 import type { Card, Deck } from '../../src/types';
-import { printingGroups } from '../../src/deck/catalog';
+import { deckMisfit, printingGroups } from '../../src/deck/catalog';
 import { deckIdOf, isDeckLocation } from '../../src/deck/copies';
 import { shortNumber } from '../../src/scan/parse';
 import { cardSequence } from '../../src/cardSequence';
 import { CardPager } from '../../src/components/CardPager';
-import { colors, formatPrice } from '../../src/theme';
+import { colors, formatPrice, themed } from '../../src/theme';
 import { timeAgo } from '../../src/time';
 import { tidyText } from '../../src/textFormat';
-import { showMenu } from '../../src/components/AppMenu';
 
 /**
  * A card's page. Opened from a list (see openCard), it swipes to the previous card (left) and the
@@ -50,7 +50,7 @@ export default function CardScreen() {
  */
 function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
   const { width } = useWindowDimensions();
-  const { cardCache, collection, binders, setBinderQty, moveCard, addToCollection, decks, lists, addToList } = useStore();
+  const { cardCache, collection, binders, setBinderQty, moveCard, addToCollection, decks, lists, addToList, createDeck, createList } = useStore();
   const [selectedId, setSelectedId] = useState(id);
   // Every printing of this card: same number and name, regular first.
   const printings = useMemo(() => {
@@ -65,6 +65,9 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
   const own = card ? collection[card.id] : undefined;
   const onLists = card ? lists.filter((l) => l.cards[card.id]) : [];
   /** Binder picker: add a copy to a binder, or move all copies out of one. */
+  const [pickingDeck, setPickingDeck] = useState(false);
+  const [makingDeck, setMakingDeck] = useState(false);
+  const [pickingList, setPickingList] = useState(false);
   const [picker, setPicker] = useState<{ mode: 'add' } | { mode: 'move'; from: string } | null>(null);
 
   if (!card)
@@ -85,29 +88,10 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
     setPicker(null);
   }
 
-  /** Add one copy of the printing on screen to one of your lists. */
-  function pickList() {
-    if (!lists.length) return showMenu('No lists yet', 'Make one on the Collection tab: Lists → New List.');
-    showMenu('Add to list', `${card.name}\n(lists don't count toward your collection)`, [
-      ...lists.slice(0, 8).map((l) => ({ text: `${l.name} (${l.cards[card.id] ?? 0})`, onPress: () => addToList(l.id, card.id, 1) })),
-      { text: 'Cancel', style: 'cancel' as const },
-    ]);
-  }
-
-  function pickDeck() {
-    if (!decks.length) return showMenu('No decks yet', 'Create a deck in the Decks tab first.');
-    showMenu(
-      'Add to deck',
-      card.name,
-      [
-        ...decks.slice(0, 6).map((d) => ({
-          text: `${d.name} (${Object.values(d.cards).reduce((a, b) => a + b, 0)})`,
-          onPress: () => addCardToDeck(d.id, card.id, 1),
-        })),
-        { text: 'Cancel', style: 'cancel' as const },
-      ]
-    );
-  }
+  const inDecks = decks.filter((d) => d.cards[card.id]);
+  const box = { backgroundColor: colors.surface, borderRadius: 12, padding: 16, gap: 12 } as const;
+  const boxRow = { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border } as const;
+  const cardsIn = (cards: Record<string, number>) => Object.values(cards).reduce((a, b) => a + b, 0);
 
   const attrs = Object.entries(card.attributes ?? {}).filter(([k, v]) => v != null && v !== '' && k in DETAIL_LABELS);
 
@@ -183,7 +167,7 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Stepper label="Copies" value={q.qty} onChange={(n) => setBinderQty(card.id, binder.id, n, q.foilQty)} />
-              {/* Foil is gone (special foils are their own printings); only shown to clear older foil counts. */}
+              {/* Foils are their own printings (box toppers, and "(Foil)" Action Points…); only shown to clear older foil counts. */}
               {q.foilQty > 0 ? <Stepper label="Foil (older)" value={q.foilQty} onChange={(n) => setBinderQty(card.id, binder.id, q.qty, n)} /> : null}
             </View>
           </View>
@@ -216,14 +200,79 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
         onClose={() => setPicker(null)}
       />
 
-      <Button title="Add To Deck" kind="ghost" onPress={pickDeck} style={{ marginTop: 12 }} />
-      <Button title="Add To List" kind="ghost" onPress={pickList} style={{ marginTop: 8 }} />
-      {/* Lists this printing is on (lists don't count toward your collection). */}
-      {onLists.length ? (
-        <Text style={[styles.muted, { marginTop: 6, textAlign: 'center' }]}>
-          📋 On {onLists.map((l) => `${l.name} ×${l.cards[card.id]}`).join(' · ')}
-        </Text>
-      ) : null}
+      {/* Decks and lists with this printing, each with − count +, like the binders above; Add To…
+          opens the same sheet as the binders' (pick one, or make a new one). */}
+      <View style={[box, { marginTop: 16 }]}>
+        <Text style={styles.h2}>In Your Decks</Text>
+        {inDecks.length === 0 ? <Text style={styles.muted}>Not in any of your decks.</Text> : null}
+        {inDecks.map((d) => (
+          <View key={d.id} style={boxRow}>
+            <Pressable onPress={() => router.push(`/deck/${d.id}`)} style={{ flex: 1 }} hitSlop={6}>
+              <Text style={styles.name}>{d.name}</Text>
+              <Text style={[styles.muted, { color: colors.accent }]}>Open Deck ›</Text>
+            </Pressable>
+            <Stepper value={d.cards[card.id]} onChange={(n) => addCardToDeck(d.id, card.id, n - d.cards[card.id])} />
+          </View>
+        ))}
+        <Button title={inDecks.length ? 'Add To Another Deck' : 'Add To a Deck'} kind="ghost" onPress={() => setPickingDeck(true)} />
+      </View>
+      <View style={[box, { marginTop: 16 }]}>
+        <Text style={styles.h2}>On Your Lists</Text>
+        <Text style={styles.muted}>Lists don't count toward your collection.</Text>
+        {onLists.map((l) => (
+          <View key={l.id} style={boxRow}>
+            <Pressable onPress={() => router.push(`/list/${l.id}`)} style={{ flex: 1 }} hitSlop={6}>
+              <Text style={styles.name}>{l.name}</Text>
+              <Text style={[styles.muted, { color: colors.accent }]}>Open List ›</Text>
+            </Pressable>
+            <Stepper value={l.cards[card.id]} onChange={(n) => addToList(l.id, card.id, n - l.cards[card.id])} />
+          </View>
+        ))}
+        <Button title={onLists.length ? 'Add To Another List' : 'Add To a List'} kind="ghost" onPress={() => setPickingList(true)} />
+      </View>
+      <PickerSheet
+        visible={pickingDeck}
+        title="Add 1 copy to…"
+        // Decks this card doesn't fit (other set or colors) are shown dimmed, with why.
+        items={decks
+          .filter((d) => !d.cards[card.id])
+          .map((d) => {
+            const misfit = deckMisfit(card, d, cardCache);
+            return { id: d.id, name: d.name, count: cardsIn(d.cards), disabled: !!misfit, detail: misfit };
+          })}
+        onPick={(deckId) => {
+          setPickingDeck(false);
+          // After the sheet has closed, so a "4 copies already" note can show.
+          setTimeout(() => addCardToDeck(deckId, card.id, 1), 450);
+        }}
+        onClose={() => setPickingDeck(false)}
+        newLabel="Deck"
+        onNew={() => setMakingDeck(true)}
+      />
+      <DeckSetup
+        visible={makingDeck}
+        mode="create"
+        onClose={() => setMakingDeck(false)}
+        onSubmit={(v) => {
+          const id = createDeck(v.name, v.series, v.colors);
+          setMakingDeck(false);
+          addCardToDeck(id, card.id, 1);
+        }}
+      />
+      <PickerSheet
+        visible={pickingList}
+        title="Add 1 copy to…"
+        note="Lists don't count toward your collection."
+        items={lists.filter((l) => !l.cards[card.id]).map((l) => ({ id: l.id, name: l.name, count: cardsIn(l.cards) }))}
+        onPick={(listId) => {
+          setPickingList(false);
+          addToList(listId, card.id, 1);
+        }}
+        onClose={() => setPickingList(false)}
+        newLabel="List"
+        newPlaceholder="e.g. Wishlist"
+        onCreate={createList}
+      />
       {card.tcgplayerUrl ? <Button title="View On TCGplayer" kind="ghost" onPress={() => Linking.openURL(card.tcgplayerUrl!)} style={{ marginTop: 8 }} /> : null}
 
       {attrs.length ? (
@@ -242,10 +291,10 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
 }
 
 /** Printing tiles in the card page's Printings strip. */
-const ps = StyleSheet.create({
+const ps = themed(() => StyleSheet.create({
   tile: { width: 112, alignItems: 'center', gap: 6, padding: 6, borderRadius: 10, borderWidth: 2, borderColor: 'transparent', backgroundColor: colors.surface },
   label: { color: colors.text, fontWeight: '700', fontSize: 12, textAlign: 'center' },
-});
+}));
 
 /**
  * Opened from a deck: how many of each printing are in it, with − count + (like Add Cards'

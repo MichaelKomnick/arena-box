@@ -190,6 +190,12 @@ interface State {
   renameList: (id: string, name: string) => void;
   deleteList: (id: string) => void;
   addToList: (listId: string, cardId: string, delta: number) => void;
+  /** The tutorial has been seen (it opens by itself until then). */
+  tutorialSeen: boolean;
+  /** The tutorial is open from Settings (not saved). */
+  tutorialOpen: boolean;
+  openTutorial: () => void;
+  closeTutorial: () => void;
   /** Settings: Add Action Points opens filtered to the deck's set (on by default). */
   apMatchDeckSet: boolean;
   setApMatchDeckSet: (on: boolean) => void;
@@ -419,6 +425,10 @@ export const useStore = create<State>()(
       setCardLayout: (cardLayout) => set({ cardLayout }),
       listFilters: {},
       apMatchDeckSet: true,
+      tutorialSeen: false,
+      tutorialOpen: false,
+      openTutorial: () => set({ tutorialOpen: true }),
+      closeTutorial: () => set({ tutorialOpen: false, tutorialSeen: true }),
       lists: [],
       createList: (name) => {
         const id = uid();
@@ -878,7 +888,7 @@ export const useStore = create<State>()(
         return persisted;
       },
       // Not saved: sync progress, and list filters (they reset when the app restarts).
-      partialize: ({ syncStatus, listFilters, ...rest }) => rest,
+      partialize: ({ syncStatus, listFilters, tutorialOpen, ...rest }) => rest,
       // Older saves kept list filters; start every list unfiltered anyway.
       merge: (persisted, current) => ({ ...current, ...(persisted as object), listFilters: {} }),
       onRehydrateStorage: () => (_state, error) => {

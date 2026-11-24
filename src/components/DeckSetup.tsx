@@ -3,7 +3,7 @@ import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet,
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLOR_SWATCH, seriesList } from '../deck/catalog';
 import { useStore } from '../store/useStore';
-import { colors } from '../theme';
+import { colors, themed } from '../theme';
 import { Button, Input, styles as ui } from './ui';
 
 export interface DeckSetupValue {
@@ -130,7 +130,7 @@ export function DeckSetup({
                       accessibilityState={{ checked: on }}
                       style={[s.chip, { borderColor: COLOR_SWATCH[c] }, on && { backgroundColor: COLOR_SWATCH[c] }]}
                     >
-                      <Text style={[s.chipTxt, on && { color: '#fff' }]}>
+                      <Text style={[s.chipTxt, on && { color: colors.onAccent }]}>
                         {on ? '✓ ' : ''}
                         {c}
                       </Text>
@@ -154,10 +154,10 @@ export function DeckSetup({
   );
 }
 
-const s = StyleSheet.create({
+const s = themed(() => StyleSheet.create({
   label: { color: colors.text, fontWeight: '700', fontSize: 15 },
   chosen: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 12, padding: 14 },
   dot: { width: 14, height: 14, borderRadius: 7 },
   chip: { borderWidth: 2, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8 },
   chipTxt: { color: colors.text, fontWeight: '700' },
-});
+}));

@@ -1,9 +1,16 @@
 import { Tabs } from 'expo-router';
-import { Text } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../src/theme';
 import { TabHeader } from '../../src/components/BackHeader';
 
-const icon = (glyph: string) => ({ color }: { color: string }) => <Text style={{ color, fontSize: 20 }}>{glyph}</Text>;
+/**
+ * Tab icons: the same icons as the tutorial uses for each part of the app (filled when selected).
+ * Search, Collection (binders and lists), Scan, Decks, Settings.
+ */
+type IconName = keyof typeof Ionicons.glyphMap;
+const icon =
+  (name: string) =>
+  ({ color, focused, size }: { color: string; focused: boolean; size: number }) => <Ionicons name={(focused ? name : `${name}-outline`) as IconName} size={size} color={color} />;
 
 export default function TabsLayout() {
   return (
@@ -19,11 +26,11 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Search', tabBarIcon: icon('⌕') }} />
-      <Tabs.Screen name="collection" options={{ title: 'Collection', tabBarIcon: icon('▤') }} />
-      <Tabs.Screen name="scan" options={{ title: 'Scan', tabBarIcon: icon('◉'), headerShown: false }} />
-      <Tabs.Screen name="decks" options={{ title: 'Decks', tabBarIcon: icon('▦') }} />
-      <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('⚙') }} />
+      <Tabs.Screen name="index" options={{ title: 'Search', tabBarIcon: icon('search') }} />
+      <Tabs.Screen name="collection" options={{ title: 'Collection', tabBarIcon: icon('folder-open') }} />
+      <Tabs.Screen name="scan" options={{ title: 'Scan', tabBarIcon: icon('scan'), headerShown: false }} />
+      <Tabs.Screen name="decks" options={{ title: 'Decks', tabBarIcon: icon('layers') }} />
+      <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon('settings') }} />
     </Tabs>
   );
 }
