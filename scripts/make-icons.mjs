@@ -1,86 +1,108 @@
 /**
- * Makes the app icons from the logo (assets/logo-source.png: the Dark background #0f1115 and the
- * orange accent #ff5a36, with smooth edges between them):
+ * Makes the app icons (the "card fan" design in scripts/ab-icon/make_icons.py) in the app's colors:
  * - assets/icon.png: the main icon (Dark + orange), without transparency (Apple requires that).
- * - assets/icons/<theme>-<accent>.png: the logo in every theme's background and accent, for the
- *   home-screen icon that follows the theme (with the Themes unlock), and android/<name>.png
- *   foregrounds for Android's adaptive icons (logo only, shrunk into Android's safe area).
+ * - assets/icons/<theme>_<accent>.png: the icon in every theme and accent, for the home-screen icon
+ *   that follows the theme (with the Themes unlock), and android/<name>.png foregrounds for
+ *   Android's adaptive icons.
  * - The icon list in app.json (expo-alternate-app-icons) and src/appIconNames.json, which the app
  *   uses to find the icon for a theme and accent.
- * Colors come from src/themes.ts. Run again after changing the logo or the themes:
- *   node scripts/make-icons.mjs   (then prebuild and rebuild the app)
+ * Colors come from src/themes.ts. Needs python3 and rsvg-convert (brew install librsvg). Run again
+ * after changing the design or the themes, then prebuild and rebuild the app:
+ *   node scripts/make-icons.mjs
+ *   node scripts/make-icons.mjs --preview <dir>   (only the six themes' own icons, into <dir>)
  */
-import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 const require = createRequire(import.meta.url);
 const { PNG } = require('pngjs');
 
-const ROOT = new URL('..', import.meta.url).pathname;
-const SOURCE_BG = [0x0f, 0x11, 0x15];
-const SOURCE_ACCENT = [0xff, 0x5a, 0x36];
-/** Android adaptive icons show the middle 66% of the foreground; keep the logo inside it. */
-const ANDROID_SCALE = 0.62;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
+// --- Colors ---
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const toHex = (c) => `#${c.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('')}`;
+/** a moved toward b by t (0-1). */
+const mix = (a, b, t) => toHex(hex(a).map((v, i) => v + (hex(b)[i] - v) * t));
+const lighten = (c, t) => mix(c, '#ffffff', t);
+const darken = (c, t) => mix(c, '#000000', t);
 
-// Themes and accents, read from src/themes.ts.
-const src = readFileSync(`${ROOT}src/themes.ts`, 'utf8');
-const themes = [...src.matchAll(/id: '(\w+)',[\s\S]*?bg: '(#[0-9a-f]{6})'[\s\S]*?accent: '(#[0-9a-f]{6})'/g)].map((m) => ({ id: m[1], bg: m[2], accent: m[3] }));
-const accentsBlock = src.slice(src.indexOf('export const ACCENTS'));
-const accents = [...accentsBlock.matchAll(/name: '(\w+)', color: '(#[0-9a-f]{6})'/g)].map((m) => ({ name: m[1].toLowerCase(), color: m[2] }));
-if (themes.length < 2 || accents.length < 2) throw new Error('Could not read the themes from src/themes.ts');
+/**
+ * The design's colors for a theme and accent (see scripts/ab-icon/README.md): the theme's
+ * background and surfaces make the backdrop and cards; the accent makes borders, letters and glow.
+ * Light themes get light cards with darker letters and borders, so the letters stay readable.
+ */
+function design(t, accent) {
+  if (t.light)
+    return {
+      bg: [lighten(t.bg, 0.6), t.bg, mix(t.bg, accent, 0.16)],
+      face: [t.surface, mix(t.surface2, accent, 0.08)],
+      faceBack: [mix(t.surface2, accent, 0.1), mix(t.surface2, accent, 0.24)],
+      edge: [lighten(accent, 0.25), darken(accent, 0.12), lighten(accent, 0.15)],
+      innerLine: accent,
+      letter: [lighten(accent, 0.12), accent, darken(accent, 0.15), darken(accent, 0.35)],
+      outline: darken(accent, 0.62),
+      glow: lighten(accent, 0.3),
+      highlight: '#ffffff',
+    };
+  return {
+    bg: [mix(t.surface2, accent, 0.14), t.bg, darken(t.bg, 0.45)],
+    face: [mix(t.surface2, accent, 0.24), mix(t.surface, accent, 0.04)],
+    faceBack: [mix(t.surface, accent, 0.15), darken(t.surface, 0.3)],
+    edge: [lighten(accent, 0.5), darken(accent, 0.1), lighten(accent, 0.4)],
+    innerLine: lighten(accent, 0.3),
+    letter: [lighten(accent, 0.8), lighten(accent, 0.38), accent, darken(accent, 0.32)],
+    outline: darken(accent, 0.85),
+    glow: accent,
+    highlight: lighten(accent, 0.92),
+  };
+}
 
-const logo = PNG.sync.read(readFileSync(`${ROOT}assets/logo-source.png`));
+// --- Themes and accents, read from src/themes.ts ---
+const src = readFileSync(join(ROOT, 'src/themes.ts'), 'utf8');
+const themes = [...src.matchAll(/id: '(\w+)',[\s\S]*?light: (true|false),\s*palette: \{([^}]*)\}/g)].map((m) => ({
+  id: m[1],
+  light: m[2] === 'true',
+  ...Object.fromEntries([...m[3].matchAll(/(\w+): '(#[0-9a-f]{6})'/g)].map((c) => [c[1], c[2]])),
+}));
+const accents = [...src.slice(src.indexOf('export const ACCENTS')).matchAll(/name: '(\w+)', color: '(#[0-9a-f]{6})'/g)].map((m) => ({ name: m[1].toLowerCase(), color: m[2] }));
+if (themes.length < 2 || accents.length < 2 || themes.some((t) => !t.bg || !t.surface || !t.surface2 || !t.accent)) throw new Error('Could not read the themes from src/themes.ts');
 
-/** How much accent (0-1) each logo pixel has: its position between the source background and accent. */
-const amount = new Float32Array(logo.width * logo.height);
-{
-  const d = SOURCE_ACCENT.map((a, i) => a - SOURCE_BG[i]);
-  const len2 = d.reduce((a, v) => a + v * v, 0);
-  for (let i = 0; i < amount.length; i++) {
-    let dot = 0;
-    for (let c = 0; c < 3; c++) dot += (logo.data[i * 4 + c] - SOURCE_BG[c]) * d[c];
-    amount[i] = Math.min(1, Math.max(0, dot / len2));
+// --- Rendering ---
+function render(jobs) {
+  const dir = mkdtempSync(join(tmpdir(), 'arenabox-icons-'));
+  try {
+    const file = join(dir, 'jobs.json');
+    writeFileSync(file, JSON.stringify(jobs));
+    execFileSync('python3', ['-B', join(ROOT, 'scripts/ab-icon/render.py'), file], { stdio: 'inherit' });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // Apple rejects icons with an alpha channel: save the iOS ones again as plain RGB.
+  for (const j of jobs) {
+    const png = PNG.sync.read(readFileSync(j.ios));
+    writeFileSync(j.ios, PNG.sync.write(png, { colorType: 2, deflateLevel: 9 }));
   }
 }
 
-function iconPng(bg, accent) {
-  const out = new PNG({ width: logo.width, height: logo.height, colorType: 2 }); // RGB, no alpha
-  const [b, a] = [hex(bg), hex(accent)];
-  for (let i = 0; i < amount.length; i++) {
-    for (let c = 0; c < 3; c++) out.data[i * 4 + c] = Math.round(b[c] + (a[c] - b[c]) * amount[i]);
-    out.data[i * 4 + 3] = 255;
-  }
-  return PNG.sync.write(out, { colorType: 2 });
+const previewAt = process.argv.indexOf('--preview');
+if (previewAt > 0) {
+  const dir = process.argv[previewAt + 1];
+  mkdirSync(dir, { recursive: true });
+  render(themes.map((t) => ({ theme: design(t, t.accent), ios: join(dir, `${t.id}.png`), android: join(dir, `${t.id}-android.png`) })));
+  console.log(`Previews of ${themes.map((t) => t.id).join(', ')} in ${dir}`);
+  process.exit(0);
 }
 
-/** Android foreground: the logo in the accent on transparent, shrunk into the safe area. */
-function androidForeground(accent) {
-  const W = logo.width;
-  const out = new PNG({ width: W, height: W });
-  const a = hex(accent);
-  const off = (W * (1 - ANDROID_SCALE)) / 2;
-  for (let y = 0; y < W; y++) {
-    for (let x = 0; x < W; x++) {
-      const sx = Math.floor((x - off) / ANDROID_SCALE);
-      const sy = Math.floor((y - off) / ANDROID_SCALE);
-      const k = (y * W + x) * 4;
-      const t = sx >= 0 && sy >= 0 && sx < W && sy < W ? amount[sy * W + sx] : 0;
-      out.data[k] = a[0];
-      out.data[k + 1] = a[1];
-      out.data[k + 2] = a[2];
-      out.data[k + 3] = Math.round(255 * t);
-    }
-  }
-  return PNG.sync.write(out);
-}
+const out = join(ROOT, 'assets/icons');
+rmSync(out, { recursive: true, force: true });
+mkdirSync(join(out, 'android'), { recursive: true });
 
-rmSync(`${ROOT}assets/icons`, { recursive: true, force: true });
-mkdirSync(`${ROOT}assets/icons/android`, { recursive: true });
-
-const DEFAULT = { bg: themes.find((t) => t.id === 'dark').bg, accent: themes.find((t) => t.id === 'dark').accent };
-writeFileSync(`${ROOT}assets/icon.png`, iconPng(DEFAULT.bg, DEFAULT.accent));
-writeFileSync(`${ROOT}assets/icons/android/default.png`, androidForeground(DEFAULT.accent));
+const dark = themes.find((t) => t.id === 'dark');
+const jobs = [{ theme: design(dark, dark.accent), ios: join(ROOT, 'assets/icon.png'), android: join(out, 'android/default.png') }];
 
 // One icon per theme and accent; "own" is the theme's accent. Same colors -> same icon (the
 // default icon is "no alternate icon", null).
@@ -90,31 +112,30 @@ const plugin = [];
 for (const t of themes) {
   for (const choice of [{ key: 'own', color: t.accent }, ...accents.map((a) => ({ key: a.color, color: a.color }))]) {
     const lookup = `${t.id}|${choice.key}`;
-    if (t.bg === DEFAULT.bg && choice.color === DEFAULT.accent) {
+    if (t.id === dark.id && choice.color === dark.accent) {
       names[lookup] = null;
       continue;
     }
-    const sig = `${t.bg}${choice.color}`;
+    const sig = `${t.id}${choice.color}`;
     if (!made.has(sig)) {
-      const accentName = accents.find((a) => a.color === choice.color)?.name ?? 'own';
-      const name = `${t.id}_${accentName}`;
-      writeFileSync(`${ROOT}assets/icons/${name}.png`, iconPng(t.bg, choice.color));
-      writeFileSync(`${ROOT}assets/icons/android/${name}.png`, androidForeground(choice.color));
+      const name = `${t.id}_${accents.find((a) => a.color === choice.color)?.name ?? 'own'}`;
+      jobs.push({ theme: design(t, choice.color), ios: join(out, `${name}.png`), android: join(out, `android/${name}.png`) });
       plugin.push({ name, ios: `./assets/icons/${name}.png`, android: { foregroundImage: `./assets/icons/android/${name}.png`, backgroundColor: t.bg } });
       made.set(sig, name);
     }
     names[lookup] = made.get(sig);
   }
 }
-writeFileSync(`${ROOT}src/appIconNames.json`, `${JSON.stringify(names, null, 2)}\n`);
+render(jobs);
+writeFileSync(join(ROOT, 'src/appIconNames.json'), `${JSON.stringify(names, null, 2)}\n`);
 
 // app.json: the main icon, Android's adaptive icon, and the alternate icons.
-const appJson = JSON.parse(readFileSync(`${ROOT}app.json`, 'utf8'));
+const appJson = JSON.parse(readFileSync(join(ROOT, 'app.json'), 'utf8'));
 const expo = appJson.expo;
 expo.icon = './assets/icon.png';
-expo.android = { ...expo.android, adaptiveIcon: { foregroundImage: './assets/icons/android/default.png', backgroundColor: DEFAULT.bg } };
+expo.android = { ...expo.android, adaptiveIcon: { foregroundImage: './assets/icons/android/default.png', backgroundColor: dark.bg } };
 expo.plugins = expo.plugins.filter((p) => (Array.isArray(p) ? p[0] : p) !== 'expo-alternate-app-icons');
 expo.plugins.push(['expo-alternate-app-icons', plugin]);
-writeFileSync(`${ROOT}app.json`, `${JSON.stringify(appJson, null, 2)}\n`);
+writeFileSync(join(ROOT, 'app.json'), `${JSON.stringify(appJson, null, 2)}\n`);
 
 console.log(`Made the main icon and ${plugin.length} theme icons (${themes.length} themes, ${accents.length} accents).`);
