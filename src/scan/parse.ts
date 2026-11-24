@@ -8,6 +8,36 @@ const NUMBER_RE = /\b([A-Z]{2,3}\d{0,2}[A-Z]{0,3})\s*[\/|lI1]?\s*([A-Z0-9]{2,4})
 
 const fixDigits = (s: string) => s.replace(/[O]/g, '0').replace(/[Il]/g, '1').replace(/S/g, '5');
 
+/**
+ * Action Point numbers end in "AP01" instead of three digits: UE24BT/REZ-1-AP01. OCR reads them
+ * as "REZ-1/APO1", "REZ-1AP01", "REZ-1 APO1": the dash before AP is often a slash or missing.
+ */
+const AP_NUMBER_RE = /\b([A-Z]{2,3}\d{0,2}[A-Z]{0,3})\s*[\/|lI1]?\s*([A-Z0-9]{2,4})\s*[-–—]\s*([0-9OIlS]{1,2})\s*[-–—\/]?\s*A\s*P\s*([0-9OIlS]{2})(?![0-9])/g;
+const AP_SHORT_RE = /([A-Z][A-Z0-9]{2})\s*[-–—]\s*([0-9OIlS])\s*[-–—\/]?\s*A\s*P\s*([0-9OIlS]{2})(?![0-9])/g;
+
+/**
+ * Tidy OCR text before matching: accents the recognizer invents ("ÜNIOÑ", "UE20BƯTSK", "ÁPO1")
+ * become plain letters, and the UNION ARENA logo ("unlon arena", "aion arena") is dropped, so it
+ * isn't taken for the card named Arena.
+ */
+export function cleanOcrText(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\b([A-Za-z]{2,6})\s+arena\b/gi, (m, w: string) => (editDistance(w.toLowerCase(), 'union') <= 3 ? '' : m));
+}
+
+/** Plain edit distance (insertions, deletions, substitutions). */
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
 export function normalizeNumber(n: string) {
   return n.toUpperCase().replace(/\s+/g, '').replace(/[–—]/g, '-');
 }
@@ -20,6 +50,11 @@ export function extractCardNumbers(text: string): string[] {
     const [, setCode, series, a, b] = m;
     if (!/^(UA|UE|EX|PR)/.test(setCode) && !/^UAPR/.test(setCode)) continue;
     found.add(`${setCode}/${series}-${fixDigits(a)}-${fixDigits(b)}`);
+  }
+  for (const m of upper.matchAll(AP_NUMBER_RE)) {
+    const [, setCode, series, a, b] = m;
+    if (!/^(UA|UE|EX|PR)/.test(setCode)) continue;
+    found.add(`${setCode}/${series}-${fixDigits(a)}-AP${fixDigits(b)}`);
   }
   return [...found];
 }
@@ -37,6 +72,10 @@ export function extractShortNumbers(text: string): string[] {
   for (const m of text.toUpperCase().matchAll(SHORT_RE)) {
     const [, series, a, b] = m;
     found.add(`${series}-${fixDigits(a)}-${fixDigits(b)}`);
+  }
+  for (const m of text.toUpperCase().matchAll(AP_SHORT_RE)) {
+    const [, series, a, b] = m;
+    found.add(`${series}-${fixDigits(a)}-AP${fixDigits(b)}`);
   }
   return [...found];
 }
@@ -80,11 +119,36 @@ export function shortNumber(number: string) {
 /** Words printed on every card, which are never the card's name. */
 const NOT_NAMES = new Set(['character', 'event', 'field', 'site', 'trigger', 'action', 'raid', 'get', 'active', 'color', 'final', 'special', 'draw', 'impact', 'yellow', 'red', 'blue', 'green', 'purple']);
 
+/** The card-type label printed right under the name ("Character", read as "| Character" too). */
+const TYPE_LINE = /^\W{0,2}(character|event|field|site)\b/i;
+
+/**
+ * OCR lines in the order to look for the name: first the lines just above the card-type label
+ * (where the name is printed), then the first lines as before. Text from things around the card
+ * (a booster box: "Starting Life in Another World", "16-PACK PER") comes first in the OCR text,
+ * so the first lines alone missed the name ("Rimuru" was the 9th line).
+ */
+export function nameLineOrder(text: string): string[] {
+  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+  const out: string[] = [];
+  const add = (l: string) => {
+    if (!out.includes(l)) out.push(l);
+    // "s Rimuru": a stray letter or two read in front of the name.
+    const rest = /^\W*[A-Za-z]{1,2}\s+(.{3,})$/.exec(l)?.[1];
+    if (rest && !out.includes(rest)) out.push(rest);
+  };
+  lines.forEach((l, i) => {
+    if (!TYPE_LINE.test(l)) return;
+    // The line above, or the one above that when a fragment ("TT") was read in between.
+    for (const j of [i - 1, i - 2]) if (j >= 0 && !TYPE_LINE.test(lines[j])) add(lines[j]);
+  });
+  for (const l of lines.slice(0, 4)) add(l);
+  return out;
+}
+
 /** Lines of OCR text that might be the card name (fallback when no number is read). */
 export function candidateNameLines(text: string): string[] {
-  return text
-    .split('\n')
-    .map((l) => l.trim())
+  return nameLineOrder(text)
     .filter(
       (l) =>
         l.length >= 3 &&

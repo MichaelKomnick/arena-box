@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {FlatList, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { baseName, shortNumber } from '../scan/parse';
@@ -189,11 +189,27 @@ export function ScanReview({
     ]);
   }
 
+  /**
+   * After adding from the Scanned Cards sheet, that sheet closes only once the binder picker on
+   * top of it has finished closing: iOS left a blank screen that couldn't be closed when both
+   * closed at the same moment.
+   */
+  const closeAfterPicker = useRef(false);
+  const finishPicker = () => {
+    if (!closeAfterPicker.current) return;
+    closeAfterPicker.current = false;
+    setOpen(false);
+  };
+
   function addTo(binderId: string) {
     const name = binders.find((b) => b.id === binderId)?.name ?? 'binder';
     commitQueue(binderId);
     setPicking(false);
-    setOpen(false);
+    if (open) {
+      closeAfterPicker.current = true;
+      // onDismiss does it on iOS; this covers Android, where onDismiss doesn't run.
+      setTimeout(finishPicker, 500);
+    }
     onAdded(`Added ${total} card${total === 1 ? '' : 's'} to ${name}.`);
   }
 
@@ -282,7 +298,7 @@ export function ScanReview({
         {open && editor}
         {/* Menus opened while this sheet is up (e.g. Clear) appear inside it. */}
         {open && <AppMenuHost />}
-        {open && <BinderPicker visible={picking} title={`Add ${total} card${total === 1 ? '' : 's'} to…`} onPick={addTo} onClose={() => setPicking(false)} />}
+        {open && <BinderPicker visible={picking} title={`Add ${total} card${total === 1 ? '' : 's'} to…`} onPick={addTo} onClose={() => setPicking(false)} onDismiss={finishPicker} />}
       </Modal>
     </View>
   );

@@ -32,6 +32,13 @@ const SAME_ART = 0.15;
 const MAX_DISTANCE = 1.5;
 const MIN_MARGIN = 0.6;
 const MIN_RATIO = 1.35;
+/**
+ * Without the card's edges (outline crop only), the best art must beat the next by this much.
+ * Real scans (2026-11-23): Rem 020 and Action Points 0.32-0.86 vs 1.83-2.41 (gap 1.3+); the
+ * outline crop of a too-close Hinata 034 SR favored SR** by 0.11-0.35 (wrong), Rimuru 013 gaps
+ * 0.16-0.21.
+ */
+const NO_EDGES_MARGIN = 1.0;
 
 function gridColors(data: Uint8Array, width: number, height: number): number[] {
   const x0 = Math.floor(width * MARGIN);
@@ -140,16 +147,19 @@ async function cropColors(uri: string, crop: Crop): Promise<number[]> {
 const EDGE_IMAGE_WIDTH = 200;
 
 /**
- * Grid colors of the photo: inside the outline, and (when the card's edges are found) inside the
- * card itself. A card held closer or off-center doesn't fill the outline exactly; its own edges
- * fix that (see cardBox.ts). Both are returned; matching keeps whichever is closer per card.
+ * Grid colors of the photo: inside the card's own edges when they're found (see cardBox.ts),
+ * otherwise inside the outline. A card held closer or off-center doesn't fill the outline, and
+ * the outline crop can then fit the wrong printing better: on real scans of Hinata 034 SR (card
+ * 5-8% bigger than the outline) the outline crop matched SR** every time (0.33-0.63 vs 0.44-0.98),
+ * the edge crop matched SR every time (0.26-0.34 vs 0.40-0.43). Searching shifted / resized crops
+ * did no better: it let the wrong printing find a crop that fit it too (tried 2026-11-23).
+ * edges: whether the card's edges were found (without them a match is never taken as sure).
  */
-async function photoColors(uri: string, crop: (w: number, h: number) => Crop): Promise<number[][]> {
+async function photoColors(uri: string, crop: (w: number, h: number) => Crop): Promise<{ grid: number[]; edges: boolean }> {
   // The first pass only reports the photo's upright size, so the crop lands in the right place.
   const upright = await ImageManipulator.manipulateAsync(uri, [], { compress: 1 });
   try {
     const outline = crop(upright.width, upright.height);
-    const grids = [await cropColors(upright.uri, outline)];
 
     // An area 30% bigger than the outline on each side, where the card's edges are looked for.
     const padX = outline.width * 0.3;
@@ -177,17 +187,14 @@ async function photoColors(uri: string, crop: (w: number, h: number) => Crop): P
       y1: (outline.originY - area.originY + outline.height) * scale,
     };
     const box = findCardBox(img.data, img.width, img.height, expect);
-    if (box) {
-      grids.push(
-        await cropColors(upright.uri, {
-          originX: Math.round(area.originX + box.x0 / scale),
-          originY: Math.round(area.originY + box.y0 / scale),
-          width: Math.round((box.x1 - box.x0) / scale),
-          height: Math.round((box.y1 - box.y0) / scale),
-        })
-      );
-    }
-    return grids;
+    if (!box) return { grid: await cropColors(upright.uri, outline), edges: false };
+    const grid = await cropColors(upright.uri, {
+      originX: Math.round(area.originX + box.x0 / scale),
+      originY: Math.round(area.originY + box.y0 / scale),
+      width: Math.round((box.x1 - box.x0) / scale),
+      height: Math.round((box.y1 - box.y0) / scale),
+    });
+    return { grid, edges: true };
   } finally {
     FileSystem.deleteAsync(upright.uri, { idempotent: true }).catch(() => {});
   }
@@ -204,10 +211,9 @@ export interface ArtResult {
 
 /** Compare the photo with each candidate's art. Cards without a fingerprint go last. */
 export async function matchArt(uri: string, crop: (w: number, h: number) => Crop, cards: Card[]): Promise<ArtResult> {
-  // The outline crop and (if found) the card's own edges: keep the closer match per card.
-  const photos = await photoColors(uri, crop);
+  const photo = await photoColors(uri, crop);
   const distances: Record<string, number> = {};
-  for (const c of cards) if (c.art) distances[c.id] = Math.min(...photos.map((p) => compare(p, decodeFingerprint(c.art!))));
+  for (const c of cards) if (c.art) distances[c.id] = compare(photo.grid, decodeFingerprint(c.art));
   const ordered = [...cards].sort((a, b) => (distances[a.id] ?? 9) - (distances[b.id] ?? 9));
   const best = ordered[0];
   const bestD = distances[best.id];
@@ -219,6 +225,8 @@ export async function matchArt(uri: string, crop: (w: number, h: number) => Crop
   const otherD = ordered.filter((c) => c.art && !sameArt.includes(c)).map((c) => distances[c.id]);
   const nextD = otherD.length ? Math.min(...otherD) : 9;
   const clear = nextD - bestD >= MIN_MARGIN || nextD / Math.max(bestD, 0.05) >= MIN_RATIO;
-  const sure = bestD <= MAX_DISTANCE && clear ? sameArt : undefined;
+  // Without the card's edges the crop may be off enough to favor the wrong printing, so only a
+  // clear-cut gap counts (see NO_EDGES_MARGIN).
+  const sure = bestD <= MAX_DISTANCE && (photo.edges ? clear : nextD - bestD >= NO_EDGES_MARGIN) ? sameArt : undefined;
   return { ordered, sure, distances };
 }
