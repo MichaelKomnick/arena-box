@@ -19,7 +19,11 @@
       "package": "com.arenabox.app",
       "permissions": [
         "android.permission.CAMERA"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icons/android/default.png",
+        "backgroundColor": "#0f1115"
+      }
     },
     "plugins": [
       "expo-router",
@@ -52,7 +56,421 @@
         {
           "paymentProvider": "Play Store"
         }
+      ],
+      [
+        "expo-alternate-app-icons",
+        [
+          {
+            "name": "dark_red",
+            "ios": "./assets/icons/dark_red.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/dark_red.png",
+              "backgroundColor": "#0f1115"
+            }
+          },
+          {
+            "name": "dark_pink",
+            "ios": "./assets/icons/dark_pink.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/dark_pink.png",
+              "backgroundColor": "#0f1115"
+            }
+          },
+          {
+            "name": "dark_purple",
+            "ios": "./assets/icons/dark_purple.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/dark_purple.png",
+              "backgroundColor": "#0f1115"
+            }
+          },
+          {
+            "name": "dark_blue",
+            "ios": "./assets/icons/dark_blue.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/dark_blue.png",
+              "backgroundColor": "#0f1115"
+            }
+          },
+          {
+            "name": "dark_teal",
+            "ios": "./assets/icons/dark_teal.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/dark_teal.png",
+              "backgroundColor": "#0f1115"
+            }
+          },
+          {
+            "name": "dark_green",
+            "ios": "./assets/icons/dark_green.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/dark_green.png",
+              "backgroundColor": "#0f1115"
+            }
+          },
+          {
+            "name": "dark_gold",
+            "ios": "./assets/icons/dark_gold.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/dark_gold.png",
+              "backgroundColor": "#0f1115"
+            }
+          },
+          {
+            "name": "light_own",
+            "ios": "./assets/icons/light_own.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/light_own.png",
+              "backgroundColor": "#f2f3f7"
+            }
+          },
+          {
+            "name": "light_orange",
+            "ios": "./assets/icons/light_orange.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/light_orange.png",
+              "backgroundColor": "#f2f3f7"
+            }
+          },
+          {
+            "name": "light_red",
+            "ios": "./assets/icons/light_red.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/light_red.png",
+              "backgroundColor": "#f2f3f7"
+            }
+          },
+          {
+            "name": "light_pink",
+            "ios": "./assets/icons/light_pink.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/light_pink.png",
+              "backgroundColor": "#f2f3f7"
+            }
+          },
+          {
+            "name": "light_purple",
+            "ios": "./assets/icons/light_purple.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/light_purple.png",
+              "backgroundColor": "#f2f3f7"
+            }
+          },
+          {
+            "name": "light_blue",
+            "ios": "./assets/icons/light_blue.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/light_blue.png",
+              "backgroundColor": "#f2f3f7"
+            }
+          },
+          {
+            "name": "light_teal",
+            "ios": "./assets/icons/light_teal.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/light_teal.png",
+              "backgroundColor": "#f2f3f7"
+            }
+          },
+          {
+            "name": "light_green",
+            "ios": "./assets/icons/light_green.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/light_green.png",
+              "backgroundColor": "#f2f3f7"
+            }
+          },
+          {
+            "name": "light_gold",
+            "ios": "./assets/icons/light_gold.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/light_gold.png",
+              "backgroundColor": "#f2f3f7"
+            }
+          },
+          {
+            "name": "black_orange",
+            "ios": "./assets/icons/black_orange.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/black_orange.png",
+              "backgroundColor": "#000000"
+            }
+          },
+          {
+            "name": "black_red",
+            "ios": "./assets/icons/black_red.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/black_red.png",
+              "backgroundColor": "#000000"
+            }
+          },
+          {
+            "name": "black_pink",
+            "ios": "./assets/icons/black_pink.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/black_pink.png",
+              "backgroundColor": "#000000"
+            }
+          },
+          {
+            "name": "black_purple",
+            "ios": "./assets/icons/black_purple.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/black_purple.png",
+              "backgroundColor": "#000000"
+            }
+          },
+          {
+            "name": "black_blue",
+            "ios": "./assets/icons/black_blue.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/black_blue.png",
+              "backgroundColor": "#000000"
+            }
+          },
+          {
+            "name": "black_teal",
+            "ios": "./assets/icons/black_teal.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/black_teal.png",
+              "backgroundColor": "#000000"
+            }
+          },
+          {
+            "name": "black_green",
+            "ios": "./assets/icons/black_green.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/black_green.png",
+              "backgroundColor": "#000000"
+            }
+          },
+          {
+            "name": "black_gold",
+            "ios": "./assets/icons/black_gold.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/black_gold.png",
+              "backgroundColor": "#000000"
+            }
+          },
+          {
+            "name": "ocean_own",
+            "ios": "./assets/icons/ocean_own.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/ocean_own.png",
+              "backgroundColor": "#0b1320"
+            }
+          },
+          {
+            "name": "ocean_orange",
+            "ios": "./assets/icons/ocean_orange.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/ocean_orange.png",
+              "backgroundColor": "#0b1320"
+            }
+          },
+          {
+            "name": "ocean_red",
+            "ios": "./assets/icons/ocean_red.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/ocean_red.png",
+              "backgroundColor": "#0b1320"
+            }
+          },
+          {
+            "name": "ocean_pink",
+            "ios": "./assets/icons/ocean_pink.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/ocean_pink.png",
+              "backgroundColor": "#0b1320"
+            }
+          },
+          {
+            "name": "ocean_purple",
+            "ios": "./assets/icons/ocean_purple.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/ocean_purple.png",
+              "backgroundColor": "#0b1320"
+            }
+          },
+          {
+            "name": "ocean_blue",
+            "ios": "./assets/icons/ocean_blue.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/ocean_blue.png",
+              "backgroundColor": "#0b1320"
+            }
+          },
+          {
+            "name": "ocean_teal",
+            "ios": "./assets/icons/ocean_teal.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/ocean_teal.png",
+              "backgroundColor": "#0b1320"
+            }
+          },
+          {
+            "name": "ocean_green",
+            "ios": "./assets/icons/ocean_green.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/ocean_green.png",
+              "backgroundColor": "#0b1320"
+            }
+          },
+          {
+            "name": "ocean_gold",
+            "ios": "./assets/icons/ocean_gold.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/ocean_gold.png",
+              "backgroundColor": "#0b1320"
+            }
+          },
+          {
+            "name": "forest_own",
+            "ios": "./assets/icons/forest_own.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/forest_own.png",
+              "backgroundColor": "#0d1511"
+            }
+          },
+          {
+            "name": "forest_orange",
+            "ios": "./assets/icons/forest_orange.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/forest_orange.png",
+              "backgroundColor": "#0d1511"
+            }
+          },
+          {
+            "name": "forest_red",
+            "ios": "./assets/icons/forest_red.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/forest_red.png",
+              "backgroundColor": "#0d1511"
+            }
+          },
+          {
+            "name": "forest_pink",
+            "ios": "./assets/icons/forest_pink.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/forest_pink.png",
+              "backgroundColor": "#0d1511"
+            }
+          },
+          {
+            "name": "forest_purple",
+            "ios": "./assets/icons/forest_purple.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/forest_purple.png",
+              "backgroundColor": "#0d1511"
+            }
+          },
+          {
+            "name": "forest_blue",
+            "ios": "./assets/icons/forest_blue.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/forest_blue.png",
+              "backgroundColor": "#0d1511"
+            }
+          },
+          {
+            "name": "forest_teal",
+            "ios": "./assets/icons/forest_teal.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/forest_teal.png",
+              "backgroundColor": "#0d1511"
+            }
+          },
+          {
+            "name": "forest_green",
+            "ios": "./assets/icons/forest_green.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/forest_green.png",
+              "backgroundColor": "#0d1511"
+            }
+          },
+          {
+            "name": "forest_gold",
+            "ios": "./assets/icons/forest_gold.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/forest_gold.png",
+              "backgroundColor": "#0d1511"
+            }
+          },
+          {
+            "name": "sakura_own",
+            "ios": "./assets/icons/sakura_own.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/sakura_own.png",
+              "backgroundColor": "#fbf2f5"
+            }
+          },
+          {
+            "name": "sakura_orange",
+            "ios": "./assets/icons/sakura_orange.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/sakura_orange.png",
+              "backgroundColor": "#fbf2f5"
+            }
+          },
+          {
+            "name": "sakura_red",
+            "ios": "./assets/icons/sakura_red.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/sakura_red.png",
+              "backgroundColor": "#fbf2f5"
+            }
+          },
+          {
+            "name": "sakura_pink",
+            "ios": "./assets/icons/sakura_pink.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/sakura_pink.png",
+              "backgroundColor": "#fbf2f5"
+            }
+          },
+          {
+            "name": "sakura_purple",
+            "ios": "./assets/icons/sakura_purple.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/sakura_purple.png",
+              "backgroundColor": "#fbf2f5"
+            }
+          },
+          {
+            "name": "sakura_blue",
+            "ios": "./assets/icons/sakura_blue.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/sakura_blue.png",
+              "backgroundColor": "#fbf2f5"
+            }
+          },
+          {
+            "name": "sakura_teal",
+            "ios": "./assets/icons/sakura_teal.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/sakura_teal.png",
+              "backgroundColor": "#fbf2f5"
+            }
+          },
+          {
+            "name": "sakura_green",
+            "ios": "./assets/icons/sakura_green.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/sakura_green.png",
+              "backgroundColor": "#fbf2f5"
+            }
+          },
+          {
+            "name": "sakura_gold",
+            "ios": "./assets/icons/sakura_gold.png",
+            "android": {
+              "foregroundImage": "./assets/icons/android/sakura_gold.png",
+              "backgroundColor": "#fbf2f5"
+            }
+          }
+        ]
       ]
-    ]
+    ],
+    "icon": "./assets/icon.png"
   }
 }

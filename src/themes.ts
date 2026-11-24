@@ -6,6 +6,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Appearance } from 'react-native';
 import { create } from 'zustand';
+import { syncAppIcon } from './appIcon';
+import { useUnlocks } from './purchases';
 import { colors, setColors } from './theme';
 
 type Palette = Omit<typeof colors, 'onAccent'>;
@@ -86,6 +88,11 @@ export const themeById = (id: string) => THEMES.find((t) => t.id === id) ?? THEM
 interface ThemeState {
   themeId: string;
   accent: string | null;
+  /** The home-screen icon follows the theme (with the Themes unlock); on by default. */
+  matchIcon: boolean;
+  setMatchIcon: (on: boolean) => void;
+  /** Put the home-screen icon in line with the theme, the unlock and matchIcon. */
+  syncIcon: () => void;
   /** Read from storage (the app waits for it before drawing). */
   loaded: boolean;
   /** Bumped on each change: the app redraws with the new colors. */
@@ -101,9 +108,22 @@ function apply(themeId: string, accent: string | null) {
   Appearance.setColorScheme(t.light ? 'light' : 'dark');
 }
 
+const save = (s: { themeId: string; accent: string | null; matchIcon: boolean }) =>
+  AsyncStorage.setItem(KEY, JSON.stringify({ themeId: s.themeId, accent: s.accent, matchIcon: s.matchIcon })).catch(() => {});
+
 export const useTheme = create<ThemeState>()((set, get) => ({
   themeId: 'dark',
   accent: null,
+  matchIcon: true,
+  setMatchIcon: (matchIcon) => {
+    set({ matchIcon });
+    save(get());
+    get().syncIcon();
+  },
+  syncIcon: () => {
+    const { themeId, accent, matchIcon } = get();
+    void syncAppIcon(themeId, accent, matchIcon && useUnlocks.getState().themes);
+  },
   loaded: false,
   version: 0,
   load: async () => {
@@ -111,7 +131,7 @@ export const useTheme = create<ThemeState>()((set, get) => ({
       const saved = JSON.parse((await AsyncStorage.getItem(KEY)) ?? 'null');
       if (saved?.themeId) {
         apply(saved.themeId, saved.accent ?? null);
-        set({ themeId: saved.themeId, accent: saved.accent ?? null });
+        set({ themeId: saved.themeId, accent: saved.accent ?? null, matchIcon: saved.matchIcon ?? true });
       }
     } catch {
       // Unreadable: keep Dark.
@@ -121,6 +141,7 @@ export const useTheme = create<ThemeState>()((set, get) => ({
   setTheme: (themeId, accent) => {
     apply(themeId, accent);
     set({ themeId, accent, version: get().version + 1 });
-    AsyncStorage.setItem(KEY, JSON.stringify({ themeId, accent })).catch(() => {});
+    save(get());
+    get().syncIcon();
   },
 }));
