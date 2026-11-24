@@ -12,8 +12,10 @@
       "appleTeamId": "3Z696LV25U",
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "ArenaBox uses the camera to scan Union Arena cards into your collection."
-      }
+        "NSCameraUsageDescription": "ArenaBox uses the camera to scan Union Arena cards into your collection.",
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "buildNumber": "1"
     },
     "android": {
       "package": "com.arenabox.app",
