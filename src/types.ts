@@ -23,8 +23,6 @@ export interface Card {
   attributes?: Record<string, unknown>;
   /** When marketPrice was last fetched (ms). */
   priceAt?: number;
-  /** 'feed' = from the ArenaBox data service; unset = older tcgapi.dev data (IDs differ). */
-  source?: 'feed';
   /** Fingerprint of the card's artwork, for cards with alt-art siblings (see src/scan/art.ts). */
   art?: string;
 }
@@ -32,21 +30,18 @@ export interface Card {
 /** Copies of one card in one binder. */
 export interface BinderQty {
   qty: number;
-  /** Foil copies counted by early versions; nothing adds to it now (foils are their own printings). */
-  foilQty: number;
   /** When this place first got the card (ms). */
   addedAt: number;
 }
 
 /**
- * One card across the whole collection. qty/foilQty are totals over all
- * binders, kept in sync by the store so code that only cares about "how many
- * do I own" doesn't need to know about binders.
+ * One card across the whole collection. qty is the total over all binders and
+ * decks, kept in sync by the store so code that only cares about "how many do
+ * I own" doesn't need to know about them.
  */
 export interface CollectionEntry {
   cardId: string;
   qty: number;
-  foilQty: number;
   addedAt: number;
   /** Place -> copies there. A place is a binder id, or "deck:<id>" for copies in a deck. */
   binders: Record<string, BinderQty>;

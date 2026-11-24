@@ -14,10 +14,10 @@ A cross-platform (Android + iOS) app for Union Arena players, built with Expo / 
 Every file starts with what it's for, and every function says what it does. A reading order for a review:
 
 1. **`src/types.ts`**: the shapes of the data.
-2. **`src/store/`**: the data and every way to change it. `useStore.ts` (state and actions), `collection.ts` (the arithmetic on copies), `history.ts` (change history and undo), `references.ts` (which cards your data points at).
+2. **`src/store/`**: the data and every way to change it. `useStore.ts` (state and actions), `collection.ts` (the arithmetic on copies), `history.ts` (change history and undo), `references.ts` (which cards your data points at), `upgrade.ts` (data saved by earlier versions).
 3. **`src/deck/`**: deck rules. `rules.ts` (limits), `catalog.ts` (sets, colors, printings, what fits a deck), `copies.ts` (real copies in decks, stand-ins), `validate.ts` (checking a deck), `addCard.ts` (adding a card from any screen).
 4. **`src/filters.ts`** and **`src/lists/missing.ts`**: filters and sorts; the two automatic lists.
-5. **`src/catalog/`**: downloading card data and prices. `migrate.ts` only serves backups from before the data service.
+5. **`src/catalog/`**: downloading card data and prices.
 6. **`src/scan/`**: from a photo to a card. `parse.ts` (numbers and names in text), `fuzzy.ts` (misread text), `identify.ts` (which card), `printings.ts` (which printing), `art.ts` and `cardBox.ts` (comparing artwork).
 7. **`src/iap.ts`** and **`src/purchases.ts`**: in-app purchases and the free limit.
 8. **`src/themes.ts`**, **`src/theme.ts`**, **`src/appIcon.ts`**: colors and the matching app icon. Icons are made by `scripts/make-icons.mjs`.
@@ -80,17 +80,6 @@ npm i -g eas-cli
 eas login
 eas device:create                                          # register your iPhone
 eas build --profile development --platform ios            # install via the link/QR code it prints
-```
-
-## Project layout
-```
-app/(tabs)/        Search, Collection, Scan, Decks, Settings tabs (expo-router)
-app/card/[id].tsx  Card detail and collection counts
-app/deck/          Deck editor and add-cards modal
-src/catalog/       Catalog download from the data service, and the one-time move from old tcgapi.dev card IDs
-src/scan/          OCR text → card number parsing and identification
-src/store/         Persisted state (zustand + AsyncStorage)
-src/deck/          Deck legality rules
 ```
 
 ## Notes

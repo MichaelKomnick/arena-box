@@ -98,6 +98,8 @@ interface ThemeState {
   /** The home-screen icon follows the theme (with the Themes unlock); on by default. */
   matchIcon: boolean;
   setMatchIcon: (on: boolean) => void;
+  /** Whether the theme or accent in use needs the Themes unlock. */
+  usesPaidTheme: () => boolean;
   /** Put the home-screen icon in line with the theme, the unlock and matchIcon. */
   syncIcon: () => void;
   /** Read from storage (the app waits for it before drawing). */
@@ -131,6 +133,7 @@ export const useTheme = create<ThemeState>()((set, get) => ({
     save(get());
     get().syncIcon();
   },
+  usesPaidTheme: () => themeById(get().themeId).paid || get().accent !== null,
   syncIcon: () => {
     const { themeId, accent, matchIcon } = get();
     void syncAppIcon(themeId, accent, matchIcon && useUnlocks.getState().themes);

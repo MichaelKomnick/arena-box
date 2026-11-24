@@ -43,8 +43,13 @@ export default function RootLayout() {
   // The saved theme is read before the first screen is drawn, so the app opens in its colors.
   const { loaded, version, themeId } = useTheme();
   useEffect(() => void useTheme.getState().load(), []);
-  // Store prices and purchases (Unlimited, Themes).
-  useEffect(() => void connect(), []);
+  // Store prices and purchases (Unlimited, Themes), again when the app comes back to the front (a
+  // refund, or a code redeemed in the App Store).
+  useEffect(() => {
+    void connect();
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && void connect());
+    return () => sub.remove();
+  }, []);
   // Buying, restoring or losing the Themes unlock puts the home-screen icon in line with the theme.
   useEffect(() => useUnlocks.subscribe((s, prev) => s.themes !== prev.themes && useTheme.getState().syncIcon()), []);
   // A theme change redraws everything (key below), which can land on the first tab: go back to

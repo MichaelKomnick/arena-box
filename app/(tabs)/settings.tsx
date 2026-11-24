@@ -33,7 +33,7 @@ export default function SettingsScreen() {
     const ids = referencedCardIds({ collection, decks, lists });
     const cards = Object.fromEntries([...ids].filter((id) => cardCache[id]).map((id) => [id, cardCache[id]]));
     const path = `${FileSystem.cacheDirectory}arenabox-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    await FileSystem.writeAsStringAsync(path, JSON.stringify({ version: 3, collection, binders, decks, lists, cardCache: cards }));
+    await FileSystem.writeAsStringAsync(path, JSON.stringify({ version: 4, collection, binders, decks, lists, cardCache: cards }));
     await Sharing.shareAsync(path, { mimeType: 'application/json' });
   }
 
@@ -43,7 +43,7 @@ export default function SettingsScreen() {
     if (res.canceled) return;
     try {
       importData(await FileSystem.readAsStringAsync(res.assets[0].uri));
-      void syncCatalog(true); // moves an older backup's cards to the current card IDs
+      void syncCatalog(true); // fresh data and prices for the cards it brought
       showMenu('Imported', 'Collection, binders, decks and lists restored from backup.');
     } catch (e) {
       showMenu('Import failed', e instanceof Error ? e.message : String(e));

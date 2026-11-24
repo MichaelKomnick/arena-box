@@ -4,14 +4,19 @@
  * nobody is charged there.
  *
  * The flow:
- * 1. connect() (when the app opens) connects to the store, listens for purchases and loads prices.
+ * 1. connect() (when the app opens or comes back to the front) connects to the store, listens for
+ *    purchases, loads prices, and checks what's bought (checkPurchases).
  * 2. offerUnlock() shows what an unlock does and its price; buy() starts Apple's purchase sheet.
- * 3. When Apple confirms, purchaseUpdatedListener turns the unlock on (src/purchases.ts saves it)
- *    and finishes the transaction. Unfinished ones are sent again the next time the app opens.
- * 4. restorePurchases() asks Apple what this Apple ID already bought (new phone, reinstall).
+ * 3. A purchase, a refund, or a code redeemed in the App Store all arrive as "purchase updated".
+ *    Whichever it was, the app finishes it and checks again what's bought.
+ * 4. restorePurchases() has Apple refresh this Apple ID's purchases first (new phone, reinstall).
  *
- * There's no server checking receipts: the unlock is a saved setting. That's enough for two small
- * one-time purchases; a person determined to edit the app's saved data could turn it on.
+ * checkPurchases is the only place unlocks turn on or off: bought -> on, refunded -> off, no answer
+ * (offline, signed out of the App Store) -> left as it is, so nobody loses what they paid for to a
+ * bad connection.
+ *
+ * There's no server checking receipts; StoreKit 2 verifies Apple's signature on the phone. A person
+ * determined to edit the app's saved data could still turn an unlock on, until the next check.
  */
 import { Platform } from 'react-native';
 import * as RNIap from 'react-native-iap';
@@ -20,6 +25,7 @@ import { showMenu } from './components/AppMenu';
 import { log, logWarn } from './log';
 import { FREE_LIMIT, Unlock, useUnlocks } from './purchases';
 import { DEFAULT_BINDER_ID, useStore } from './store/useStore';
+import { useTheme } from './themes';
 
 /** Each unlock's product ID in App Store Connect (they can't be changed there once made). */
 const PRODUCT_IDS: Record<Unlock, string> = {
@@ -40,10 +46,19 @@ const UNLOCK_INFO: Record<Unlock, string> = {
   themes: 'Unlock the Black, Ocean, Forest and Sakura themes and every accent color with a one-time purchase. Dark and Light stay free.',
 };
 
+/** What happens when an unlock is refunded. */
+const REFUND_INFO: Record<Unlock, string> = {
+  unlimited: `Unlimited was refunded, so the free limit of ${FREE_LIMIT} is back. Everything you made stays.`,
+  themes: 'Themes was refunded, so only Dark and Light are available.',
+};
+
 /** Store prices, as Apple shows them for the buyer's country ("$1.99"); missing until loaded. */
 export const useProducts = create<{ prices: Partial<Record<Unlock, string>> }>(() => ({ prices: {} }));
 /** An unlock's price, if the store has been reached. */
 const priceOf = (unlock: Unlock) => useProducts.getState().prices[unlock];
+
+// StoreKit 2 (iOS 15+): the only one that says whether a purchase was refunded. Android ignores this.
+if (Platform.OS === 'ios') RNIap.setup({ storekitMode: 'STOREKIT2_MODE' });
 
 /** Purchases and failures are listened for once, however often we connect. */
 let listening = false;
@@ -53,24 +68,65 @@ function listen() {
   if (listening) return;
   listening = true;
   RNIap.purchaseUpdatedListener(async (purchase) => {
-    const unlock = unlockFor(purchase.productId);
-    if (!unlock) return;
-    useUnlocks.getState().setUnlocked({ [unlock]: true });
-    log('iap', 'unlocked', unlock);
+    log('iap', 'update for', purchase.productId);
     try {
-      // Tells Apple it was delivered; otherwise Apple keeps sending it.
+      // Tells Apple it was dealt with; otherwise Apple keeps sending it.
       await RNIap.finishTransaction({ purchase, isConsumable: false });
     } catch (e) {
       logWarn('iap', 'finishTransaction failed', e);
     }
+    // Not simply unlocked: a refund arrives as an update too.
+    await checkPurchases();
   });
   // Only logged: the same failure also reaches buy(), which tells the person.
   RNIap.purchaseErrorListener((e) => logWarn('iap', 'purchase error', e.code, e.message));
 }
 
+/** What the store says about an unlock: undefined when it has no answer. */
+async function storeSays(unlock: Unlock): Promise<'bought' | 'refunded' | undefined> {
+  try {
+    if (Platform.OS === 'ios') {
+      const latest = await RNIap.IapIosSk2.latestTransaction(PRODUCT_IDS[unlock]);
+      return latest.revocationDate ? 'refunded' : 'bought';
+    }
+    // Google Play lists what's owned now; a refunded purchase isn't in it any more.
+    const owned = await RNIap.getAvailablePurchases();
+    return owned.some((p) => p.productId === PRODUCT_IDS[unlock]) ? 'bought' : undefined;
+  } catch {
+    return undefined; // never bought, offline, or signed out of the store
+  }
+}
+
+/** Bring the unlocks in line with the store (see the top of the file). Returns which are bought. */
+async function checkPurchases(): Promise<Unlock[]> {
+  // The saved unlocks must be loaded first, or loading them would overwrite what we set here.
+  if (!useUnlocks.persist.hasHydrated()) await new Promise<void>((done) => useUnlocks.persist.onFinishHydration(() => done()));
+  const bought: Unlock[] = [];
+  const refunded: Unlock[] = [];
+  for (const unlock of Object.keys(PRODUCT_IDS) as Unlock[]) {
+    const answer = await storeSays(unlock);
+    const on = useUnlocks.getState()[unlock];
+    if (answer === 'bought') {
+      bought.push(unlock);
+      if (!on) log('iap', 'unlocked', unlock);
+      if (!on) useUnlocks.getState().setUnlocked({ [unlock]: true });
+    } else if (answer === 'refunded' && on) {
+      refunded.push(unlock);
+      log('iap', 'locked after a refund', unlock);
+      useUnlocks.getState().setUnlocked({ [unlock]: false });
+    }
+  }
+  // A paid theme can't stay without the Themes unlock.
+  const { loaded, usesPaidTheme, setTheme } = useTheme.getState();
+  if (loaded && usesPaidTheme() && !useUnlocks.getState().themes) setTheme('dark', null);
+  // After a theme change has redrawn the app, which would take a menu off screen.
+  if (refunded.length) setTimeout(() => showMenu('Purchase Refunded', refunded.map((u) => REFUND_INFO[u]).join('\n\n')), 800);
+  return bought;
+}
+
 /**
- * Connect to the store and load prices. Called when the app opens, and again before buying when
- * that didn't work (the phone was offline).
+ * Connect to the store, load prices and check what's bought. Called when the app opens or comes
+ * back to the front, and before buying when that didn't work (the phone was offline).
  */
 export async function connect() {
   try {
@@ -84,36 +140,40 @@ export async function connect() {
     }
     useProducts.setState({ prices });
     log('iap', 'products', Object.keys(prices).join(', ') || 'none found');
+    await checkPurchases();
   } catch (e) {
     logWarn('iap', 'store unavailable', e);
   }
 }
 
-/** Start a purchase (Apple's sheet). The unlock itself happens in purchaseUpdatedListener. */
+/** Start a purchase (Apple's sheet). The unlock itself happens in checkPurchases, once it goes through. */
 async function buy(unlock: Unlock) {
   const sku = PRODUCT_IDS[unlock];
   log('iap', 'buy', unlock);
   try {
     if (!priceOf(unlock)) await connect();
+    if (useUnlocks.getState()[unlock]) return; // connecting found it's already bought
     if (!priceOf(unlock)) throw new Error('The App Store is not available right now. Please try again later.');
     await RNIap.requestPurchase(Platform.OS === 'android' ? { skus: [sku] } : { sku, andDangerouslyFinishTransactionAutomaticallyIOS: false });
   } catch (e: any) {
     if (e?.code === RNIap.ErrorCode.E_USER_CANCELLED) return;
+    // Ask To Buy: a parent has to approve; it unlocks by itself when they do.
+    if (e?.code === RNIap.ErrorCode.E_DEFERRED_PAYMENT) return showMenu('Waiting For Approval', 'It unlocks as soon as the purchase is approved.');
     showMenu("Purchase Didn't Go Through", e?.message ?? String(e));
   }
 }
 
-/** Restore Purchases: ask Apple which unlocks this Apple ID has bought (new phone, reinstall). */
+/** Restore Purchases: have Apple refresh this Apple ID's purchases (it may ask to sign in), then check them. */
 export async function restorePurchases() {
   log('iap', 'restore');
   try {
-    await RNIap.initConnection();
-    const purchases = await RNIap.getAvailablePurchases();
-    const found = [...new Set(purchases.map((p) => unlockFor(p.productId)).filter((u): u is Unlock => !!u))];
-    if (!found.length) return showMenu('Nothing To Restore', 'No ArenaBox purchases were found for this Apple ID.');
-    useUnlocks.getState().setUnlocked(Object.fromEntries(found.map((u) => [u, true])));
-    showMenu('Purchases Restored', `Unlocked: ${found.map((u) => UNLOCK_NAMES[u]).join(' and ')}.`);
+    if (Platform.OS === 'ios') await RNIap.IapIosSk2.sync();
+    await connect();
+    const bought = await checkPurchases();
+    if (bought.length) showMenu('Purchases Restored', `Unlocked: ${bought.map((u) => UNLOCK_NAMES[u]).join(' and ')}.`);
+    else showMenu('Nothing To Restore', 'No ArenaBox purchases were found for this Apple ID.');
   } catch (e: any) {
+    if (e?.code === RNIap.ErrorCode.E_USER_CANCELLED) return;
     showMenu("Couldn't Restore Purchases", e?.message ?? String(e));
   }
 }

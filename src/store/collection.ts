@@ -5,17 +5,14 @@
  * or a deck ("deck:<id>", see deck/copies.ts). Everything here is a pure function: it returns new
  * objects and never changes the ones it was given, so React and the change history can tell what
  * changed by comparing references.
- *
- * foilQty: copies counted as foil by early versions of the app. Foils are separate printings now,
- * so nothing adds to it any more; it's still counted so those copies aren't lost.
  */
 import type { BinderQty, CollectionEntry } from '../types';
 
 /** Everything you own: card id -> where its copies are. */
 export type Collection = Record<string, CollectionEntry>;
 
-/** Copies in one place, foil or not. */
-export const copies = (q: Pick<BinderQty, 'qty' | 'foilQty'> | undefined) => (q ? q.qty + q.foilQty : 0);
+/** Copies in one place, or of one card in all places (0 when there's nothing there). */
+export const copies = (q: { qty: number } | undefined) => q?.qty ?? 0;
 
 /** Copies of a card you own anywhere (binders and decks). */
 export const ownedCount = (collection: Collection, cardId: string) => copies(collection[cardId]);
@@ -25,7 +22,7 @@ export const sumCounts = (counts: Record<string, number> | undefined) => Object.
 
 /** Two piles in the same place as one. The place keeps the date it first got the card. */
 export const mergeQty = (existing: BinderQty | undefined, added: BinderQty): BinderQty =>
-  existing ? { qty: existing.qty + added.qty, foilQty: existing.foilQty + added.foilQty, addedAt: existing.addedAt } : added;
+  existing ? { qty: existing.qty + added.qty, addedAt: existing.addedAt } : added;
 
 /**
  * Build a card's entry from its places: empty places are dropped and the totals recomputed.
@@ -34,14 +31,12 @@ export const mergeQty = (existing: BinderQty | undefined, added: BinderQty): Bin
 export function makeEntry(cardId: string, places: Record<string, BinderQty>, addedAt: number): CollectionEntry | null {
   const binders: Record<string, BinderQty> = {};
   let qty = 0;
-  let foilQty = 0;
   for (const [id, q] of Object.entries(places)) {
-    if (copies(q) <= 0) continue;
+    if (q.qty <= 0) continue;
     binders[id] = q;
     qty += q.qty;
-    foilQty += q.foilQty;
   }
-  return qty + foilQty > 0 ? { cardId, qty, foilQty, addedAt, binders } : null;
+  return qty > 0 ? { cardId, qty, addedAt, binders } : null;
 }
 
 /** The collection with one card's places replaced (or the card removed, when they're all empty). */
@@ -68,22 +63,19 @@ export function emptyPlace(collection: Collection, cardId: string, from: string,
 }
 
 /**
- * Move n copies of a card from one place to another: regular copies first, then old foil ones.
+ * Move n copies of a card from one place to another.
  * from null adds new copies; to null removes them. Returns the new collection and how many
  * copies actually moved (fewer than n when the place doesn't have that many).
  */
 export function moveCopies(collection: Collection, cardId: string, from: string | null, to: string | null, n: number, now: number): { collection: Collection; moved: number } {
   const places = { ...collection[cardId]?.binders };
   let moved = n;
-  let foil = 0;
   if (from) {
     const src = places[from];
     moved = Math.min(n, copies(src));
     if (!src || moved <= 0) return { collection, moved: 0 };
-    const regular = Math.min(moved, src.qty);
-    foil = moved - regular;
-    places[from] = { ...src, qty: src.qty - regular, foilQty: src.foilQty - foil };
+    places[from] = { ...src, qty: src.qty - moved };
   }
-  if (to && moved > 0) places[to] = mergeQty(places[to], { qty: moved - foil, foilQty: foil, addedAt: now });
+  if (to && moved > 0) places[to] = mergeQty(places[to], { qty: moved, addedAt: now });
   return { collection: withPlaces(collection, cardId, places, now), moved };
 }
