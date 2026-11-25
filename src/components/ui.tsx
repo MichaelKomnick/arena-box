@@ -5,10 +5,10 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, TextInputProps, useWindowDimensions, View, ViewStyle } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, DimensionValue, Pressable, StyleSheet, Switch, Text, TextInput, TextInputProps, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { COLOR_SWATCH } from '../deck/catalog';
-import { listName, numberAndRarity } from '../scan/printings';
+import { holoLook, listName, numberAndRarity } from '../scan/printings';
 import { useStore } from '../store/useStore';
 import { plural, tidyText } from '../textFormat';
 import { colors, formatPrice, themed, withAlpha } from '../theme';
@@ -148,6 +148,21 @@ export function Segmented<K extends string>({ options, value, onChange }: { opti
   );
 }
 
+/** A setting with a switch: what it's called, what it does, and (children) anything more to say under that. */
+export function SwitchRow({ title, note, value, onChange, children }: { title: string; note: string; value: boolean; onChange: (on: boolean) => void; children?: React.ReactNode }) {
+  return (
+    <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[styles.text, { fontWeight: '600' }]}>{title}</Text>
+        <Text style={styles.muted}>{note}</Text>
+        {children}
+      </View>
+      {/* The margin: since iOS 26 a switch is drawn wider than the space React Native gives it. */}
+      <Switch value={value} onValueChange={onChange} trackColor={{ true: colors.accent }} accessibilityLabel={title} style={{ marginRight: 10 }} />
+    </View>
+  );
+}
+
 /** Pill-shaped toggle used for tabs, sorts and filters (accent when active). disabled: darker and crossed out (e.g. a filter option that would leave no cards). */
 export function Chip({ label, active, onPress, disabled }: { label: string; active: boolean; onPress: () => void; disabled?: boolean }) {
   return (
@@ -194,26 +209,77 @@ export function Stepper({ value, onChange, label }: { value: number; onChange: (
   );
 }
 
+/** The holographic overlays (made by scripts/make-holo.mjs). */
+const HOLO = { holo: require('../../assets/holo.png'), gold: require('../../assets/holo-gold.png') };
+
+/** A band of light crossing a holographic card every few seconds (not with Reduce Motion on). */
+function HoloShine() {
+  const [width, setWidth] = useState(0);
+  const x = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!width) return;
+    let loop: Animated.CompositeAnimation | undefined;
+    let gone = false;
+    AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (reduce || gone) return;
+      // Moved by the system, not by JavaScript, so a screen full of them stays smooth.
+      loop = Animated.loop(Animated.sequence([Animated.timing(x, { toValue: 1, duration: 1800, useNativeDriver: true }), Animated.delay(1600)]));
+      loop.start();
+    });
+    return () => {
+      gone = true;
+      loop?.stop();
+    };
+  }, [width, x]);
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {width ? (
+        <Animated.View
+          style={{
+            position: 'absolute',
+            top: '-20%',
+            bottom: '-20%',
+            width: width * 0.22,
+            backgroundColor: 'rgba(255,255,255,0.16)',
+            transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [-width * 0.7, width * 1.4] }) }, { rotate: '18deg' }],
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
 /**
  * A card picture (no tap action of its own: tapping it does what tapping its row or tile does).
  * If the picture can't load (offline, never cached), the card's name and key details show in its
- * place. large: TCGplayer's high-resolution image instead of 200 px.
+ * place. Foils and box toppers get a holographic effect. width: points, or '100%' to fill the space it's in. large: TCGplayer's high-resolution
+ * image instead of 200 px.
  */
-export function CardImage({ card, width, large }: { card?: Card; width: number; large?: boolean }) {
+export function CardImage({ card, width, large }: { card?: Card; width: number | '100%'; large?: boolean }) {
   const [failed, setFailed] = useState(false);
-  const height = width * 1.4;
+  const size: { width: DimensionValue; aspectRatio?: number; height?: number } = width === '100%' ? { width, aspectRatio: 1 / 1.4 } : { width, height: width * 1.4 };
+  const small = width !== '100%' && width < 70;
   if (!card?.imageUrl || failed) {
     const a = (card?.attributes ?? {}) as Record<string, unknown>;
     return (
       // At least the picture's height; taller when the name needs it (text is never cut off).
-      <View style={[styles.placeholder, { width, minHeight: height }]}>
-        <Text style={[styles.muted, { color: colors.text, fontWeight: '700', fontSize: width < 70 ? 9 : 11 }]}>{card?.name ?? '?'}</Text>
-        {width >= 70 && a.energy != null ? <Text style={[styles.muted, { fontSize: 10 }]}>Cost {String(a.energy)}{a.bp != null ? ` · ${a.bp} BP` : ''}</Text> : null}
+      <View style={[styles.placeholder, { ...size, height: undefined, minHeight: size.height }]}>
+        <Text style={[styles.muted, { color: colors.text, fontWeight: '700', fontSize: small ? 9 : 11 }]}>{card?.name ?? '?'}</Text>
+        {!small && a.energy != null ? <Text style={[styles.muted, { fontSize: 10 }]}>Cost {String(a.energy)}{a.bp != null ? ` · ${a.bp} BP` : ''}</Text> : null}
       </View>
     );
   }
   const uri = large ? card.imageUrl.replace('_200w', '_in_1000x1000') : card.imageUrl;
-  return <Image source={uri} style={{ width, height, borderRadius: 6 }} contentFit="cover" transition={150} onError={() => setFailed(true)} />;
+  const image = <Image source={uri} style={{ ...size, borderRadius: 6 }} contentFit="cover" transition={150} onError={() => setFailed(true)} />;
+  const holo = holoLook(card);
+  if (!holo) return image;
+  return (
+    <View style={{ width: size.width, borderRadius: 6, overflow: 'hidden' }}>
+      {image}
+      <Image source={HOLO[holo]} style={StyleSheet.absoluteFill} contentFit="fill" pointerEvents="none" />
+      <HoloShine />
+    </View>
+  );
 }
 
 /** "FMA-1-099 C · $1.23": number, rarity and TCGplayer Market Price, on every card in a list. */
@@ -234,7 +300,17 @@ const ROW_IMAGE_WIDTH = 84;
 const GRID_PAD = 16;
 const GRID_GAP = 12;
 
-/** How card lists show cards: rows with text, or big pictures two per row. */
+/** Cards per row in Grid when it's set to Auto: as many as fit at about this width, at least two. */
+const GRID_AUTO_WIDTH = 165;
+/** The narrowest a card may be in Grid: just room for its − count + buttons. */
+const GRID_MIN_WIDTH = 104;
+/** The most cards per row, however wide the screen. */
+const GRID_MAX_COLUMNS = 8;
+
+/** How many cards at least this wide fit in a row. */
+const fitting = (rowWidth: number, cardWidth: number) => Math.min(GRID_MAX_COLUMNS, Math.max(2, Math.floor((rowWidth - 2 * GRID_PAD + GRID_GAP) / (cardWidth + GRID_GAP))));
+
+/** How card lists show cards: rows with text, or big pictures several per row. */
 type CardLayout = 'list' | 'grid';
 /** The layout every card list uses (switched with LayoutToggle, remembered). */
 export const useCardLayout = (): CardLayout => useStore((s) => s.cardLayout) ?? 'list';
@@ -260,16 +336,35 @@ export function LayoutToggle() {
   );
 }
 
-/** A list's items as rows: one card per row in List, two in Grid. Use with CardRowGroup. */
-export function cardRows<T>(items: T[], layout: CardLayout): T[][] {
-  if (layout === 'list') return items.map((x) => [x]);
+/** Grid's cards per row: what Auto picks for this screen, and the most that fit (Settings offers up to that). */
+export function useGridChoices() {
+  const { width } = useWindowDimensions();
+  return { auto: fitting(width, GRID_AUTO_WIDTH), max: fitting(width, GRID_MIN_WIDTH) };
+}
+
+/**
+ * Cards per row in the layout in use: one in List; in Grid, the number chosen in Settings (as many
+ * of them as fit), or Auto. width: the list's width, when it isn't as wide as the screen (sheets
+ * on an iPad).
+ */
+export function useCardColumns(width?: number): number {
+  const layout = useCardLayout();
+  const chosen = useStore((s) => s.gridColumns);
+  const { width: screen } = useWindowDimensions();
+  const w = width || screen;
+  if (layout === 'list') return 1;
+  return chosen ? Math.min(chosen, fitting(w, GRID_MIN_WIDTH)) : fitting(w, GRID_AUTO_WIDTH);
+}
+
+/** A list's items as rows of this many (from useCardColumns). Draw each with CardRowGroup. */
+export function cardRows<T>(items: T[], columns: number): T[][] {
   const rows: T[][] = [];
-  for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
+  for (let i = 0; i < items.length; i += columns) rows.push(items.slice(i, i + columns));
   return rows;
 }
 
-/** One row from cardRows: the card itself in List, two cards side by side in Grid. */
-export function CardRowGroup<T>({ items, render }: { items: T[]; render: (item: T) => React.ReactNode }) {
+/** One row from cardRows: the card itself in List, cards side by side in Grid (a last row that isn't full keeps their size). */
+export function CardRowGroup<T>({ items, columns, render }: { items: T[]; columns: number; render: (item: T) => React.ReactNode }) {
   const layout = useCardLayout();
   if (layout === 'list') return <>{items.map((x, i) => <React.Fragment key={i}>{render(x)}</React.Fragment>)}</>;
   return (
@@ -279,7 +374,9 @@ export function CardRowGroup<T>({ items, render }: { items: T[]; render: (item: 
           {render(x)}
         </View>
       ))}
-      {items.length === 1 ? <View style={{ flex: 1 }} /> : null}
+      {Array.from({ length: columns - items.length }, (_, i) => (
+        <View key={`empty${i}`} style={{ flex: 1 }} />
+      ))}
     </View>
   );
 }
@@ -289,7 +386,7 @@ export function CardRowGroup<T>({ items, render }: { items: T[]; render: (item: 
  * all look alike):
  * - List: small picture on the left; name, "FMA-1-099 C · $1.23", alternate printings, Effect
  *   and Trigger text, the list's lines (detail), then the list's controls (right).
- * - Grid: the picture big (two per row, see CardRowGroup), then exactly the same except the
+ * - Grid: the picture big (several per row, see CardRowGroup), then exactly the same except the
  *   Effect and Trigger text. Both layouts always offer the same info and actions.
  *
  * left: a selection check or color bar (before the text in List, over the picture's edge in Grid).
@@ -322,15 +419,13 @@ export function CardRow({
   selected?: boolean;
 }) {
   const layout = useCardLayout();
-  const { width } = useWindowDimensions();
   const pressStyle = ({ pressed }: { pressed: boolean }) => [selected && { backgroundColor: withAlpha(colors.accent, 0.12) }, pressed && { backgroundColor: colors.surface2 }];
 
   if (layout === 'grid') {
-    const imageWidth = Math.floor((width - 2 * GRID_PAD - GRID_GAP) / 2);
     return (
       <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={350} style={(st) => [{ borderRadius: 8, paddingBottom: 4 }, pressStyle(st)]}>
         <View>
-          <CardImage card={card} width={imageWidth} large />
+          <CardImage card={card} width="100%" large />
           {left ? <View style={styles.gridLeft}>{left}</View> : null}
           {badge ? (
             <View style={[styles.badge, styles.gridBadge]}>
@@ -416,7 +511,7 @@ export const styles = themed(() => StyleSheet.create({
   placeholder: { backgroundColor: colors.surface2, borderRadius: 6, alignItems: 'center', padding: 4, gap: 2 },
   badge: { backgroundColor: colors.accent, borderRadius: 12, minWidth: 28, paddingHorizontal: 8, paddingVertical: 3, alignItems: 'center', marginLeft: 8 },
   badgeTxt: { color: colors.onAccent, fontWeight: '800', fontSize: 13 },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   stepBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface2, alignItems: 'center', justifyContent: 'center' },
   stepTxt: { color: colors.text, fontSize: 20, fontWeight: '700' },
   stepVal: { color: colors.text, fontSize: 17, fontWeight: '700', minWidth: 24, textAlign: 'center' },

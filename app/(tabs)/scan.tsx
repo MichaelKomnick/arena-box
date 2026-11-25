@@ -18,7 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { catalogComplete } from '../../src/catalog/sync';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { CardEditor, ScanEdit, ScannedCardsButton, ScannedRow, ScanReview } from '../../src/components/ScanReview';
-import { Button, CardImage, CardRowGroup, cardRows, LayoutToggle, SheetHeader, styles as ui, useCardLayout } from '../../src/components/ui';
+import { Button, CardImage, CardRowGroup, cardRows, LayoutToggle, SheetHeader, styles as ui, useCardColumns } from '../../src/components/ui';
 import { log, logError } from '../../src/log';
 import { Crop, hasDifferentArt, matchArt } from '../../src/scan/art';
 import { CARD_RATIO } from '../../src/scan/cardBox';
@@ -34,6 +34,8 @@ import type { Card, Doubt } from '../../src/types';
 const SCAN_INTERVAL_MS = 1200;
 /** Photo size: full 12 MP photos every scan stall the preview; 1080p is plenty to read the card number. */
 const SCAN_PICTURE_SIZE = '1920x1080';
+/** The card outline is never wider than this, so it isn't huge on an iPad (phones are narrower anyway). */
+const MAX_GUIDE_WIDTH = 400;
 /** What the card outline shows: its color says what the scanner is doing right now. */
 type GuideKind = 'idle' | 'reading' | 'found' | 'pick';
 /** Read when drawn (not when the file loads), so they follow the theme. */
@@ -130,7 +132,8 @@ export default function ScanScreen() {
   const catalogReady = catalogComplete();
   const logScan = useStore((s) => s.logScan);
   const [scanning, setScanning] = useState(true);
-  const layout = useCardLayout();
+  const [listWidth, setListWidth] = useState<number>();
+  const columns = useCardColumns(listWidth); // the Scanned Cards sheet is narrower than the screen on an iPad
   const [status, setStatus] = useState(START_STATUS);
   const [pending, setPending] = useState<ScanResult | null>(null);
   const [session, setSession] = useState<Scanned[]>([]);
@@ -181,7 +184,7 @@ export default function ScanScreen() {
   const guideSize = guideArea
     ? (() => {
         // Leave room under the outline for its status label.
-        const width = Math.min(guideArea.width * 0.72, (guideArea.height - 80) * CARD_RATIO);
+        const width = Math.min(guideArea.width * 0.72, (guideArea.height - 80) * CARD_RATIO, MAX_GUIDE_WIDTH);
         return width > 40 ? { width, height: width / CARD_RATIO } : null;
       })()
     : null;
@@ -624,10 +627,11 @@ export default function ScanScreen() {
             {plural(sessionCount, 'card')} · {marketValueText(sessionValue)} · added to your collection as you scanned. This list clears when you leave the Scan tab; past scans are in History.
           </Text>
           <FlatList
-            data={cardRows(session, layout)}
+            data={cardRows(session, columns)}
             // Rows have no id of their own, and one card can have several: their place in the list is the key.
             keyExtractor={(_, i) => String(i)}
-            renderItem={({ item: row }) => <CardRowGroup items={row} render={renderSessionRow} />}
+            renderItem={({ item: row }) => <CardRowGroup columns={columns} items={row} render={renderSessionRow} />}
+            onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
             style={{ marginHorizontal: -16 }} // cards span the sheet's full width, like other lists
             ListEmptyComponent={<Text style={ui.empty}>Nothing scanned yet this time.</Text>}
           />

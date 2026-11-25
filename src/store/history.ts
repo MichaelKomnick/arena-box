@@ -209,6 +209,7 @@ function placesPhrase(ids: string[], names: Names, kind: 'binder' | 'deck') {
 /** A plain description of a change, e.g. "Moved 12 cards from Unsorted to Re:Zero Box". */
 export function describe(action: string, c: Changes, names: Names): string {
   if (action === 'import') return 'Restored a backup';
+  if (action === 'sync') return 'Synced from iCloud';
 
   // Binders and decks created, deleted or renamed: say that first.
   const bc = c.binders[0];

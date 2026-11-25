@@ -1,10 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
-import { sheetBottom } from './AppMenu';
+import { cloudAvailable } from '../cloud/icloud';
+import { AppMenuHost, sheetBottom } from './AppMenu';
+import { CloudSwitch } from './SettingsExtras';
 import { Button, styles } from './ui';
 
 /** One page of the tour. */
@@ -12,6 +14,8 @@ interface Page {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   points: string[];
+  /** Something to set right there, under the points. */
+  extra?: React.ReactNode;
 }
 
 /** What the app does, one page per part. Keep it short: it's a quick tour, not a manual. */
@@ -31,7 +35,7 @@ const PAGES: Page[] = [
     points: [
       'Hold a card inside the frame on the Scan tab. ArenaBox reads its number and name.',
       'Some cards come in look-alike printings (★). When it isn\'t sure which one you have, it asks, with its best guess first.',
-      'Auto-Add on puts scans straight into the binder shown at the top. Off, they wait in Scanned Cards for you to check first.',
+      'Scans wait in Scanned Cards for you to check and add to a binder. Turn Auto-Add on to put them straight into the binder shown at the top.',
     ],
   },
   {
@@ -66,9 +70,23 @@ const PAGES: Page[] = [
     title: 'Undo Anything',
     points: [
       'The clock button opens History: every change to your cards, binders and decks, and you can undo any of them.',
-      'Settings has backups (Export and Import), the theme, and Report A Bug if something goes wrong.',
+      'Settings has the theme, how many cards Grid shows per row, and Report A Bug if something goes wrong.',
     ],
   },
+  ...(cloudAvailable
+    ? [
+        {
+          icon: 'cloud-outline' as const,
+          title: 'Back Up And Sync',
+          points: [
+            'Turn on iCloud Backup and your collection, binders, decks and lists are safe if your phone is lost or broken.',
+            'With it on, your iPhone and iPad stay the same: change something on one and it shows up on the other.',
+            'You can turn it on or off in Settings whenever you like. You can also save a backup file yourself there, with Export.',
+          ],
+          extra: <CloudSwitch />,
+        },
+      ]
+    : []),
 ];
 
 /**
@@ -88,6 +106,14 @@ export function Tutorial() {
   const list = useRef<FlatList<Page>>(null);
   const visible = hydrated && (open || !seen);
   const last = page === PAGES.length - 1;
+
+  // The screen was rotated or resized: put the same page back in view (pages changed width).
+  const lastWidth = useRef(width);
+  useEffect(() => {
+    if (lastWidth.current === width) return;
+    lastWidth.current = width;
+    list.current?.scrollToIndex({ index: page, animated: false });
+  }, [width, page]);
 
   /** Scroll to a page. */
   const go = (i: number) => {
@@ -119,7 +145,8 @@ export function Tutorial() {
           getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
           onMomentumScrollEnd={(e) => setPage(Math.round(e.nativeEvent.contentOffset.x / width))}
           renderItem={({ item }) => (
-            <View style={{ width, paddingHorizontal: 28, paddingTop: 24, gap: 18 }}>
+            // Scrolls if it doesn't fit (large text, small screens).
+            <ScrollView style={{ width }} contentContainerStyle={{ paddingHorizontal: 28, paddingVertical: 24, gap: 18 }}>
               <View style={{ alignItems: 'center', gap: 14 }}>
                 <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
                   <Ionicons name={item.icon} size={42} color={colors.accent} />
@@ -134,7 +161,8 @@ export function Tutorial() {
                   <Text style={[styles.text, { flex: 1, lineHeight: 22 }]}>{p}</Text>
                 </View>
               ))}
-            </View>
+              {item.extra}
+            </ScrollView>
           )}
         />
         {/* Page dots and the next / done button. */}
@@ -149,6 +177,8 @@ export function Tutorial() {
           <Button title={last ? 'Done' : 'Next'} onPress={() => (last ? done() : go(page + 1))} />
         </View>
       </View>
+      {/* Questions about iCloud Backup appear here, over the tour. */}
+      {visible ? <AppMenuHost /> : null}
     </Modal>
   );
 }

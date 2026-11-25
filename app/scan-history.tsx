@@ -3,7 +3,7 @@ import React, { useMemo } from 'react';
 import { SectionList, Text, View } from 'react-native';
 import { openCard } from '../src/cardSequence';
 import { showMenu } from '../src/components/AppMenu';
-import { CardRow, CardRowGroup, cardRows, DayHeader, HeaderButton, LayoutToggle, styles, useCardLayout } from '../src/components/ui';
+import { CardRow, CardRowGroup, cardRows, DayHeader, HeaderButton, LayoutToggle, styles, useCardColumns } from '../src/components/ui';
 import { useStore } from '../src/store/useStore';
 import { plural } from '../src/textFormat';
 import { colors } from '../src/theme';
@@ -16,11 +16,11 @@ export default function ScanHistoryScreen() {
   const binders = useStore((s) => s.binders);
   const clearScanHistory = useStore((s) => s.clearScanHistory);
 
-  const layout = useCardLayout();
+  const columns = useCardColumns();
   // Scans of cards still in the catalog, in the order shown: a card's page swipes through these.
   const shownScans = useMemo(() => history.filter((e) => cardCache[e.cardId]), [history, cardCache]);
-  // By day, in the chosen layout (two per row in Grid).
-  const sections = useMemo(() => byDay(shownScans).map((sec) => ({ ...sec, data: cardRows(sec.data, layout) })), [shownScans, layout]);
+  // By day, in the chosen layout (several per row in Grid).
+  const sections = useMemo(() => byDay(shownScans).map((sec) => ({ ...sec, data: cardRows(sec.data, columns) })), [shownScans, columns]);
 
   function confirmClear() {
     showMenu('Clear scan history?', 'This only removes the history list. Cards in your collection and review list stay.', [
@@ -52,7 +52,7 @@ export default function ScanHistoryScreen() {
         }
         renderSectionHeader={({ section }) => <DayHeader title={section.title} count={plural(section.count, 'scan')} />}
         renderItem={({ item: row }) => (
-          <CardRowGroup
+          <CardRowGroup columns={columns}
             items={row}
             render={(item) => (
               <CardRow

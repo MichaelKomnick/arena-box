@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { SectionList, Text, View } from 'react-native';
 import { BinderPicker } from '../../src/components/BinderPicker';
 import { askAboutBinderCards, BinderCardsChoice, binderContents } from '../../src/components/binderCards';
-import { Button, CardRow, CardRowGroup, cardRows, LayoutToggle, styles, useCardLayout } from '../../src/components/ui';
+import { Button, CardRow, CardRowGroup, cardRows, LayoutToggle, styles, useCardColumns } from '../../src/components/ui';
 import type { CardChange, DeckCardChange } from '../../src/store/history';
 import { useStore } from '../../src/store/useStore';
 import { openCard } from '../../src/cardSequence';
@@ -28,7 +28,7 @@ export default function HistoryEntryScreen() {
   const decks = useStore((s) => s.decks);
   const undoChange = useStore((s) => s.undoChange);
   const collection = useStore((s) => s.collection);
-  const layout = useCardLayout();
+  const columns = useCardColumns();
   /** Picking the binder for the cards of a binder this undo removes. */
   const [movingOut, setMovingOut] = useState<{ id: string; name: string; what: string } | null>(null);
 
@@ -148,8 +148,8 @@ export default function HistoryEntryScreen() {
     <View style={styles.screen}>
       <Stack.Screen options={{ title: 'Change' }} />
       <SectionList
-        // Card sections in the chosen layout (two per row in Grid); text sections one line each.
-        sections={sections.map((sec) => ({ ...sec, data: sec.data[0]?.kind === 'card' ? cardRows(sec.data, layout) : sec.data.map((x) => [x]) }))}
+        // Card sections in the chosen layout (several per row in Grid); text sections one line each.
+        sections={sections.map((sec) => ({ ...sec, data: sec.data[0]?.kind === 'card' ? cardRows(sec.data, columns) : sec.data.map((x) => [x]) }))}
         keyExtractor={(row) => row.map((x) => x.key).join('|')}
         stickySectionHeadersEnabled={false}
         ListHeaderComponent={
@@ -175,8 +175,8 @@ export default function HistoryEntryScreen() {
             <Text style={styles.h2}>{section.title}</Text>
           </View>
         )}
-        // Text lines one per row; cards in the chosen layout (paired in Grid).
-        renderItem={({ item: row }) => (row[0]?.kind === 'text' ? <>{row.map((x) => <React.Fragment key={x.key}>{renderItem(x)}</React.Fragment>)}</> : <CardRowGroup items={row} render={renderItem} />)}
+        // Text lines one per row; cards in the chosen layout (side by side in Grid).
+        renderItem={({ item: row }) => (row[0]?.kind === 'text' ? <>{row.map((x) => <React.Fragment key={x.key}>{renderItem(x)}</React.Fragment>)}</> : <CardRowGroup columns={columns} items={row} render={renderItem} />)}
       />
       <BinderPicker
         visible={!!movingOut}

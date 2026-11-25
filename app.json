@@ -3,7 +3,7 @@
     "name": "ArenaBox",
     "slug": "arena-box",
     "scheme": "arenabox",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
@@ -11,11 +11,15 @@
       "bundleIdentifier": "com.arenabox.app",
       "appleTeamId": "3Z696LV25U",
       "supportsTablet": true,
+      "entitlements": {
+        "com.apple.developer.icloud-container-identifiers": ["iCloud.com.arenabox.app"],
+        "com.apple.developer.icloud-services": ["CloudKit"]
+      },
       "infoPlist": {
         "NSCameraUsageDescription": "ArenaBox uses the camera to scan Union Arena cards into your collection.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "buildNumber": "2"
+      "buildNumber": "3"
     },
     "android": {
       "package": "com.arenabox.app",

@@ -4,7 +4,8 @@
  * for errors), so a crash is still in the log the next time the app opens.
  *
  * Nothing personal goes in here: no names of binders or decks, no photos and no scanned text. It
- * does have the numbers of cards scanned recently (Report A Bug says so).
+ * does have the numbers of cards scanned recently, and a 6 x 8 grid of colors from scans compared
+ * with card art (Report A Bug says so).
  */
 import * as FileSystem from 'expo-file-system';
 

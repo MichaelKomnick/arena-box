@@ -180,8 +180,6 @@ export interface RowAccess<T> {
   card: (row: T) => Card;
   /** Every printing the row stands for (Add Cards: a card and its alt arts). Art type matches any. */
   printings?: (row: T) => Card[];
-  /** Value to sort by (binders: the copies' total). Default: the card's price. */
-  value?: (row: T) => number;
   /** When it was added (binders), for Recently Added. */
   addedAt?: (row: T) => number;
 }
@@ -224,7 +222,7 @@ export function applyFilter<T>(rows: T[], f: CardFilter, a: RowAccess<T>): T[] {
   const cmp: Record<SortKey, (x: T, y: T) => number> = {
     name: (x, y) => name(x, y) * (f.reverse ? -1 : 1),
     number: (x, y) => compareText(shortNumber(a.card(x).number), shortNumber(a.card(y).number)) * dir,
-    value: by((r) => (a.value ? a.value(r) : a.card(r).marketPrice)),
+    value: by((r) => a.card(r).marketPrice),
     energy: by((r) => num(attr(a.card(r), 'energy'))),
     ap: by((r) => num(attr(a.card(r), 'ap'))),
     generated: by((r) => {

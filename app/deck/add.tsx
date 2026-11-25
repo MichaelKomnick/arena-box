@@ -5,7 +5,7 @@ import { openCard } from '../../src/cardSequence';
 import { CardSearch } from '../../src/components/CardSearch';
 import { Hideable, ListControls, useFilteredRows, usePrintingsChoice } from '../../src/components/ListFilter';
 import { TriggerCounter } from '../../src/components/TriggerCounter';
-import { Button, CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCardLayout } from '../../src/components/ui';
+import { Button, CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCardColumns } from '../../src/components/ui';
 import { addCardToDeck } from '../../src/deck/addCard';
 import { DeckCard, deckCards } from '../../src/deck/catalog';
 import { deckCount } from '../../src/deck/copies';
@@ -38,7 +38,7 @@ export default function AddToDeck() {
   const { decks, cardCache, collection } = useStore();
   const deck = decks.find((d) => d.id === deckId);
   const [q, setQ] = useState('');
-  const layout = useCardLayout();
+  const columns = useCardColumns();
   const query = useDeferredValue(q);
   const [searchAll, setSearchAll] = useState(false);
 
@@ -125,10 +125,10 @@ export default function AddToDeck() {
     <View style={styles.screen}>
       {header}
       <FlatList
-        data={cardRows(shown, layout)}
+        data={cardRows(shown, columns)}
         keyExtractor={(row) => row.map((r) => r.card.id).join('|')}
         keyboardShouldPersistTaps="handled"
-        renderItem={({ item: row }) => <CardRowGroup items={row} render={renderRow} />}
+        renderItem={({ item: row }) => <CardRowGroup columns={columns} items={row} render={renderRow} />}
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>

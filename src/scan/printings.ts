@@ -30,6 +30,12 @@ const isPromoNumber = (c: Card) => /^[A-Z]{2}PR\b/i.test(c.number);
  */
 const FOIL_SUFFIX = '-foil';
 export const isFoilPrinting = (cardId: string) => cardId.endsWith(FOIL_SUFFIX);
+/**
+ * Cards drawn with a holographic effect, so they're easy to tell from the plain card: foils and box
+ * toppers (by name), gold for the gold ones. Rarities that are always foil (SR) have no plain
+ * version to mistake them for, so they're left as they are.
+ */
+export const holoLook = (c: Card): 'holo' | 'gold' | null => (/\b(foil|box topper)\b/i.test(c.name) ? (/\bgold\b/i.test(c.name) ? 'gold' : 'holo') : null);
 /** Whether a card comes in normal and foil (either one's id). */
 export const hasFoilPrinting = (cardId: string, cardCache: Record<string, unknown>) => isFoilPrinting(cardId) || `${cardId}${FOIL_SUFFIX}` in cardCache;
 

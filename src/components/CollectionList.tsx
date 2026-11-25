@@ -13,7 +13,7 @@ import { cardsAndCopies } from './binderCards';
 import { BinderPicker } from './BinderPicker';
 import { ListControls, useFilteredRows } from './ListFilter';
 import { PriceStatus } from './PriceStatus';
-import { Button, CardRow, CardRowGroup, cardRows, CopyStepper, Input, styles, useCardLayout } from './ui';
+import { Button, CardRow, CardRowGroup, cardRows, CopyStepper, Input, styles, useCardColumns } from './ui';
 
 /** A card in the list, with how many copies are here. */
 interface Row {
@@ -22,10 +22,9 @@ interface Row {
   addedAt: number;
 }
 
-/** How the filters read a row; Value sorts by what the copies are worth, Recently Added by date added. */
+/** How the filters read a row. */
 const ACCESS: RowAccess<Row> = {
   card: (r) => r.card,
-  value: (r) => copiesValue(r.card, r.n),
   addedAt: (r) => r.addedAt,
 };
 
@@ -59,7 +58,7 @@ const totalsOf = (rows: Row[]) => ({
 export function CollectionList({ binderId, emptyText }: { binderId?: string; emptyText: string }) {
   const rows = useCollectionRows(binderId);
   const [filter, setFilter] = useState('');
-  const layout = useCardLayout();
+  const columns = useCardColumns();
   // Cards the text box matches, then the remembered filters and sort (name order by default).
   const typed = useMemo(() => {
     const t = filter.trim().toLowerCase();
@@ -164,7 +163,7 @@ export function CollectionList({ binderId, emptyText }: { binderId?: string; emp
       ) : null}
       <FlatList
         style={{ flex: 1 }}
-        data={cardRows(shown, layout)}
+        data={cardRows(shown, columns)}
         keyExtractor={(row) => row.map((r) => r.card.id).join('|')}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
@@ -183,7 +182,7 @@ export function CollectionList({ binderId, emptyText }: { binderId?: string; emp
           </View>
         }
         renderItem={({ item: row }) => (
-          <CardRowGroup
+          <CardRowGroup columns={columns}
             items={row}
             render={(item) => {
               const isSel = !!selected?.has(item.card.id);
@@ -248,5 +247,5 @@ function InDecks({ cardId }: { cardId: string }) {
   const parts = Object.entries(entry?.binders ?? {})
     .filter(([loc]) => isDeckLocation(loc))
     .map(([loc, q]) => `${copies(q)} in "${decks.find((d) => d.id === deckIdOf(loc))?.name ?? 'Deleted'}" deck`);
-  return parts.length ? <Text style={[styles.muted, { color: colors.accent }]}>🃏 {parts.join(' · ')}</Text> : null;
+  return parts.length ? <Text style={[styles.muted, { color: colors.accent }]}>{parts.join(' · ')}</Text> : null;
 }

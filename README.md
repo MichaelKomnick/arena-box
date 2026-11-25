@@ -6,8 +6,8 @@ A cross-platform (Android + iOS) app for Union Arena players, built with Expo / 
 - **Card database.** The whole Union Arena catalog (about 7,000 cards) lives on the phone, downloaded from the [ArenaBox data service](https://arena-box-data.pages.dev/v1/manifest.json) and refreshed daily with TCGplayer market prices. Search by name, number or set as you type, even offline. No account or API key needed.
 - **Collection inventory.** Binders for each physical binder or box, per-binder counts, totals, collection value, filters, sorting, a series filter, multi-select to move or delete cards, and − / + on every card.
 - **Deck builder.** Checks the 50-card deck size, the 4-copy limit per card number, a single series, and trigger limits where the data has them. Shows which cards you're missing from your collection and lets you share a deck list.
-- **Camera scanner.** Reads the printed card number (e.g. `UA01BT/CGH-1-001`) on the device with Google ML Kit text recognition and matches it against the saved catalog. Adds cards straight into a chosen binder, or (Auto-Add off) into a review list first; flags cards whose printing (regular, box topper, promo) needs checking; keeps a scan history.
-- **Backup.** Export and import your collection and decks as JSON.
+- **Camera scanner.** Reads the printed card number (e.g. `UA01BT/CGH-1-001`) on the device with Google ML Kit text recognition and matches it against the saved catalog. Puts cards in a review list first, or (Auto-Add on) straight into a chosen binder; flags cards whose printing (regular, box topper, promo) needs checking; keeps a scan history.
+- **iCloud Backup.** Optional: backs up the collection, binders, decks and lists to the person's own iCloud and keeps their iPhone and iPad the same. Export and import as a file work everywhere.
 
 ## Code map
 
@@ -19,12 +19,13 @@ Every file starts with what it's for, and every function says what it does. A re
 4. **`src/filters.ts`** and **`src/lists/missing.ts`**: filters and sorts; the two automatic lists.
 5. **`src/catalog/`**: downloading card data and prices.
 6. **`src/scan/`**: from a photo to a card. `parse.ts` (numbers and names in text), `fuzzy.ts` (misread text), `identify.ts` (which card), `printings.ts` (which printing), `art.ts` and `cardBox.ts` (comparing artwork).
-7. **`src/iap.ts`** and **`src/purchases.ts`**: in-app purchases and the free limit.
-8. **`src/themes.ts`**, **`src/theme.ts`**, **`src/appIcon.ts`**: colors and the matching app icon. Icons are made by `scripts/make-icons.mjs`.
-9. **`src/log.ts`**: the log sent with bug reports.
-10. **`src/components/`**: shared pieces of screens. `ui.tsx` (buttons, card rows), `ListFilter.tsx` (filter sheet and hooks), `AppMenu.tsx` (menus), and the sheets.
-11. **`app/`**: the screens; each file is a route (expo-router). `(tabs)/` are the five tabs, and `(tabs)/scan.tsx` is the scanner.
-12. **`plugins/`**: changes to the generated iOS project.
+7. **`src/iap.ts`** and **`src/purchases.ts`**: the in-app purchase (ArenaBox Pro) and the free limit.
+8. **`src/cloud/`**: iCloud Backup. `sync.ts` (when and how it syncs), `merge.ts` (putting two devices' changes together), `icloud.ts` (where it's kept; the native side is `modules/arena-cloud/`).
+9. **`src/themes.ts`**, **`src/theme.ts`**, **`src/appIcon.ts`**: colors and the matching app icon. Icons are made by `scripts/make-icons.mjs`.
+10. **`src/log.ts`**: the log sent with bug reports.
+11. **`src/components/`**: shared pieces of screens. `ui.tsx` (buttons, card rows), `ListFilter.tsx` (filter sheet and hooks), `AppMenu.tsx` (menus), and the sheets.
+12. **`app/`**: the screens; each file is a route (expo-router). `(tabs)/` are the five tabs, and `(tabs)/scan.tsx` is the scanner.
+13. **`plugins/`**: changes to the generated iOS project.
 
 The change history, decks and scanning are pure functions wherever possible, so they can be tested without a phone.
 

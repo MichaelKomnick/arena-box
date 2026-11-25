@@ -1,6 +1,6 @@
 {
   "name": "arena-box",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
@@ -28,6 +28,7 @@
     "expo-router": "~4.0.9",
     "expo-sharing": "~13.0.0",
     "expo-status-bar": "~2.0.0",
+    "expo-system-ui": "~4.0.9",
     "jpeg-js": "0.4.4",
     "query-string": "^7.1.3",
     "react": "18.3.1",

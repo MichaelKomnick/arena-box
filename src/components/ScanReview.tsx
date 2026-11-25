@@ -3,7 +3,7 @@
  * holds scans until they're added to a binder.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {FlatList, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { baseName, shortNumber } from '../scan/parse';
 import { hasFoilPrinting, printingLabel, variantScore } from '../scan/printings';
@@ -12,7 +12,7 @@ import { plural } from '../textFormat';
 import { colors, copiesValue, formatPrice, marketValueText, themed } from '../theme';
 import type { Card, Doubt, QueueItem } from '../types';
 import { BinderPicker } from './BinderPicker';
-import { Button, CardImage, CardRow, CardRowGroup, cardRows, CopyStepper, LayoutToggle, SheetHeader, Stepper, styles as ui, useCardLayout } from './ui';
+import { Button, CardImage, CardRow, CardRowGroup, cardRows, CopyStepper, LayoutToggle, SheetHeader, Stepper, styles as ui, useCardColumns } from './ui';
 import { AppMenuHost, showMenu } from './AppMenu';
 
 /** Cards a scan could be: the scan's own matches, other printings, and same-name versions. */
@@ -105,9 +105,11 @@ export function CardEditor({
   onApply: (edit: ScanEdit) => void;
   onClose: () => void;
 }) {
-  const { width } = useWindowDimensions();
   const options = useAlternatives(currentId, optionIds);
-  const w = Math.floor((width - 16 * 2 - 10 * 2) / 3);
+  // Three per row on a phone, more on an iPad (whose sheet is narrower than its screen, so measure it).
+  const [listWidth, setListWidth] = useState(0);
+  const perRow = Math.max(3, Math.floor((listWidth + 10) / 150));
+  const w = Math.floor((listWidth - 10 * (perRow - 1)) / perRow);
   const [selected, setSelected] = useState(currentId);
   const [n, setN] = useState(1);
   // Start fresh each time it opens for a row.
@@ -137,8 +139,10 @@ export function CardEditor({
           Printings of the same card (regular, box topper, promo) share a number; same-name cards differ by color and number.
         </Text>
         <FlatList
-          data={options}
-          numColumns={3}
+          key={perRow} // a list can't change its columns, so it's made anew
+          data={listWidth ? options : []}
+          onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
+          numColumns={perRow}
           keyExtractor={(c) => c.id}
           columnWrapperStyle={{ gap: 10 }}
           contentContainerStyle={{ gap: 14, paddingBottom: 12 }}
@@ -156,7 +160,7 @@ export function CardEditor({
               </Text>
             </Pressable>
           )}
-          ListEmptyComponent={<Text style={ui.empty}>No other versions saved on this device.</Text>}
+          ListEmptyComponent={listWidth ? <Text style={ui.empty}>No other versions saved on this device.</Text> : null}
         />
         <Button
           title={!changed ? 'Looks Right' : many ? `Change ${n} Of ${count} Copies` : 'Save Change'}
@@ -181,7 +185,8 @@ export function ScanReview({
 }) {
   const queue = useStore((s) => s.scanQueue);
   const cardCache = useStore((s) => s.cardCache);
-  const layout = useCardLayout();
+  const [listWidth, setListWidth] = useState<number>();
+  const columns = useCardColumns(listWidth); // the sheet is narrower than the screen on an iPad
   const binders = useStore((s) => s.binders);
   const updateQueueItem = useStore((s) => s.updateQueueItem);
   const splitQueueItem = useStore((s) => s.splitQueueItem);
@@ -288,9 +293,10 @@ export function ScanReview({
             {total} cards · {marketValueText(value)} · not in your collection until you add them. Tap a card to change which card or printing it is.
           </Text>
           <FlatList
-            data={cardRows(queue.filter((q) => cardCache[q.cardId]), layout)}
+            data={cardRows(queue.filter((q) => cardCache[q.cardId]), columns)}
             keyExtractor={(row) => row.map((q) => q.key).join('|')}
-            renderItem={({ item: row }) => <CardRowGroup items={row} render={(item) => renderRow({ item })} />}
+            renderItem={({ item: row }) => <CardRowGroup columns={columns} items={row} render={(item) => renderRow({ item })} />}
+            onLayout={(e) => setListWidth(e.nativeEvent.layout.width)}
             style={{ flex: 1, marginHorizontal: -16 }} // cards span the sheet's full width, like other lists
             ListEmptyComponent={<Text style={ui.empty}>Cards you scan will collect here for you to check before adding them.</Text>}
           />

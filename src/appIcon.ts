@@ -1,5 +1,5 @@
 /**
- * The home-screen icon follows the theme (with the Themes unlock and "Match App Icon To Theme"
+ * The home-screen icon follows the theme (with ArenaBox Pro and "Match App Icon To Theme"
  * on): the logo in the theme's background and accent. The icons are made ahead of time by
  * scripts/make-icons.mjs (iOS only switches between icons built into the app); appIconNames.json
  * says which one goes with each theme and accent (null = the default Dark + orange icon).

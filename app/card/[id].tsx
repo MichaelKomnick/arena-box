@@ -164,7 +164,7 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
             return (
               <View key={loc} style={styles.boxRow}>
                 <Text style={[styles.name, { flex: 1 }]}>
-                  🃏 "{d?.name ?? 'Deleted'}" deck ×{copies(q)}
+                  "{d?.name ?? 'Deleted'}" deck ×{copies(q)}
                 </Text>
                 {d ? (
                   <Pressable onPress={() => router.push(`/deck/${d.id}`)} hitSlop={8}>

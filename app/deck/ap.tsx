@@ -3,7 +3,7 @@ import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
 import { Hideable, ListControls, usePrintingRows } from '../../src/components/ListFilter';
-import { Button, CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCardLayout } from '../../src/components/ui';
+import { Button, CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCardColumns } from '../../src/components/ui';
 import { addCardToDeck } from '../../src/deck/addCard';
 import { actionPointCards, seriesCode, seriesList } from '../../src/deck/catalog';
 import { deckCount, slotStatus, stillNeeded } from '../../src/deck/copies';
@@ -39,7 +39,7 @@ export default function AddActionPoints() {
   const cardCache = useStore((s) => s.cardCache);
   const [q, setQ] = useState('');
   const query = useDeferredValue(q);
-  const layout = useCardLayout();
+  const columns = useCardColumns();
   // Opening it starts on the deck's set (most players keep Action Points on theme); Settings can turn this off.
   const matchSet = useStore((s) => s.apMatchDeckSet);
   const setListFilter = useStore((s) => s.setListFilter);
@@ -76,7 +76,7 @@ export default function AddActionPoints() {
     <View style={styles.screen}>
       {slot ? <Stack.Screen options={{ title: 'Choose Stand-Ins' }} /> : null}
       <FlatList
-        data={cardRows(shown, layout)}
+        data={cardRows(shown, columns)}
         keyExtractor={(row) => row.map((c) => c.id).join('|')}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
@@ -106,7 +106,7 @@ export default function AddActionPoints() {
           </View>
         }
         renderItem={({ item: row }) => (
-          <CardRowGroup
+          <CardRowGroup columns={columns}
             items={row}
             render={(item) => {
               const n = deckCount(deck, item.id);

@@ -4,7 +4,7 @@ import { FlatList, Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
 import { ListControls, useFilteredRows } from '../../src/components/ListFilter';
 import { NamePrompt } from '../../src/components/NamePrompt';
-import { CardRow, CardRowGroup, cardRows, SettingsButton, Stepper, styles, useCardLayout } from '../../src/components/ui';
+import { CardRow, CardRowGroup, cardRows, SettingsButton, Stepper, styles, useCardColumns } from '../../src/components/ui';
 import type { RowAccess } from '../../src/filters';
 import { joinNames, missingCards, missingPrintings } from '../../src/lists/missing';
 import { useStore } from '../../src/store/useStore';
@@ -34,7 +34,7 @@ const AUTO: Record<string, { title: string; about: string }> = {
 export default function ListScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { decks, cardCache, collection, lists, addToList, renameList, deleteList } = useStore();
-  const layout = useCardLayout();
+  const columns = useCardColumns();
   const [renaming, setRenaming] = useState(false);
   const auto = AUTO[id];
   const own = lists.find((l) => l.id === id);
@@ -86,7 +86,7 @@ export default function ListScreen() {
         />
       ) : null}
       <FlatList
-        data={cardRows(rows, layout)}
+        data={cardRows(rows, columns)}
         keyExtractor={(row) => row.map((r) => r.card.id).join('|')}
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
@@ -103,7 +103,7 @@ export default function ListScreen() {
           </View>
         }
         renderItem={({ item: row }) => (
-          <CardRowGroup
+          <CardRowGroup columns={columns}
             items={row}
             render={(item) => (
               <CardRow

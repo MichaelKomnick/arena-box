@@ -7,8 +7,9 @@ import * as FileSystem from 'expo-file-system';
 import * as MailComposer from 'expo-mail-composer';
 import { router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
-import React, { useState } from 'react';
-import { Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { deviceName } from '../src/cloud/icloud';
 import { showMenu } from '../src/components/AppMenu';
 import { Button, styles } from '../src/components/ui';
 import { log, logText, previousLogText } from '../src/log';
@@ -37,10 +38,10 @@ function dataSummary(): string {
   ].join('\n');
 }
 
-/** The report file attached to the email. */
-async function writeReport(description: string): Promise<string> {
+/** Everything in the report: what's attached to the email, and what Show What's Sent shows. */
+async function reportText(description: string): Promise<string> {
   const previous = await previousLogText();
-  const text = [
+  return [
     'ArenaBox bug report',
     `Created: ${new Date().toISOString()}`,
     `App version: ${appVersion()}`,
@@ -57,9 +58,21 @@ async function writeReport(description: string): Promise<string> {
     '--- Log from the time before (it may have ended in a crash) ---',
     previous || '(none)',
   ].join('\n');
+}
+
+/** A long text in pieces of some lines each. */
+function pieces(text: string): string[] {
+  const lines = text.split('\n');
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i += 20) out.push(lines.slice(i, i + 20).join('\n'));
+  return out;
+}
+
+/** The report as a file, to attach. */
+async function writeReport(description: string): Promise<string> {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const uri = `${FileSystem.cacheDirectory}ArenaBox-report-${stamp}.txt`;
-  await FileSystem.writeAsStringAsync(uri, text);
+  await FileSystem.writeAsStringAsync(uri, await reportText(description));
   return uri;
 }
 
@@ -71,6 +84,18 @@ async function writeReport(description: string): Promise<string> {
 export default function BugReportScreen() {
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
+  /** The report, while Show What's Sent has it on screen. */
+  const [shown, setShown] = useState('');
+  // Kept up to date with the description as it's typed.
+  const showing = !!shown;
+  useEffect(() => {
+    if (!showing) return;
+    let current = true;
+    void reportText(description).then((text) => current && setShown(text));
+    return () => {
+      current = false;
+    };
+  }, [description, showing]);
 
   /** Write the report and open Mail (or, without a Mail account, offer to share the file). */
   async function send() {
@@ -89,7 +114,7 @@ export default function BugReportScreen() {
           showMenu('Thank You', 'Your report was sent.', [{ text: 'OK', onPress: () => router.back() }]);
         }
       } else {
-        showMenu('No Mail Account', `Mail isn't set up on this phone. Share the report file another way, and send it to ${SUPPORT_EMAIL}.`, [
+        showMenu('No Mail Account', `Mail isn't set up on this ${deviceName}. Share the report file another way, and send it to ${SUPPORT_EMAIL}.`, [
           { text: 'Cancel', style: 'cancel' },
           { text: 'Share Report', onPress: () => void Sharing.shareAsync(file, { mimeType: 'text/plain', dialogTitle: 'ArenaBox bug report' }) },
         ]);
@@ -115,11 +140,27 @@ export default function BugReportScreen() {
       <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, gap: 4 }}>
         <Text style={[styles.text, { fontWeight: '700' }]}>What's sent</Text>
         <Text style={styles.muted}>
-          Your description, the app and iOS version, how many cards, binders, decks and lists you have (counts only), and the app's log: recent screens, errors, and the numbers of cards you scanned lately. No names you gave things, and no photos.
+          Your description, the app and iOS version, how many cards, binders, decks and lists you have (counts only), and the app's log: recent screens, errors, the numbers of cards you scanned lately, and a rough grid of colors from scans compared with card art. No names you gave things, and no photos.
         </Text>
         <Text style={styles.muted}>It goes by email to {SUPPORT_EMAIL}; you'll see the email before it's sent.</Text>
+        <Pressable onPress={async () => setShown(showing ? '' : await reportText(description))} hitSlop={8} accessibilityRole="button" accessibilityState={{ expanded: showing }}>
+          <Text style={{ color: colors.accent, fontWeight: '600', fontSize: 15, marginTop: 4 }}>{showing ? "Hide What's Sent" : "Show What's Sent"}</Text>
+        </Pressable>
       </View>
       <Button title={busy ? 'Preparing' : 'Send Report'} onPress={send} disabled={busy} />
+      {/* In pieces: iOS draws a single text this long as blank. */}
+      {showing ? (
+        <View style={styles.box}>
+          <Text style={[styles.text, { fontWeight: '700' }]}>The attached report</Text>
+          <View>
+            {pieces(shown).map((piece, i) => (
+              <Text key={i} style={[styles.muted, { fontSize: 11 }]}>
+                {piece}
+              </Text>
+            ))}
+          </View>
+        </View>
+      ) : null}
     </ScrollView>
   );
 }

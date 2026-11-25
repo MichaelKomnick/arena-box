@@ -1,6 +1,6 @@
 /**
- * Color themes: Dark and Light are free; the others and the accent colors come with the Themes
- * unlock (src/purchases.ts). The chosen theme is saved on its own small key, read before the app
+ * Color themes: Dark and Light are free; the others and the accent colors come with
+ * ArenaBox Pro (src/purchases.ts). The chosen theme is saved on its own small key, read before the app
  * draws its first screen, so it opens in the right colors.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -17,7 +17,7 @@ type Palette = Omit<typeof colors, 'onAccent'>;
 interface Theme {
   id: string;
   name: string;
-  /** Part of the Themes unlock. */
+  /** Part of ArenaBox Pro. */
   paid: boolean;
   /** Light backgrounds: dark status bar text. */
   light: boolean;
@@ -74,7 +74,7 @@ export const THEMES: Theme[] = [
   },
 ];
 
-/** Accent colors (Themes unlock); null = the theme's own accent. */
+/** Accent colors (ArenaBox Pro); null = the theme's own accent. */
 export const ACCENTS: { name: string; color: string }[] = [
   { name: 'Orange', color: '#ff5a36' },
   { name: 'Red', color: '#e5383b' },
@@ -95,10 +95,10 @@ export const themeById = (id: string) => THEMES.find((t) => t.id === id) ?? THEM
 interface ThemeState {
   themeId: string;
   accent: string | null;
-  /** The home-screen icon follows the theme (with the Themes unlock); on by default. */
+  /** The home-screen icon follows the theme (with ArenaBox Pro); on by default. */
   matchIcon: boolean;
   setMatchIcon: (on: boolean) => void;
-  /** Whether the theme or accent in use needs the Themes unlock. */
+  /** Whether the theme or accent in use needs ArenaBox Pro. */
   usesPaidTheme: () => boolean;
   /** Put the home-screen icon in line with the theme, the unlock and matchIcon. */
   syncIcon: () => void;
@@ -136,7 +136,7 @@ export const useTheme = create<ThemeState>()((set, get) => ({
   usesPaidTheme: () => themeById(get().themeId).paid || get().accent !== null,
   syncIcon: () => {
     const { themeId, accent, matchIcon } = get();
-    void syncAppIcon(themeId, accent, matchIcon && useUnlocks.getState().themes);
+    void syncAppIcon(themeId, accent, matchIcon && useUnlocks.getState().pro);
   },
   loaded: false,
   version: 0,

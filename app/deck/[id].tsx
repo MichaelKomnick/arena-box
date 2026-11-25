@@ -14,7 +14,7 @@ import { MarkOwnedSheet } from '../../src/components/MarkOwnedSheet';
 import { NamePrompt } from '../../src/components/NamePrompt';
 import { PullItem, PullSheet } from '../../src/components/PullSheet';
 import { TriggerCounter } from '../../src/components/TriggerCounter';
-import { Button, CardRow, CardRowGroup, cardRows, ColorDots, Input, SettingsButton, Stepper, styles, useCardLayout } from '../../src/components/ui';
+import { Button, CardRow, CardRowGroup, cardRows, ColorDots, Input, SettingsButton, Stepper, styles, useCardColumns } from '../../src/components/ui';
 import { addCardToDeck } from '../../src/deck/addCard';
 import { isActionPoint, seriesList } from '../../src/deck/catalog';
 import { DeckSummary, deckSlots, deckSummary, defaultPull, PullChoice, returnPlan, slotStatus } from '../../src/deck/copies';
@@ -55,7 +55,7 @@ export default function DeckDetail() {
   const deck = decks.find((d) => d.id === id);
   const [editingSetup, setEditingSetup] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  const layout = useCardLayout();
+  const columns = useCardColumns();
   const seriesName = deck?.series ? seriesList(cardCache).find((x) => x.code === deck.series)?.name ?? deck.series : undefined;
 
   const report = useMemo(() => (deck ? analyzeDeck(deck, cardCache) : null), [deck, cardCache]);
@@ -261,7 +261,7 @@ export default function DeckDetail() {
         onClose={() => setRenaming(false)}
       />
       <FlatList
-        data={cardRows(rows, layout)}
+        data={cardRows(rows, columns)}
         keyExtractor={(row) => row.map((r) => r.card.id).join('|')}
         ListHeaderComponent={
           <View style={{ padding: 12, gap: 10 }}>
@@ -322,7 +322,7 @@ export default function DeckDetail() {
           </View>
         }
         renderItem={({ item: row }) => (
-          <CardRowGroup
+          <CardRowGroup columns={columns}
             items={row}
             render={(item) => slotRow(item, rowIds)}
           />
@@ -340,8 +340,8 @@ export default function DeckDetail() {
               </Text>
             ) : null}
             <View style={{ marginHorizontal: -12 }}>
-              {cardRows(apRows, layout).map((row) => (
-                <CardRowGroup
+              {cardRows(apRows, columns).map((row) => (
+                <CardRowGroup columns={columns}
                   key={row.map((r) => r.card.id).join('|')}
                   items={row}
                   render={(item) => slotRow(item, apIds)}

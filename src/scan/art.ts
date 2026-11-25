@@ -148,6 +148,9 @@ async function readPixels(uri: string, crop: Crop, size: { width: number; height
   return jpeg.decode(base64ToBytes(small.base64 ?? ''), { useTArray: true, formatAsRGBA: true });
 }
 
+/** Grid colors as short text for the log (a hex digit per color): 6 x 8 blocks of color, far too coarse to be a picture. */
+const gridText = (grid: number[]) => grid.map((v) => Math.max(0, Math.min(15, Math.round(v / 17))).toString(16)).join('');
+
 /** Grid colors of a part of an (upright) photo. */
 async function cropColors(uri: string, crop: Crop): Promise<number[]> {
   const img = await readPixels(uri, crop, { width: 60, height: 84 });
@@ -219,7 +222,7 @@ export async function matchArt(uri: string, crop: (w: number, h: number) => Crop
   const distances: Record<string, number> = {};
   for (const c of cards) if (c.art) distances[c.id] = compare(photo.grid, decodeFingerprint(c.art));
   const ordered = [...cards].sort((a, b) => (distances[a.id] ?? 9) - (distances[b.id] ?? 9));
-  log('art', photo.edges ? 'card edges' : 'outline only', ordered.map((c) => `${c.rarity ?? '?'} ${distances[c.id]?.toFixed(2)}`).join(' | '));
+  log('art', photo.edges ? 'card edges' : 'outline only', ordered.map((c) => `${c.rarity ?? '?'} ${distances[c.id]?.toFixed(2)}`).join(' | '), gridText(photo.grid));
   const best = ordered[0];
   const bestD = distances[best.id];
   if (bestD == null) return { ordered };

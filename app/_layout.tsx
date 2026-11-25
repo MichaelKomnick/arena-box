@@ -1,6 +1,8 @@
+import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { router, Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Fragment, useEffect, useRef } from 'react';
+import * as SystemUI from 'expo-system-ui';
+import { useEffect, useRef } from 'react';
 import { AppState, View } from 'react-native';
 import { syncCatalog } from '../src/catalog/sync';
 import { useStore } from '../src/store/useStore';
@@ -9,6 +11,7 @@ import { StackHeader } from '../src/components/BackHeader';
 import { AppMenuHost } from '../src/components/AppMenu';
 import { Tutorial } from '../src/components/Tutorial';
 import { installLog, log } from '../src/log';
+import { startCloud } from '../src/cloud/sync';
 import { connect, recheck } from '../src/iap';
 import { useUnlocks } from '../src/purchases';
 import { themeById, useTheme } from '../src/themes';
@@ -31,7 +34,7 @@ function useCatalogSync() {
 }
 
 /**
- * The app's root: starts the log, the card data sync and the store connection, loads the theme, and
+ * The app's root: starts the log, the card data sync, iCloud Backup and the store connection, loads the theme, and
  * holds the screens (expo-router makes one from each file in app/), the tutorial and the menus.
  */
 export default function RootLayout() {
@@ -43,15 +46,17 @@ export default function RootLayout() {
   // The saved theme is read before the first screen is drawn, so the app opens in its colors.
   const { loaded, version, themeId } = useTheme();
   useEffect(() => void useTheme.getState().load(), []);
-  // Store prices and purchases (Unlimited, Themes), again when the app comes back to the front (a
+  // Pro's price and whether it's bought, again when the app comes back to the front (a
   // refund, or a code redeemed in the App Store).
   useEffect(() => {
     void connect();
     const sub = AppState.addEventListener('change', (s) => s === 'active' && void recheck());
     return () => sub.remove();
   }, []);
-  // Buying, restoring or losing the Themes unlock puts the home-screen icon in line with the theme.
-  useEffect(() => useUnlocks.subscribe((s, prev) => s.themes !== prev.themes && useTheme.getState().syncIcon()), []);
+  // iCloud Backup, when it's on.
+  useEffect(startCloud, []);
+  // Buying, restoring or losing Pro puts the home-screen icon in line with the theme.
+  useEffect(() => useUnlocks.subscribe((s, prev) => s.pro !== prev.pro && useTheme.getState().syncIcon()), []);
   // A theme change redraws everything (key below), which can land on the first tab: go back to
   // Settings, where the theme was changed.
   const firstVersion = useRef(version);
@@ -60,11 +65,21 @@ export default function RootLayout() {
     log('theme', 'changed to', themeId);
     setTimeout(() => router.navigate('/settings'), 0);
   }, [version, themeId]);
+  // The window behind everything, seen along an edge for a moment as an iPad is turned (white unless set).
+  useEffect(() => {
+    if (loaded) void SystemUI.setBackgroundColorAsync(colors.bg);
+  }, [loaded, version]);
   if (!loaded) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
 
+  // The navigation's own backgrounds, seen for a moment behind the screens as an iPad is turned
+  // (nearly white unless set).
+  const light = themeById(themeId).light;
+  const base = light ? DefaultTheme : DarkTheme;
+  const navigation = { ...base, colors: { ...base.colors, background: colors.bg, card: colors.surface, text: colors.text, border: colors.border, primary: colors.accent } };
+
   return (
-    <Fragment key={version}>
-      <StatusBar style={themeById(themeId).light ? 'dark' : 'light'} />
+    <ThemeProvider key={version} value={navigation}>
+      <StatusBar style={light ? 'dark' : 'light'} />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: colors.surface },
@@ -95,6 +110,6 @@ export default function RootLayout() {
       <Tutorial />
       {/* The app's themed menus and dialogs (showMenu) appear here. */}
       <AppMenuHost />
-    </Fragment>
+    </ThemeProvider>
   );
 }

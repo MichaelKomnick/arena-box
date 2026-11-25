@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { listName, numberAndRarity } from '../scan/printings';
 import { colors, themed } from '../theme';
@@ -36,6 +36,14 @@ export function CardPager<T>({
   const [index, setIndex] = useState(start);
   // Pages fill the space under the arrows; it's measured once laid out.
   const [height, setHeight] = useState(0);
+
+  // The screen was rotated or resized: put the same card back in view (pages changed width).
+  const lastWidth = useRef(width);
+  useEffect(() => {
+    if (lastWidth.current === width) return;
+    lastWidth.current = width;
+    list.current?.scrollToIndex({ index, animated: false });
+  }, [width, index]);
 
   const show = (i: number) => {
     setIndex(i);

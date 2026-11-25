@@ -7,8 +7,8 @@
  * - History: the actions named in RECORDED are wrapped by withHistory, which compares the
  *   collection, binders and decks before and after each call and keeps what changed, so it can be
  *   undone (store/history.ts).
- * - Saving: splitStorage writes three keys (main data, card catalog, change history), so a scan
- *   doesn't rewrite the whole catalog.
+ * - Saving: splitStorage writes four keys (main data, card catalog, change history, what was last
+ *   synced), so a scan doesn't rewrite the whole catalog.
  *
  * Every action makes new objects instead of changing existing ones. Screens redraw, and history
  * finds what changed, by noticing that a reference is different.
@@ -22,6 +22,7 @@ import { CardFilter, listDefault } from '../filters';
 import { normalizeNumber, shortNumber } from '../scan/parse';
 import type { Binder, Card, CardList, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
 import { emptyPlace, moveCopies, sumCounts, withPlaces } from './collection';
+import type { CloudData } from '../cloud/merge';
 import { combine, describe, diff, HistoryEntry, isEmpty, Names, prune, revert, Tracked } from './history';
 import { upgradeCollection, upgradeHistory } from './upgrade';
 
@@ -34,16 +35,24 @@ const SCAN_HISTORY_LIMIT = 2000;
  * such error, saving is paused for the session so the stored data stays intact.
  */
 let loadFailed = false;
+/** Whether that happened (syncing stops too: the data on screen isn't the person's real data). */
+export const dataLoadFailed = () => loadFailed;
+
+/** The saves waiting their turn, one after another. */
+let saves: Promise<void> = Promise.resolve();
+/** Wait until everything so far is saved on the phone. */
+export const whenSaved = () => saves;
 
 /**
  * Where zustand saves the data. The card catalog (thousands of cards) and the change history have
  * their own keys and are rewritten only when they change, so a scan or count change doesn't
- * rewrite megabytes.
+ * rewrite megabytes. So does what was last synced (cloud), which is always written together with
+ * the main data: if only one of them were saved, the next sync would count changes twice.
  */
 function splitStorage(): PersistStorage<any> {
   let lastCards: unknown;
   let lastHistory: unknown;
-  let queue: Promise<void> = Promise.resolve();
+  let lastCloud: unknown;
   return {
     getItem: async (name) => {
       try {
@@ -55,15 +64,15 @@ function splitStorage(): PersistStorage<any> {
     },
     // Saves run one at a time, in order. Otherwise an older save still writing the catalog
     // could finish after a newer one and overwrite the newer history or collection.
-    setItem: (name, value) => (queue = queue.then(() => save(name, value)).catch((e) => console.warn('[store] Save failed', e))),
+    setItem: (name, value) => (saves = saves.then(() => save(name, value)).catch((e) => console.warn('[store] Save failed', e))),
     removeItem: async (name) => {
-      await AsyncStorage.multiRemove([name, `${name}:cards`, `${name}:history`]);
+      await AsyncStorage.multiRemove([name, `${name}:cards`, `${name}:history`, `${name}:cloud`]);
     },
   };
 
   async function save(name: string, value: { state: any }) {
     if (loadFailed) return;
-    const { cardCache, changeHistory, ...rest } = value.state;
+    const { cardCache, changeHistory, cloud, ...rest } = value.state;
     if (cardCache !== lastCards) {
       lastCards = cardCache;
       await AsyncStorage.setItem(`${name}:cards`, JSON.stringify(cardCache ?? {}));
@@ -73,7 +82,11 @@ function splitStorage(): PersistStorage<any> {
       lastHistory = changeHistory;
       await AsyncStorage.setItem(`${name}:history`, JSON.stringify(changeHistory ?? []));
     }
-    await AsyncStorage.setItem(name, JSON.stringify({ ...value, state: rest }));
+    const main: [string, string] = [name, JSON.stringify({ ...value, state: rest })];
+    if (cloud !== lastCloud) {
+      await AsyncStorage.multiSet([[`${name}:cloud`, JSON.stringify(cloud ?? null)], main]);
+      lastCloud = cloud;
+    } else await AsyncStorage.setItem(...main);
   }
 
   async function load(name: string) {
@@ -89,6 +102,11 @@ function splitStorage(): PersistStorage<any> {
     if (history && data?.state) {
       data.state.changeHistory = JSON.parse(history);
       lastHistory = data.state.changeHistory;
+    }
+    const cloud = await AsyncStorage.getItem(`${name}:cloud`);
+    if (cloud && data?.state) {
+      data.state.cloud = JSON.parse(cloud) ?? undefined;
+      lastCloud = data.state.cloud;
     }
     return data;
   }
@@ -106,7 +124,7 @@ const changeDeck = (decks: Deck[], id: string, patch: Partial<Deck>) => decks.ma
  * Check that a file being imported is an ArenaBox backup before anything is replaced: the parts it
  * has must have the right shape, and it must have at least one of them.
  */
-function readBackup(json: string): any {
+export function readBackup(json: string): any {
   const isMap = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v);
   let data: any;
   try {
@@ -131,6 +149,20 @@ function readBackup(json: string): any {
 function ensureDefaultBinder(binders: Binder[] | undefined): Binder[] {
   const list = binders ?? [];
   return list.some((b) => b.id === DEFAULT_BINDER_ID) ? list : [defaultBinder(), ...list];
+}
+
+/** A version of the synced data: its id, and what it holds. */
+export interface CloudVersion {
+  rev: string;
+  data: CloudData;
+}
+
+/** iCloud Backup, when it's on (see src/cloud/sync.ts). */
+export interface CloudState {
+  /** What this device and iCloud both had when they last synced; unset until the first sync. */
+  base?: CloudVersion;
+  /** Versions sent to iCloud without hearing back, newest first. Kept until it's known which arrived. */
+  pending?: CloudVersion[];
 }
 
 /** Everything the store keeps, and its actions. */
@@ -160,9 +192,12 @@ interface State {
   syncStatus: { running: boolean; message?: string };
   /** Every change to the collection, binders and decks, newest first (see store/history.ts). */
   changeHistory: HistoryEntry[];
-  /** How card lists show cards: 'list' (small picture with text) or 'grid' (two pictures per row). Shared by every list. */
+  /** How card lists show cards: 'list' (small picture with text) or 'grid' (big pictures side by side). Shared by every list. */
   cardLayout: 'list' | 'grid';
   setCardLayout: (layout: 'list' | 'grid') => void;
+  /** Cards per row in Grid; not set = Auto, by how wide the screen is. */
+  gridColumns?: number;
+  setGridColumns: (n?: number) => void;
   /** Each kind of card list's filters and sort ('search', 'set', 'binders', 'addCards', 'deck'), kept while the app is open. */
   listFilters: Record<string, CardFilter>;
   setListFilter: (list: string, patch: Partial<CardFilter> | null) => void;
@@ -256,6 +291,11 @@ interface State {
   /** Add (or remove, delta < 0) copies. Never past 4 of a card number across printings; returns copies actually changed. */
   addToDeck: (deckId: string, cardId: string, delta?: number) => number;
 
+  /** iCloud Backup is on; unset: off. */
+  cloud?: CloudState;
+  /** Turn it on or off, or record how far syncing got; with data, what synced from iCloud (in one change, see splitStorage). */
+  applyCloud: (cloud: CloudState | undefined, data?: CloudData) => void;
+
   /** Replace the collection, binders, decks and lists with a backup's. Throws if the file isn't a backup. */
   importData: (json: string) => void;
 
@@ -337,6 +377,7 @@ const RECORDED: Record<string, { action: string; mergeKey?: (...args: any[]) => 
   swapInExact: { action: 'deck' },
   pullChoices: { action: 'deck' },
   importData: { action: 'import' },
+  applyCloud: { action: 'sync', mergeKey: () => 'sync' },
 };
 
 /**
@@ -394,13 +435,14 @@ export const useStore = create<State>()(
       collection: {},
       binders: [defaultBinder()],
       scanBinderId: DEFAULT_BINDER_ID,
-      scanAutoAdd: true,
+      scanAutoAdd: false,
       scanQueue: [],
       scanHistory: [],
       decks: [],
       changeHistory: [],
       cardLayout: 'list',
       setCardLayout: (cardLayout) => set({ cardLayout }),
+      setGridColumns: (gridColumns) => set({ gridColumns }),
       listFilters: {},
       apMatchDeckSet: true,
       tutorialSeen: false,
@@ -713,6 +755,14 @@ export const useStore = create<State>()(
           };
         });
       },
+
+      applyCloud: (cloud, data) =>
+        set((s) => {
+          if (!data) return { cloud };
+          const binders = ensureDefaultBinder(data.binders);
+          // The scanner's binder may have been deleted on the other device.
+          return { cloud, ...data, binders, scanBinderId: binders.some((b) => b.id === s.scanBinderId) ? s.scanBinderId : DEFAULT_BINDER_ID };
+        }),
 
       undoChange: (id, binderCards) => {
         const s = get();
