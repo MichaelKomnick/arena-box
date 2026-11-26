@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { openCard } from '../cardSequence';
 import { deckIdOf, isDeckLocation } from '../deck/copies';
 import type { RowAccess } from '../filters';
@@ -13,7 +13,7 @@ import { cardsAndCopies } from './binderCards';
 import { BinderPicker } from './BinderPicker';
 import { ListControls, useFilteredRows } from './ListFilter';
 import { PriceStatus } from './PriceStatus';
-import { Button, CardRow, CardRowGroup, cardRows, CopyStepper, Input, styles, useCardColumns } from './ui';
+import { BarList, Button, CardRow, CardRowGroup, cardRows, CopyStepper, Input, styles, useCardColumns } from './ui';
 
 /** A card in the list, with how many copies are here. */
 interface Row {
@@ -161,13 +161,13 @@ export function CollectionList({ binderId, emptyText }: { binderId?: string; emp
           </Pressable>
         </View>
       ) : null}
-      <FlatList
+      <BarList
         style={{ flex: 1 }}
         data={cardRows(shown, columns)}
         keyExtractor={(row) => row.map((r) => r.card.id).join('|')}
         keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={
-          <View style={{ padding: 12, gap: 10 }}>
+        header={
+          <View style={{ padding: 12, paddingBottom: 2, gap: 10 }}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 12 }}>
               <Text style={styles.text}>
                 <Text style={{ fontWeight: '800' }}>{totals.count}</Text> cards · {totals.unique} unique
@@ -175,11 +175,13 @@ export function CollectionList({ binderId, emptyText }: { binderId?: string; emp
               <Text style={[styles.text, { color: colors.good, fontWeight: '700' }]}>{marketValueText(totals.value)}</Text>
             </View>
             <PriceStatus cardIds={cardIds} />
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <Input clearable value={filter} onChangeText={setFilter} placeholder="Search these cards" autoCorrect={false} style={{ flex: 1 }} />
-              <ListControls list="binders" rows={typed} access={ACCESS} />
-            </View>
           </View>
+        }
+        bar={
+          <>
+            <Input clearable value={filter} onChangeText={setFilter} placeholder="Search these cards" autoCorrect={false} style={{ flex: 1 }} />
+            <ListControls list="binders" rows={typed} access={ACCESS} />
+          </>
         }
         renderItem={({ item: row }) => (
           <CardRowGroup columns={columns}
@@ -212,7 +214,7 @@ export function CollectionList({ binderId, emptyText }: { binderId?: string; emp
             }}
           />
         )}
-        ListEmptyComponent={<Text style={styles.empty}>{emptyText}</Text>}
+        empty={<Text style={styles.empty}>{emptyText}</Text>}
       />
       {selected ? (
         <View style={cs.actionBar}>

@@ -119,10 +119,10 @@ export default function SettingsScreen() {
       <Text style={[styles.h2, { marginTop: 16 }]}>Card Grid</Text>
       <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 14, gap: 10 }}>
         <Text style={[styles.text, { fontWeight: '600' }]}>Cards Per Row</Text>
-        <Text style={styles.muted}>How many cards Grid shows side by side. Auto picks what suits the screen ({grid.auto} here){Platform.OS === 'ios' ? ', and changes when an iPad is turned' : ''}.</Text>
+        <Text style={styles.muted}>How many cards Grid shows side by side. Auto picks what suits the screen ({grid.auto} here){Platform.OS === 'ios' ? ', and changes when an iPad is turned' : ''}. 1 shows each card as big as the screen allows.</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 }}>
           <Chip label="Auto" active={!gridColumns} onPress={() => setGridColumns(undefined)} />
-          {Array.from({ length: grid.max - 1 }, (_, i) => i + 2).map((n) => (
+          {Array.from({ length: grid.max }, (_, i) => i + 1).map((n) => (
             <Chip key={n} label={String(n)} active={!!gridColumns && Math.min(gridColumns, grid.max) === n} onPress={() => setGridColumns(n)} />
           ))}
         </View>

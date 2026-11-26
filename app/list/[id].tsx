@@ -1,10 +1,10 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
 import { ListControls, useFilteredRows } from '../../src/components/ListFilter';
 import { NamePrompt } from '../../src/components/NamePrompt';
-import { CardRow, CardRowGroup, cardRows, SettingsButton, Stepper, styles, useCardColumns } from '../../src/components/ui';
+import { BarList, CardRow, CardRowGroup, cardRows, SettingsButton, Stepper, styles, useCardColumns } from '../../src/components/ui';
 import type { RowAccess } from '../../src/filters';
 import { joinNames, missingCards, missingPrintings } from '../../src/lists/missing';
 import { useStore } from '../../src/store/useStore';
@@ -85,22 +85,24 @@ export default function ListScreen() {
           onClose={() => setRenaming(false)}
         />
       ) : null}
-      <FlatList
+      <BarList
         data={cardRows(rows, columns)}
         keyExtractor={(row) => row.map((r) => r.card.id).join('|')}
-        ListHeaderComponent={
-          <View style={{ padding: 12, gap: 10 }}>
+        header={
+          <View style={{ padding: 12, paddingBottom: 2, gap: 10 }}>
             <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, borderLeftWidth: 4, borderLeftColor: colors.warn }}>
               <Text style={[styles.text, { fontWeight: '700' }]}>This list doesn't count toward your collection.</Text>
               <Text style={styles.muted}>{auto ? auto.about : "Add cards from a card's page with Add To List."}</Text>
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <Text style={[styles.muted, { flex: 1 }]}>
-                {rows.length === all.length ? plural(all.length, 'card') : `${rows.length} of ${plural(all.length, 'card')}`}
-              </Text>
-              <ListControls list={filterKey} rows={all} access={ACCESS} hide={['recent']} />
-            </View>
           </View>
+        }
+        bar={
+          <>
+            <Text style={[styles.muted, { flex: 1, marginLeft: 4 }]}>
+              {rows.length === all.length ? plural(all.length, 'card') : `${rows.length} of ${plural(all.length, 'card')}`}
+            </Text>
+            <ListControls list={filterKey} rows={all} access={ACCESS} hide={['recent']} />
+          </>
         }
         renderItem={({ item: row }) => (
           <CardRowGroup columns={columns}
@@ -124,7 +126,7 @@ export default function ListScreen() {
             )}
           />
         )}
-        ListEmptyComponent={
+        empty={
           <Text style={styles.empty}>
             {all.length ? 'No cards match the filters.' : auto ? 'Nothing missing: your decks have every card they need.' : "This list is empty. Open a card and tap Add To List."}
           </Text>

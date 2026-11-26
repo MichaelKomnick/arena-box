@@ -6,7 +6,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, DimensionValue, Platform, Pressable, StyleSheet, Switch, Text, TextInput, TextInputProps, useWindowDimensions, View, ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, DimensionValue, FlatList, FlatListProps, ListRenderItem, Platform, Pressable, StyleSheet, Switch, Text, TextInput, TextInputProps, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { COLOR_SWATCH } from '../deck/catalog';
 import { holoLook, listName, numberAndRarity } from '../scan/printings';
 import { useStore } from '../store/useStore';
@@ -320,20 +320,29 @@ export const useCardLayout = (): CardLayout => useStore((s) => s.cardLayout) ?? 
  * squares for Grid. Placed above each card list; the choice applies to every list.
  */
 export function LayoutToggle() {
-  const layout = useCardLayout();
-  const setCardLayout = useStore((s) => s.setCardLayout);
-  const grid = layout === 'grid';
+  const { icon, label, toggle } = useLayoutSwitch();
   return (
-    <Pressable
-      onPress={() => setCardLayout(grid ? 'list' : 'grid')}
-      hitSlop={8}
-      style={({ pressed }) => [styles.layoutBtn, pressed && { opacity: 0.6 }]}
-      accessibilityRole="button"
-      accessibilityLabel={grid ? 'Grid layout. Switch to list' : 'List layout. Switch to grid'}
-    >
-      <Ionicons name={grid ? 'grid-outline' : 'list'} size={22} color={colors.accent} />
+    <Pressable onPress={toggle} hitSlop={8} style={({ pressed }) => [styles.layoutBtn, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel={label}>
+      <Ionicons name={icon} size={22} color={colors.accent} />
     </Pressable>
   );
+}
+
+/** The same switch as a plain icon, for the header's right side (where a list's own header scrolls away). */
+export function LayoutHeaderButton() {
+  const { icon, label, toggle } = useLayoutSwitch();
+  return <HeaderIcon name={icon} size={22} label={label} onPress={toggle} />;
+}
+
+/** What the layout switch shows and does. */
+function useLayoutSwitch() {
+  const grid = useCardLayout() === 'grid';
+  const setCardLayout = useStore((s) => s.setCardLayout);
+  return {
+    icon: (grid ? 'grid-outline' : 'list') as keyof typeof Ionicons.glyphMap,
+    label: grid ? 'Grid layout. Switch to list' : 'List layout. Switch to grid',
+    toggle: () => setCardLayout(grid ? 'list' : 'grid'),
+  };
 }
 
 /** Grid's cards per row: what Auto picks for this screen, and the most that fit (Settings offers up to that). */
@@ -354,6 +363,62 @@ export function useCardColumns(width?: number): number {
   const w = width || screen;
   if (layout === 'list') return 1;
   return chosen ? Math.min(chosen, fitting(w, GRID_MIN_WIDTH)) : fitting(w, GRID_AUTO_WIDTH);
+}
+
+/** Stands for the bar among BarList's rows. */
+const BAR = Symbol('bar');
+
+/**
+ * A card list whose bar (search box, Filter, List/Grid) stays at the top of the screen while the
+ * cards scroll under it, so the filters are always in reach. header: anything above the bar; it
+ * scrolls away. Otherwise a FlatList (empty and footer are its ListEmptyComponent and
+ * ListFooterComponent).
+ */
+export function BarList<T>({
+  bar,
+  header,
+  data,
+  renderItem,
+  keyExtractor,
+  empty,
+  footer,
+  ...rest
+}: Omit<FlatListProps<T>, 'data' | 'renderItem' | 'keyExtractor' | 'ListHeaderComponent' | 'ListEmptyComponent' | 'ListFooterComponent' | 'stickyHeaderIndices'> & {
+  bar: React.ReactNode;
+  header?: React.ReactElement;
+  data: T[];
+  renderItem: ListRenderItem<T>;
+  keyExtractor: (item: T) => string;
+  empty?: React.ReactElement;
+  footer?: React.ReactElement;
+}) {
+  // The bar is the first row, made sticky (row 0 is the header when there is one).
+  const rows: (T | typeof BAR)[] = [BAR, ...data];
+  return (
+    <FlatList<T | typeof BAR>
+      {...(rest as Omit<FlatListProps<T | typeof BAR>, 'data' | 'renderItem'>)}
+      data={rows}
+      keyExtractor={(item) => (item === BAR ? 'bar' : keyExtractor(item as T))}
+      ListHeaderComponent={header}
+      stickyHeaderIndices={[header ? 1 : 0]}
+      renderItem={(info) =>
+        info.item === BAR ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.bg }}>{bar}</View>
+        ) : (
+          renderItem({ ...info, item: info.item as T, index: info.index - 1 })
+        )
+      }
+      // The bar counts as a row, so FlatList never sees the list as empty: show empty here.
+      ListFooterComponent={
+        data.length ? footer : (
+          <>
+            {empty}
+            {footer}
+          </>
+        )
+      }
+    />
+  );
 }
 
 /** A list's items as rows of this many (from useCardColumns). Draw each with CardRowGroup. */

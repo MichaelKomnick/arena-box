@@ -1,11 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
 import React, { useDeferredValue, useMemo, useState } from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
 import { CardSearch } from '../../src/components/CardSearch';
 import { Hideable, ListControls, useFilteredRows, usePrintingsChoice } from '../../src/components/ListFilter';
 import { TriggerCounter } from '../../src/components/TriggerCounter';
-import { Button, CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCardColumns } from '../../src/components/ui';
+import { BarList, Button, CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCardColumns } from '../../src/components/ui';
 import { addCardToDeck } from '../../src/deck/addCard';
 import { DeckCard, deckCards } from '../../src/deck/catalog';
 import { deckCount } from '../../src/deck/copies';
@@ -124,20 +124,18 @@ export default function AddToDeck() {
   return (
     <View style={styles.screen}>
       {header}
-      <FlatList
+      <BarList
         data={cardRows(shown, columns)}
         keyExtractor={(row) => row.map((r) => r.card.id).join('|')}
         keyboardShouldPersistTaps="handled"
         renderItem={({ item: row }) => <CardRowGroup columns={columns} items={row} render={renderRow} />}
-        ListHeaderComponent={
-          <View style={{ padding: 12, gap: 10 }}>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <Input clearable value={q} onChangeText={setQ} placeholder="Name, number, effect" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
-              <ListControls list="addCards" rows={typed} access={ACCESS} hide={hide} printingsToggle />
-            </View>
-          </View>
+        bar={
+          <>
+            <Input clearable value={q} onChangeText={setQ} placeholder="Name, number, effect" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
+            <ListControls list="addCards" rows={typed} access={ACCESS} hide={hide} printingsToggle />
+          </>
         }
-        ListEmptyComponent={
+        empty={
           <Text style={styles.empty}>{pool.length ? 'No cards match the search.' : 'No cards in this set and color yet. Card data may still be downloading.'}</Text>
         }
       />

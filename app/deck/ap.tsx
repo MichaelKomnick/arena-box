@@ -1,9 +1,9 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
 import { Hideable, ListControls, usePrintingRows } from '../../src/components/ListFilter';
-import { Button, CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCardColumns } from '../../src/components/ui';
+import { BarList, Button, CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCardColumns } from '../../src/components/ui';
 import { addCardToDeck } from '../../src/deck/addCard';
 import { actionPointCards, seriesCode, seriesList } from '../../src/deck/catalog';
 import { deckCount, slotStatus, stillNeeded } from '../../src/deck/copies';
@@ -75,12 +75,12 @@ export default function AddActionPoints() {
   return (
     <View style={styles.screen}>
       {slot ? <Stack.Screen options={{ title: 'Choose Stand-Ins' }} /> : null}
-      <FlatList
+      <BarList
         data={cardRows(shown, columns)}
         keyExtractor={(row) => row.map((c) => c.id).join('|')}
         keyboardShouldPersistTaps="handled"
-        ListHeaderComponent={
-          <View style={{ padding: 12, gap: 10 }}>
+        header={
+          <View style={{ padding: 12, paddingBottom: 2, gap: 10 }}>
             {slot ? (
               <>
                 <Text style={styles.text}>
@@ -99,11 +99,13 @@ export default function AddActionPoints() {
                 <Text style={styles.muted}>Action Points from any set can be used. They're set aside, not part of the 50 cards.</Text>
               </>
             )}
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-              <Input clearable value={q} onChangeText={setQ} placeholder="Set or name" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
-              <ListControls {...controls} />
-            </View>
           </View>
+        }
+        bar={
+          <>
+            <Input clearable value={q} onChangeText={setQ} placeholder="Set or name" autoCorrect={false} autoCapitalize="none" style={{ flex: 1 }} />
+            <ListControls {...controls} />
+          </>
         }
         renderItem={({ item: row }) => (
           <CardRowGroup columns={columns}
@@ -129,7 +131,7 @@ export default function AddActionPoints() {
             }}
           />
         )}
-        ListEmptyComponent={<Text style={styles.empty}>{all.length ? 'No Action Points match the search or filters.' : 'Card data may still be downloading.'}</Text>}
+        empty={<Text style={styles.empty}>{all.length ? 'No Action Points match the search or filters.' : 'Card data may still be downloading.'}</Text>}
       />
       {slot ? (
         <View style={{ padding: 12, gap: 4, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.bg }}>

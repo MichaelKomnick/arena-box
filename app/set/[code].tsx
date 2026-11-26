@@ -1,9 +1,9 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo } from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
 import { Hideable, ListControls, usePrintingRows } from '../../src/components/ListFilter';
-import { CardRow, CardRowGroup, cardRows, styles, useCardColumns } from '../../src/components/ui';
+import { BarList, CardRow, CardRowGroup, cardRows, styles, useCardColumns } from '../../src/components/ui';
 import { seriesCode, seriesList } from '../../src/deck/catalog';
 import { ownedCount } from '../../src/store/collection';
 import { useStore } from '../../src/store/useStore';
@@ -27,16 +27,16 @@ export default function SetScreen() {
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ title: name }} />
-      <FlatList
+      <BarList
         data={cardRows(cards, columns)}
         keyExtractor={(row) => row.map((c) => c.id).join('|')}
-        ListHeaderComponent={
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 }}>
-            <Text style={[styles.muted, { flex: 1 }]}>
+        bar={
+          <>
+            <Text style={[styles.muted, { flex: 1, marginLeft: 4 }]}>
               {cards.length === rows.length ? rows.length : `${cards.length} of ${rows.length}`} {noun} · {code}
             </Text>
             <ListControls {...controls} />
-          </View>
+          </>
         }
         renderItem={({ item: row }) => (
           <CardRowGroup columns={columns}
@@ -54,7 +54,7 @@ export default function SetScreen() {
             }}
           />
         )}
-        ListEmptyComponent={
+        empty={
           <Text style={styles.empty}>{all.length ? 'No cards match the filters.' : 'No cards found for this set. Card data may still be downloading.'}</Text>
         }
       />

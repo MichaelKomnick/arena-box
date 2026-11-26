@@ -4,7 +4,7 @@
  */
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, Share, Text, View } from 'react-native';
+import { Pressable, Share, Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
 import { showMenu } from '../../src/components/AppMenu';
 import { BinderPicker } from '../../src/components/BinderPicker';
@@ -14,7 +14,7 @@ import { MarkOwnedSheet } from '../../src/components/MarkOwnedSheet';
 import { NamePrompt } from '../../src/components/NamePrompt';
 import { PullItem, PullSheet } from '../../src/components/PullSheet';
 import { TriggerCounter } from '../../src/components/TriggerCounter';
-import { Button, CardRow, CardRowGroup, cardRows, ColorDots, Input, SettingsButton, Stepper, styles, useCardColumns } from '../../src/components/ui';
+import { BarList, Button, CardRow, CardRowGroup, cardRows, ColorDots, Input, SettingsButton, Stepper, styles, useCardColumns } from '../../src/components/ui';
 import { addCardToDeck } from '../../src/deck/addCard';
 import { isActionPoint, seriesList } from '../../src/deck/catalog';
 import { DeckSummary, deckSlots, deckSummary, defaultPull, PullChoice, returnPlan, slotStatus } from '../../src/deck/copies';
@@ -260,11 +260,11 @@ export default function DeckDetail() {
         }}
         onClose={() => setRenaming(false)}
       />
-      <FlatList
+      <BarList
         data={cardRows(rows, columns)}
         keyExtractor={(row) => row.map((r) => r.card.id).join('|')}
-        ListHeaderComponent={
-          <View style={{ padding: 12, gap: 10 }}>
+        header={
+          <View style={{ padding: 12, paddingBottom: 2, gap: 10 }}>
             {/* Set and colors, shown only; change them in the deck's settings (gear, top right). */}
             <View style={[styles.box, { padding: 12, gap: 4 }]}>
               <View style={{ gap: 4 }}>
@@ -294,9 +294,7 @@ export default function DeckDetail() {
                 {report.total}/{DECK_SIZE} cards
               </Text>
               <Text style={[styles.text, { flex: 1, color: colors.good }]}>{marketValueText(report.value)}</Text>
-              <ListControls list="deck" rows={allRows} access={ACCESS} hide={['sets', 'recent']} />
             </View>
-            {rows.length !== allRows.length ? <Text style={styles.muted}>Showing {rows.length} of {allRows.length} different cards (filters on).</Text> : null}
             <TriggerCounter cards={deck.cards} />
             {report.series.length ? <Text style={styles.muted}>Series: {report.series.join(', ')}</Text> : null}
             {report.problems.map((p) => (
@@ -321,14 +319,22 @@ export default function DeckDetail() {
             </View>
           </View>
         }
+        bar={
+          <>
+            <Text style={[styles.muted, { flex: 1, marginLeft: 4 }]}>
+              {rows.length === allRows.length ? plural(allRows.length, 'different card') : `${rows.length} of ${plural(allRows.length, 'different card')}`}
+            </Text>
+            <ListControls list="deck" rows={allRows} access={ACCESS} hide={['sets', 'recent']} />
+          </>
+        }
         renderItem={({ item: row }) => (
           <CardRowGroup columns={columns}
             items={row}
             render={(item) => slotRow(item, rowIds)}
           />
         )}
-        ListEmptyComponent={<Text style={styles.empty}>Tap Add Cards to search and add cards to this deck.</Text>}
-        ListFooterComponent={
+        empty={<Text style={styles.empty}>Tap Add Cards to search and add cards to this deck.</Text>}
+        footer={
           <View style={{ padding: 12, gap: 8 }}>
             {/* Action Points: 3 per deck, set aside, not part of the 50 cards. */}
             <Text style={styles.h2}>

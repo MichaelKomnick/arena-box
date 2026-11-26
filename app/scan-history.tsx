@@ -3,7 +3,7 @@ import React, { useMemo } from 'react';
 import { SectionList, Text, View } from 'react-native';
 import { openCard } from '../src/cardSequence';
 import { showMenu } from '../src/components/AppMenu';
-import { CardRow, CardRowGroup, cardRows, DayHeader, HeaderButton, LayoutToggle, styles, useCardColumns } from '../src/components/ui';
+import { CardRow, CardRowGroup, cardRows, DayHeader, HeaderButton, LayoutHeaderButton, styles, useCardColumns } from '../src/components/ui';
 import { useStore } from '../src/store/useStore';
 import { plural } from '../src/textFormat';
 import { colors } from '../src/theme';
@@ -33,9 +33,13 @@ export default function ScanHistoryScreen() {
     <View style={styles.screen}>
       <Stack.Screen
         options={{
+          // List/Grid sits up here so it stays in reach (the day headers stick to the top while scrolling).
           headerRight: () =>
             history.length ? (
-              <HeaderButton title="Clear" danger onPress={confirmClear} />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+                <LayoutHeaderButton />
+                <HeaderButton title="Clear" danger onPress={confirmClear} />
+              </View>
             ) : null,
         }}
       />
@@ -43,13 +47,6 @@ export default function ScanHistoryScreen() {
         sections={sections}
         keyExtractor={(row) => row.map((e) => e.id).join('|')}
         stickySectionHeadersEnabled
-        ListHeaderComponent={
-          history.length ? (
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingTop: 12 }}>
-              <LayoutToggle />
-            </View>
-          ) : null
-        }
         renderSectionHeader={({ section }) => <DayHeader title={section.title} count={plural(section.count, 'scan')} />}
         renderItem={({ item: row }) => (
           <CardRowGroup columns={columns}
