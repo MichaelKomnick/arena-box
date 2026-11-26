@@ -22,6 +22,7 @@
 import { Platform } from 'react-native';
 import * as RNIap from 'react-native-iap';
 import { create } from 'zustand';
+import { appIconsSupported } from './appIcon';
 import { showMenu } from './components/AppMenu';
 import { log, logWarn } from './log';
 import { FREE_LIMIT, useUnlocks } from './purchases';
@@ -33,7 +34,11 @@ const PRODUCT_ID = 'com.arenabox.app.pro';
 
 /** What Pro is called, and what its offer says. */
 export const PRO_NAME = 'ArenaBox Pro';
-const PRO_INFO = `One-time purchase. No subscription! Pay once and it's yours.\n\nIt unlocks:\n\n• As many binders, decks and lists as you like (${FREE_LIMIT} in total are free; Unsorted and the Missing lists don't count).\n• The Black, Ocean, Forest and Sakura themes, every accent color, and an app icon to match.`;
+/** The store and its account, for messages. */
+const STORE = Platform.OS === 'android' ? 'Google Play' : 'the App Store';
+const STORE_ACCOUNT = Platform.OS === 'android' ? 'Google account' : 'Apple ID';
+const UNAVAILABLE = `${Platform.OS === 'android' ? 'Google Play' : 'The App Store'} is not available right now. Please try again later.`;
+const PRO_INFO = `One-time purchase. No subscription! Pay once and it's yours.\n\nIt unlocks:\n\n• As many binders, decks and lists as you like (${FREE_LIMIT} in total are free; Unsorted and the Missing lists don't count).\n• The Black, Ocean, Forest and Sakura themes, every accent color${appIconsSupported ? ', and an app icon to match' : ''}.`;
 
 /** What happens when Pro is refunded. */
 const REFUND_INFO = `${PRO_NAME} was refunded, so the free limit of ${FREE_LIMIT} is back and only the Dark and Light themes are available. Everything you made stays.`;
@@ -139,8 +144,8 @@ export async function recheck() {
 /** A store error in plain words. The library's messages start with the product's ID. */
 function explain(e: any): string {
   const reason = String(e?.message ?? e).replace(/^.*? failed for sku:\S+\s*/i, '');
-  if (/network|connection|internet|offline|timed out/i.test(reason)) return 'The connection to the App Store was lost. Check your internet connection and try again.';
-  return reason || 'The App Store is not available right now. Please try again later.';
+  if (/network|connection|internet|offline|timed out/i.test(reason)) return `The connection to ${STORE} was lost. Check your internet connection and try again.`;
+  return reason || UNAVAILABLE;
 }
 
 /** Start a purchase (Apple's sheet). The unlock itself happens in checkPurchase, once it goes through. */
@@ -151,7 +156,7 @@ async function buy() {
   try {
     if (!proPrice()) await connect();
     if (useUnlocks.getState().pro) return; // connecting found it's already bought
-    if (!proPrice()) throw new Error('The App Store is not available right now. Please try again later.');
+    if (!proPrice()) throw new Error(UNAVAILABLE);
     const sku = PRODUCT_ID;
     await RNIap.requestPurchase(Platform.OS === 'android' ? { skus: [sku] } : { sku, andDangerouslyFinishTransactionAutomaticallyIOS: false });
   } catch (e: any) {
@@ -180,7 +185,7 @@ export async function restorePurchases() {
     if (Platform.OS === 'ios') await RNIap.IapIosSk2.sync();
     await connect();
     if (await checkPurchase()) showMenu('Purchases Restored', `${PRO_NAME} is unlocked.`);
-    else showMenu('Nothing To Restore', 'No ArenaBox purchases were found for this Apple ID.');
+    else showMenu('Nothing To Restore', `No ArenaBox purchases were found for this ${STORE_ACCOUNT}.`);
   } catch (e: any) {
     if (e?.code === RNIap.ErrorCode.E_USER_CANCELLED) return;
     logWarn('iap', 'restore failed', e?.code, e?.message ?? e);

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { appIconsSupported } from '../appIcon';
 import { cloudAvailable, deviceName } from '../cloud/icloud';
 import { deleteCloudBackup, syncNow, turnOffCloud, turnOnCloud, useCloud } from '../cloud/sync';
 import { offerPro, PRO_NAME, restorePurchases, useProduct } from '../iap';
@@ -51,7 +52,7 @@ export function ThemeSection() {
         })}
       </View>
 
-      {unlocked ? (
+      {unlocked && appIconsSupported ? (
         <SwitchRow title="Match App Icon To Theme" note="The home-screen icon changes to the theme's colors. iOS shows a short note each time it changes." value={matchIcon} onChange={setMatchIcon} />
       ) : null}
 
@@ -95,7 +96,7 @@ export function ProSection() {
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[styles.text, { fontWeight: '600' }]}>{PRO_NAME}</Text>
           <Text style={[styles.text, { fontSize: 13, fontWeight: '600', color: colors.good }]}>One-time purchase. No subscription!</Text>
-          <Text style={styles.muted}>Unlimited binders, decks and lists ({FREE_LIMIT} in total are free), every theme and accent color, and matching app icons.</Text>
+          <Text style={styles.muted}>Unlimited binders, decks and lists ({FREE_LIMIT} in total are free), every theme and accent color{appIconsSupported ? ', and matching app icons' : ''}.</Text>
         </View>
         {pro ? <Text style={{ color: colors.good, fontWeight: '700' }}>✓ Unlocked</Text> : <Button title={price ? `Unlock ${price}` : 'Unlock'} onPress={() => offerPro()} />}
       </View>

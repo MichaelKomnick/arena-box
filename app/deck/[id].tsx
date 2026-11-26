@@ -327,7 +327,7 @@ export default function DeckDetail() {
             render={(item) => slotRow(item, rowIds)}
           />
         )}
-        ListEmptyComponent={<Text style={styles.empty}>Tap “Add cards” to search and add cards to this deck.</Text>}
+        ListEmptyComponent={<Text style={styles.empty}>Tap Add Cards to search and add cards to this deck.</Text>}
         ListFooterComponent={
           <View style={{ padding: 12, gap: 8 }}>
             {/* Action Points: 3 per deck, set aside, not part of the 50 cards. */}

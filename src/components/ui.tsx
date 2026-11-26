@@ -6,7 +6,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, DimensionValue, Pressable, StyleSheet, Switch, Text, TextInput, TextInputProps, useWindowDimensions, View, ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, DimensionValue, Platform, Pressable, StyleSheet, Switch, Text, TextInput, TextInputProps, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { COLOR_SWATCH } from '../deck/catalog';
 import { holoLook, listName, numberAndRarity } from '../scan/printings';
 import { useStore } from '../store/useStore';
@@ -158,7 +158,7 @@ export function SwitchRow({ title, note, value, onChange, children }: { title: s
         {children}
       </View>
       {/* The margin: since iOS 26 a switch is drawn wider than the space React Native gives it. */}
-      <Switch value={value} onValueChange={onChange} trackColor={{ true: colors.accent }} accessibilityLabel={title} style={{ marginRight: 10 }} />
+      <Switch value={value} onValueChange={onChange} trackColor={{ true: colors.accent }} thumbColor={Platform.OS === 'android' ? '#ffffff' : undefined} accessibilityLabel={title} style={{ marginRight: 10 }} />
     </View>
   );
 }

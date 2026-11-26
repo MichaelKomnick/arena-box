@@ -57,6 +57,7 @@
         }
       ],
       "./plugins/withSceneLifecycle",
+      "./plugins/withAndroidStorageSize",
       [
         "react-native-iap",
         {

@@ -3,9 +3,9 @@ import * as FileSystem from 'expo-file-system';
 import { router } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import React from 'react';
-import { ActivityIndicator, Linking, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import { catalogProgress, parseSourceTime, syncCatalog } from '../../src/catalog/sync';
-import { deviceName } from '../../src/cloud/icloud';
+import { cloudAvailable, deviceName } from '../../src/cloud/icloud';
 import { showMenu } from '../../src/components/AppMenu';
 import { CloudSection, ProSection, ThemeSection } from '../../src/components/SettingsExtras';
 import { Button, Chip, styles, SwitchRow, useGridChoices } from '../../src/components/ui';
@@ -36,9 +36,34 @@ export default function SettingsScreen() {
     // Only the cards the backup refers to; the full catalog downloads on any phone.
     const ids = referencedCardIds({ collection, decks, lists });
     const cards = Object.fromEntries([...ids].filter((id) => cardCache[id]).map((id) => [id, cardCache[id]]));
-    const path = `${FileSystem.cacheDirectory}arenabox-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    await FileSystem.writeAsStringAsync(path, JSON.stringify({ version: 4, collection, binders, decks, lists, cardCache: cards }));
-    await Sharing.shareAsync(path, { mimeType: 'application/json' });
+    const name = `arenabox-backup-${new Date().toISOString().slice(0, 10)}`;
+    const text = JSON.stringify({ version: 4, collection, binders, decks, lists, cardCache: cards });
+    const share = async () => {
+      const path = `${FileSystem.cacheDirectory}${name}.json`;
+      await FileSystem.writeAsStringAsync(path, text);
+      await Sharing.shareAsync(path, { mimeType: 'application/json' });
+    };
+    // Android's share sheet has no way to save a file on the phone, so offer that first.
+    if (Platform.OS !== 'android') return share();
+    showMenu('Export Backup', 'Save the backup file on this phone (for example in Downloads), or share it to another app.', [
+      { text: 'Save To This Phone', onPress: () => void saveToPhone(name, text) },
+      { text: 'Share', onPress: () => void share() },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
+
+  /** Android: save the backup in a folder the person picks. */
+  async function saveToPhone(name: string, text: string) {
+    const SAF = FileSystem.StorageAccessFramework;
+    try {
+      const folder = await SAF.requestDirectoryPermissionsAsync(SAF.getUriForDirectoryInRoot('Download'));
+      if (!folder.granted) return;
+      const uri = await SAF.createFileAsync(folder.directoryUri, name, 'application/json');
+      await FileSystem.writeAsStringAsync(uri, text);
+      showMenu('Backup Saved', `${name}.json is in the folder you picked. Import it from Settings to restore.`);
+    } catch (e) {
+      showMenu("Couldn't Save The Backup", e instanceof Error ? e.message : String(e));
+    }
   }
 
   /** Replace the collection, binders, decks and lists with a backup's. */
@@ -77,7 +102,7 @@ export default function SettingsScreen() {
 
       <Text style={[styles.h2, { marginTop: 16 }]}>Backup</Text>
       <CloudSection />
-      <Text style={styles.muted}>Or save a backup file yourself, to keep anywhere you like. Importing one replaces what's on this {deviceName}.</Text>
+      <Text style={styles.muted}>{cloudAvailable ? 'Or save' : 'Save'} a backup file yourself, to keep anywhere you like. Importing one replaces what's on this {deviceName}.</Text>
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Button title="Export" kind="ghost" onPress={exportBackup} style={{ flex: 1 }} />
         <Button title="Import" kind="ghost" onPress={importBackup} style={{ flex: 1 }} />
@@ -94,7 +119,7 @@ export default function SettingsScreen() {
       <Text style={[styles.h2, { marginTop: 16 }]}>Card Grid</Text>
       <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 14, gap: 10 }}>
         <Text style={[styles.text, { fontWeight: '600' }]}>Cards Per Row</Text>
-        <Text style={styles.muted}>How many cards Grid shows side by side. Auto picks what suits the screen ({grid.auto} here), and changes when an iPad is turned.</Text>
+        <Text style={styles.muted}>How many cards Grid shows side by side. Auto picks what suits the screen ({grid.auto} here){Platform.OS === 'ios' ? ', and changes when an iPad is turned' : ''}.</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', rowGap: 8 }}>
           <Chip label="Auto" active={!gridColumns} onPress={() => setGridColumns(undefined)} />
           {Array.from({ length: grid.max - 1 }, (_, i) => i + 2).map((n) => (

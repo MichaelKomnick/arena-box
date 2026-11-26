@@ -140,7 +140,7 @@ export default function BugReportScreen() {
       <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, gap: 4 }}>
         <Text style={[styles.text, { fontWeight: '700' }]}>What's sent</Text>
         <Text style={styles.muted}>
-          Your description, the app and iOS version, how many cards, binders, decks and lists you have (counts only), and the app's log: recent screens, errors, the numbers of cards you scanned lately, and a rough grid of colors from scans compared with card art. No names you gave things, and no photos.
+          Your description, the app and {Platform.OS === 'ios' ? 'iOS' : 'Android'} version, how many cards, binders, decks and lists you have (counts only), and the app's log: recent screens, errors, the numbers of cards you scanned lately, and a rough grid of colors from scans compared with card art. No names you gave things, and no photos.
         </Text>
         <Text style={styles.muted}>It goes by email to {SUPPORT_EMAIL}; you'll see the email before it's sent.</Text>
         <Pressable onPress={async () => setShown(showing ? '' : await reportText(description))} hitSlop={8} accessibilityRole="button" accessibilityState={{ expanded: showing }}>

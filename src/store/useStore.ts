@@ -8,12 +8,13 @@
  *   collection, binders and decks before and after each call and keeps what changed, so it can be
  *   undone (store/history.ts).
  * - Saving: splitStorage writes four keys (main data, card catalog, change history, what was last
- *   synced), so a scan doesn't rewrite the whole catalog.
+ *   synced), so a scan doesn't rewrite the whole catalog. On Android big ones go in pieces (saveValues).
  *
  * Every action makes new objects instead of changing existing ones. Screens redraw, and history
  * finds what changed, by noticing that a reference is different.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { persist, PersistStorage } from 'zustand/middleware';
 import { deckIdOf, deckLocation, inBinders, isDeckLocation, pulledKey, pullOrder, returnOrder, slotStatus } from '../deck/copies';
@@ -37,6 +38,54 @@ const SCAN_HISTORY_LIMIT = 2000;
 let loadFailed = false;
 /** Whether that happened (syncing stops too: the data on screen isn't the person's real data). */
 export const dataLoadFailed = () => loadFailed;
+
+/**
+ * Android can't read back a saved value bigger than about 2 MB ("Row too big to fit into
+ * CursorWindow"), and the card catalog is bigger than that. So there, a big value is saved in
+ * pieces: its own key holds a marker with how many, and `<key>#0`, `<key>#1`, ... hold the text.
+ * Reading puts them back together (on any phone, so a value saved either way can be read).
+ */
+const PIECE_LENGTH = Platform.OS === 'android' ? 500_000 : Infinity;
+/** Saved values are JSON, which never starts with @. */
+const PIECES_MARKER = '@pieces:';
+const pieceKey = (key: string, i: number) => `${key}#${i}`;
+/** The saved pieces of these keys (other than those in keep). */
+const savedPieces = async (keys: string[], keep = new Set<string>()) =>
+  (await AsyncStorage.getAllKeys()).filter((k) => !keep.has(k) && keys.some((key) => k.startsWith(`${key}#`)));
+
+/** Key/value pairs ready to save, with big values split into pieces. */
+function inPieces(pairs: [string, string][]): [string, string][] {
+  const out: [string, string][] = [];
+  for (const [key, value] of pairs) {
+    if (value.length <= PIECE_LENGTH) {
+      out.push([key, value]);
+      continue;
+    }
+    const count = Math.ceil(value.length / PIECE_LENGTH);
+    for (let i = 0; i < count; i++) out.push([pieceKey(key, i), value.slice(i * PIECE_LENGTH, (i + 1) * PIECE_LENGTH)]);
+    out.push([key, `${PIECES_MARKER}${count}`]);
+  }
+  return out;
+}
+
+/** Save values (all or none), then drop pieces left over from bigger earlier versions. */
+async function saveValues(pairs: [string, string][]) {
+  const all = inPieces(pairs);
+  await AsyncStorage.multiSet(all);
+  if (PIECE_LENGTH === Infinity) return;
+  const stale = await savedPieces(pairs.map(([k]) => k), new Set(all.map(([k]) => k)));
+  if (stale.length) await AsyncStorage.multiRemove(stale);
+}
+
+/** Read a value saved with saveValues (whole or in pieces). */
+async function readValue(key: string): Promise<string | null> {
+  const raw = await AsyncStorage.getItem(key);
+  if (!raw?.startsWith(PIECES_MARKER)) return raw;
+  const count = Number(raw.slice(PIECES_MARKER.length));
+  const pieces = await AsyncStorage.multiGet(Array.from({ length: count }, (_, i) => pieceKey(key, i)));
+  if (pieces.some(([, v]) => v == null)) throw new Error(`Saved data is missing a piece (${key})`);
+  return pieces.map(([, v]) => v).join('');
+}
 
 /** The saves waiting their turn, one after another. */
 let saves: Promise<void> = Promise.resolve();
@@ -64,9 +113,10 @@ function splitStorage(): PersistStorage<any> {
     },
     // Saves run one at a time, in order. Otherwise an older save still writing the catalog
     // could finish after a newer one and overwrite the newer history or collection.
-    setItem: (name, value) => (saves = saves.then(() => save(name, value)).catch((e) => console.warn('[store] Save failed', e))),
+    setItem: (name, value) => (saves = saves.then(() => save(name, value)).catch((e) => console.warn('[store] Save failed', String(e?.message ?? e)))),
     removeItem: async (name) => {
-      await AsyncStorage.multiRemove([name, `${name}:cards`, `${name}:history`, `${name}:cloud`]);
+      const keys = [name, `${name}:cards`, `${name}:history`, `${name}:cloud`];
+      await AsyncStorage.multiRemove([...keys, ...(await savedPieces(keys))]);
     },
   };
 
@@ -75,35 +125,35 @@ function splitStorage(): PersistStorage<any> {
     const { cardCache, changeHistory, cloud, ...rest } = value.state;
     if (cardCache !== lastCards) {
       lastCards = cardCache;
-      await AsyncStorage.setItem(`${name}:cards`, JSON.stringify(cardCache ?? {}));
+      await saveValues([[`${name}:cards`, JSON.stringify(cardCache ?? {})]]);
     }
     // The change history also has its own key, rewritten only when it changes.
     if (changeHistory !== lastHistory) {
       lastHistory = changeHistory;
-      await AsyncStorage.setItem(`${name}:history`, JSON.stringify(changeHistory ?? []));
+      await saveValues([[`${name}:history`, JSON.stringify(changeHistory ?? [])]]);
     }
     const main: [string, string] = [name, JSON.stringify({ ...value, state: rest })];
     if (cloud !== lastCloud) {
-      await AsyncStorage.multiSet([[`${name}:cloud`, JSON.stringify(cloud ?? null)], main]);
+      await saveValues([[`${name}:cloud`, JSON.stringify(cloud ?? null)], main]);
       lastCloud = cloud;
-    } else await AsyncStorage.setItem(...main);
+    } else await saveValues([main]);
   }
 
   async function load(name: string) {
-    const raw = await AsyncStorage.getItem(name);
+    const raw = await readValue(name);
     if (!raw) return null;
     const data = JSON.parse(raw);
-    const cards = await AsyncStorage.getItem(`${name}:cards`);
+    const cards = await readValue(`${name}:cards`);
     if (cards && data?.state) {
       data.state.cardCache = JSON.parse(cards);
       lastCards = data.state.cardCache;
     }
-    const history = await AsyncStorage.getItem(`${name}:history`);
+    const history = await readValue(`${name}:history`);
     if (history && data?.state) {
       data.state.changeHistory = JSON.parse(history);
       lastHistory = data.state.changeHistory;
     }
-    const cloud = await AsyncStorage.getItem(`${name}:cloud`);
+    const cloud = await readValue(`${name}:cloud`);
     if (cloud && data?.state) {
       data.state.cloud = JSON.parse(cloud) ?? undefined;
       lastCloud = data.state.cloud;
