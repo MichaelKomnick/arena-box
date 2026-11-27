@@ -7,7 +7,7 @@
  */
 import { stripAccents } from '../textFormat';
 import type { Card } from '../types';
-import { nameLineOrder, shortNumber } from './parse';
+import { baseName, nameLineOrder, shortNumber } from './parse';
 
 /** Uppercase letters and digits only; Ü→U and similar. */
 export const squash = (s: string) => stripAccents(s).toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -157,6 +157,9 @@ const NOT_EFFECT = new Set(['CHARACTER', 'EVENT', 'FIELD', 'SITE', 'TRIGGER', 'A
  * ("[When Played] Draw a card…" vs "[When Played] Look at…"); the card whose text explains
  * the most scanned characters wins. Printings and reprints share a short number ("REZ-1-038")
  * and text, so they're compared as one card (the printing is picked afterwards).
+ * The candidates' names are left out of their texts: a Raid card's text names the character it
+ * raids ('[Raid] "King Bradley"'), so the name read off the top of a plain King Bradley would
+ * otherwise count for the Raid card. Every same-name card shares the name, so it can't tell them apart.
  * confident: the top card clearly beats the rest, so no need to ask.
  */
 export function pickByCardText(
@@ -173,10 +176,11 @@ export function pickByCardText(
     .slice(1)
     .map(squash)
     .filter((l) => l.length >= 8 && !NOT_EFFECT.has(l));
+  const names = [...new Set(cards.map((c) => squash(baseName(c.name))))].filter((n) => n.length >= 3);
   const scored = [...groups.values()]
     .map((g) => {
       const a = (g[0].attributes ?? {}) as Record<string, unknown>;
-      const body = squash(`${a.text ?? ''} ${a.trigger ?? ''}`);
+      const body = names.reduce((t, n) => t.split(n).join(''), squash(`${a.text ?? ''} ${a.trigger ?? ''}`));
       // Characters of each line this card's text accounts for (misreads count against it).
       const score = body ? lines.reduce((sum, l) => sum + Math.max(0, l.length - 2 * substringDistance(l, body)), 0) : 0;
       return { cards: g, score };

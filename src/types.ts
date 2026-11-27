@@ -47,15 +47,37 @@ export interface CollectionEntry {
   binders: Record<string, BinderQty>;
 }
 
+/**
+ * Where a binder, deck or list sits on its screen: its place in the order (lower first; unset on
+ * data saved before ordering existed, which keeps its old order) and the folder it's in.
+ */
+export interface Placed {
+  pos?: number;
+  /** A Folder of the same kind; unset (or a folder that's gone): not in a folder. */
+  folderId?: string;
+}
+
+/** What a folder groups: binders, decks or lists (each screen has its own folders). */
+export type FolderKind = 'binder' | 'deck' | 'list';
+
+/** A folder on the Binders, Decks or Lists screen (one level: folders don't hold folders). */
+export interface Folder {
+  id: string;
+  name: string;
+  kind: FolderKind;
+  pos?: number;
+  createdAt: number;
+}
+
 /** A folder for cards, usually matching a physical binder or box. */
-export interface Binder {
+export interface Binder extends Placed {
   id: string;
   name: string;
   createdAt: number;
 }
 
 /** A list of cards you make yourself (wishlist, trades…). Never counts toward your collection. */
-export interface CardList {
+export interface CardList extends Placed {
   id: string;
   name: string;
   createdAt: number;
@@ -64,7 +86,7 @@ export interface CardList {
 }
 
 /** A deck: what it should hold (cards, actionPoints), and which real copies are in it (pulled). */
-export interface Deck {
+export interface Deck extends Placed {
   id: string;
   name: string;
   /** Series code the deck is built from ("CGH"); older decks may not have one. */

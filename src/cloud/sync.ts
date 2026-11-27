@@ -55,8 +55,8 @@ export const useCloud = create<{ syncing: boolean; problem?: string; syncedAt?: 
 const st = () => useStore.getState();
 /** What's synced, as it is on this device now. */
 const localData = (): CloudData => {
-  const { collection, binders, decks, lists } = st();
-  return { collection, binders, decks, lists };
+  const { collection, binders, decks, lists, folders } = st();
+  return { collection, binders, decks, lists, folders };
 };
 const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 
@@ -93,7 +93,7 @@ let ancestors: string[] = [];
 
 /** What was here when last compared with base and found the same, to skip comparing it again. */
 let clean: CloudData | undefined;
-const unchangedSince = (d: CloudData) => !!clean && clean.collection === d.collection && clean.binders === d.binders && clean.decks === d.decks && clean.lists === d.lists;
+const unchangedSince = (d: CloudData) => !!clean && clean.collection === d.collection && clean.binders === d.binders && clean.decks === d.decks && clean.lists === d.lists && clean.folders === d.folders;
 
 /** One pass (see the top of the file). Returns false when it has to be done again. */
 async function runOnce(): Promise<boolean> {
@@ -292,7 +292,7 @@ export function startCloud(): () => void {
   // A change to anything synced, unless it's what a sync just brought.
   const unwatch = useStore.subscribe((s, prev) => {
     if (!s.cloud || s.cloud !== prev.cloud) return;
-    if (s.collection === prev.collection && s.binders === prev.binders && s.decks === prev.decks && s.lists === prev.lists) return;
+    if (s.collection === prev.collection && s.binders === prev.binders && s.decks === prev.decks && s.lists === prev.lists && s.folders === prev.folders) return;
     clearTimeout(timer);
     timer = setTimeout(now, AFTER_CHANGE_MS);
   });

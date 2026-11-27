@@ -13,7 +13,7 @@
  */
 import { deckIdOf, deckLocation, isDeckLocation, pulledKey, returnOrder } from '../deck/copies';
 import { Collection, makeEntry, mergeQty } from '../store/collection';
-import type { Binder, BinderQty, CardList, Deck } from '../types';
+import type { Binder, BinderQty, CardList, Deck, Folder } from '../types';
 
 /** What's backed up and synced. */
 export interface CloudData {
@@ -21,6 +21,8 @@ export interface CloudData {
   binders: Binder[];
   decks: Deck[];
   lists: CardList[];
+  /** Unset in data from app versions before folders. */
+  folders?: Folder[];
 }
 
 /** Whether two values hold the same (objects in any key order; undefined the same as missing). */
@@ -140,6 +142,7 @@ function join(how: Join, base: CloudData | undefined, mine: CloudData, theirs: C
       binders: joinById<Binder>(base?.binders, mine.binders, theirs.binders, joinFields, same, false),
       decks: joinById<Deck>(base?.decks, mine.decks, theirs.decks, joinDeck(how), sameDeck, true),
       lists: joinById<CardList>(base?.lists, mine.lists, theirs.lists, joinList(how), same, false),
+      folders: joinById<Folder>(base && (base.folders ?? []), mine.folders ?? [], theirs.folders ?? [], joinFields, same, false),
     },
     unsorted
   );
@@ -147,13 +150,17 @@ function join(how: Join, base: CloudData | undefined, mine: CloudData, theirs: C
 
 /** This device's and the other's changes since base, together. */
 export function merge(base: CloudData, mine: CloudData, theirs: CloudData, unsorted: string): CloudData {
+  theirs = withFolders(theirs, mine);
   if (same(mine, base)) return theirs;
   if (same(theirs, base)) return mine;
   return join(addChanges, base, mine, theirs, unsorted);
 }
 
 /** Two collections that never synced, together. */
-export const combine = (mine: CloudData, theirs: CloudData, unsorted: string): CloudData => join(larger, undefined, mine, theirs, unsorted);
+export const combine = (mine: CloudData, theirs: CloudData, unsorted: string): CloudData => join(larger, undefined, mine, withFolders(theirs, mine), unsorted);
+
+/** Data from an app version before folders has none: that device changed nothing about them, so it has this one's. */
+const withFolders = (theirs: CloudData, mine: CloudData): CloudData => (theirs.folders ? theirs : { ...theirs, folders: mine.folders });
 
 /**
  * Put joined data back in order, where the two sides' changes don't fit together:

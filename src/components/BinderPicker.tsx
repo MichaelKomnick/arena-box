@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { limitReached, offerLimitUnlock } from '../iap';
+import { inScreenOrder } from '../store/arrange';
 import { copies } from '../store/collection';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
@@ -48,6 +49,7 @@ export function PickerSheet({
   newPlaceholder,
   onCreate,
   onNew,
+  unlimited,
 }: {
   visible: boolean;
   title: string;
@@ -66,6 +68,8 @@ export function PickerSheet({
   onCreate?: (name: string) => string;
   /** Make one with a form of its own (opened after this sheet closes). */
   onNew?: () => void;
+  /** New ones don't count toward the free limit (folders). */
+  unlimited?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const [naming, setNaming] = useState(false);
@@ -88,7 +92,7 @@ export function PickerSheet({
 
   function startNew() {
     // At the free limit, or a form of its own: close this sheet first (one sheet at a time on iOS).
-    if (limitReached()) {
+    if (!unlimited && limitReached()) {
       close();
       setTimeout(offerLimitUnlock, 500);
     } else if (onNew) {
@@ -168,13 +172,14 @@ export function BinderPicker({
   onDismiss?: () => void;
 }) {
   const binders = useStore((s) => s.binders);
+  const folders = useStore((s) => s.folders);
   const createBinder = useStore((s) => s.createBinder);
   const counts = useBinderCounts();
   return (
     <PickerSheet
       visible={visible}
       title={title}
-      items={binders.filter((b) => b.id !== excludeId).map((b) => ({ id: b.id, name: b.name, count: counts[b.id] ?? 0 }))}
+      items={inScreenOrder(binders, folders, 'binder').filter((b) => b.id !== excludeId).map((b) => ({ id: b.id, name: b.name, count: counts[b.id] ?? 0 }))}
       selectedId={selectedId}
       onPick={onPick}
       onClose={onClose}

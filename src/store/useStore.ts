@@ -21,7 +21,8 @@ import { deckIdOf, deckLocation, inBinders, isDeckLocation, pulledKey, pullOrder
 import { ACTION_POINTS_PER_DECK, allowedAdd } from '../deck/rules';
 import { CardFilter, listDefault } from '../filters';
 import { normalizeNumber, shortNumber } from '../scan/parse';
-import type { Binder, Card, CardList, CollectionEntry, Deck, Doubt, QueueItem, ScanLogEntry, SetSync } from '../types';
+import type { Binder, Card, CardList, CollectionEntry, Deck, Doubt, Folder, FolderKind, QueueItem, ScanLogEntry, SetSync } from '../types';
+import { applyArrangement, Arrangement, topPos } from './arrange';
 import { emptyPlace, moveCopies, sumCounts, withPlaces } from './collection';
 import type { CloudData } from '../cloud/merge';
 import { combine, describe, diff, HistoryEntry, isEmpty, Names, prune, revert, Tracked } from './history';
@@ -183,7 +184,7 @@ export function readBackup(json: string): any {
     data = null;
   }
   const maps = ['collection', 'cardCache'];
-  const arrays = ['binders', 'decks', 'lists'];
+  const arrays = ['binders', 'decks', 'lists', 'folders'];
   const ok =
     isMap(data) &&
     [...maps, ...arrays].some((k) => k !== 'cardCache' && data[k] != null) &&
@@ -257,6 +258,17 @@ interface State {
   renameList: (id: string, name: string) => void;
   deleteList: (id: string) => void;
   addToList: (listId: string, cardId: string, delta: number) => void;
+  /** Folders on the Binders, Decks and Lists screens (see store/arrange.ts). */
+  folders: Folder[];
+  createFolder: (kind: FolderKind, name: string) => string;
+  renameFolder: (id: string, name: string) => void;
+  /** Delete a folder: what's in it stays, outside any folder. */
+  deleteFolder: (id: string) => void;
+  /** Put a screen's folders and items in this order (and items in these folders). */
+  arrange: (kind: FolderKind, a: Arrangement) => void;
+  /** Folders shown closed (this device only, not synced). */
+  closedFolders: string[];
+  toggleFolder: (id: string) => void;
   /** The tutorial has been seen (it opens by itself until then). */
   tutorialSeen: boolean;
   /** The tutorial is open from Settings (not saved). */
@@ -502,9 +514,34 @@ export const useStore = create<State>()(
       lists: [],
       createList: (name) => {
         const id = uid();
-        set((s) => ({ lists: [...s.lists, { id, name, createdAt: Date.now(), cards: {} }] }));
+        set((s) => ({ lists: [{ id, name, createdAt: Date.now(), cards: {}, pos: topPos(s.lists) }, ...s.lists] }));
         return id;
       },
+      folders: [],
+      createFolder: (kind, name) => {
+        const id = uid();
+        set((s) => ({ folders: [{ id, name, kind, createdAt: Date.now(), pos: topPos(s.folders.filter((f) => f.kind === kind)) }, ...s.folders] }));
+        return id;
+      },
+      renameFolder: (id, name) => set((s) => ({ folders: s.folders.map((f) => (f.id === id ? { ...f, name } : f)) })),
+      deleteFolder: (id) =>
+        set((s) => {
+          const out = <T extends { folderId?: string }>(list: T[]) =>
+            list.map((x) => {
+              if (x.folderId !== id) return x;
+              const { folderId: _, ...rest } = x;
+              return rest as T;
+            });
+          return { folders: s.folders.filter((f) => f.id !== id), binders: out(s.binders), decks: out(s.decks), lists: out(s.lists), closedFolders: s.closedFolders.filter((x) => x !== id) };
+        }),
+      arrange: (kind, a) =>
+        set((s) => {
+          const key = ({ binder: 'binders', deck: 'decks', list: 'lists' } as const)[kind];
+          const { items, folders } = applyArrangement<Binder | Deck | CardList>(s[key], s.folders, a);
+          return { [key]: items, folders } as Partial<State>;
+        }),
+      closedFolders: [],
+      toggleFolder: (id) => set((s) => ({ closedFolders: s.closedFolders.includes(id) ? s.closedFolders.filter((x) => x !== id) : [...s.closedFolders, id] })),
       renameList: (id, name) => set((s) => ({ lists: s.lists.map((l) => (l.id === id ? { ...l, name } : l)) })),
       deleteList: (id) => set((s) => ({ lists: s.lists.filter((l) => l.id !== id) })),
       addToList: (listId, cardId, delta) =>
@@ -601,7 +638,7 @@ export const useStore = create<State>()(
 
       createBinder: (name) => {
         const id = uid();
-        set((s) => ({ binders: [...s.binders, { id, name, createdAt: Date.now() }] }));
+        set((s) => ({ binders: [{ id, name, createdAt: Date.now(), pos: topPos(s.binders) }, ...s.binders] }));
         return id;
       },
       renameBinder: (id, name) => set((s) => ({ binders: s.binders.map((b) => (b.id === id ? { ...b, name } : b)) })),
@@ -661,7 +698,7 @@ export const useStore = create<State>()(
       createDeck: (name, series, colors) => {
         const id = uid();
         const now = Date.now();
-        set((s) => ({ decks: [{ id, name, series, colors, cards: {}, createdAt: now, updatedAt: now }, ...s.decks] }));
+        set((s) => ({ decks: [{ id, name, series, colors, cards: {}, createdAt: now, updatedAt: now, pos: topPos(s.decks) }, ...s.decks] }));
         return id;
       },
       addActionPoint: (deckId, cardId, delta) =>
@@ -800,6 +837,7 @@ export const useStore = create<State>()(
             binders,
             decks: data.decks ?? s.decks,
             lists: data.lists ?? s.lists,
+            folders: data.folders ?? (data.binders || data.decks || data.lists ? [] : s.folders),
             // The scanner's binder may not exist in the backup.
             scanBinderId: binders.some((b) => b.id === s.scanBinderId) ? s.scanBinderId : DEFAULT_BINDER_ID,
           };
@@ -811,7 +849,7 @@ export const useStore = create<State>()(
           if (!data) return { cloud };
           const binders = ensureDefaultBinder(data.binders);
           // The scanner's binder may have been deleted on the other device.
-          return { cloud, ...data, binders, scanBinderId: binders.some((b) => b.id === s.scanBinderId) ? s.scanBinderId : DEFAULT_BINDER_ID };
+          return { cloud, ...data, folders: data.folders ?? [], binders, scanBinderId: binders.some((b) => b.id === s.scanBinderId) ? s.scanBinderId : DEFAULT_BINDER_ID };
         }),
 
       undoChange: (id, binderCards) => {

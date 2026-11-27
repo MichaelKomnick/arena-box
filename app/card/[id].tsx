@@ -12,6 +12,7 @@ import { deckMisfit, isActionPoint, printingsOf } from '../../src/deck/catalog';
 import { deckCount, deckIdOf, isDeckLocation } from '../../src/deck/copies';
 import { ACTION_POINTS_PER_DECK, MAX_COPIES } from '../../src/deck/rules';
 import { printingLabel, printingName } from '../../src/scan/printings';
+import { inScreenOrder } from '../../src/store/arrange';
 import { copies, ownedCount, sumCounts } from '../../src/store/collection';
 import { useStore } from '../../src/store/useStore';
 import { tidyText } from '../../src/textFormat';
@@ -50,7 +51,7 @@ export default function CardScreen() {
  */
 function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
   const { width } = useWindowDimensions();
-  const { cardCache, collection, binders, setBinderQty, moveCards, addToCollection, decks, lists, addToList, createDeck, createList } = useStore();
+  const { cardCache, collection, binders, setBinderQty, moveCards, addToCollection, decks, lists, folders, addToList, createDeck, createList } = useStore();
   const [selectedId, setSelectedId] = useState(id);
   // Every printing of this card: same number and name, regular first.
   const printings = useMemo(() => printingsOf(cardCache, id), [cardCache, id]);
@@ -218,7 +219,7 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
         visible={pickingDeck}
         title="Add 1 copy to…"
         // Decks this card doesn't fit (other set or colors) are shown dimmed, with why.
-        items={decks
+        items={inScreenOrder(decks, folders, 'deck')
           .filter((d) => !deckCount(d, card.id))
           .map((d) => {
             const misfit = deckMisfit(card, d, cardCache);
@@ -248,7 +249,7 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
         visible={pickingList}
         title="Add 1 copy to…"
         note="Lists don't count toward your collection."
-        items={lists.filter((l) => !l.cards[card.id]).map((l) => ({ id: l.id, name: l.name, count: sumCounts(l.cards) }))}
+        items={inScreenOrder(lists, folders, 'list').filter((l) => !l.cards[card.id]).map((l) => ({ id: l.id, name: l.name, count: sumCounts(l.cards) }))}
         onPick={(listId) => {
           setPickingList(false);
           addToList(listId, card.id, 1);

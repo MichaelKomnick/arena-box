@@ -63,6 +63,7 @@ const PAGES: Page[] = [
       'Build decks from any set. ArenaBox keeps you to 4 copies of a card and 4 Color, Final or Special triggers.',
       'Track your real copies: Pull cards from your binders into the deck, use another printing as a stand-in, or Mark As Owned.',
       'Return To Collection puts a deck\'s cards back where they came from.',
+      'Put decks, binders and lists in folders and in any order: tap Organize, or hold one for its menu.',
     ],
   },
   {

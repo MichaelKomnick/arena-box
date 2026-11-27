@@ -32,12 +32,12 @@ export default function SettingsScreen() {
 
   /** Share a file with everything you made (not the catalog, history, settings or purchases). */
   async function exportBackup() {
-    const { collection, binders, decks, lists, cardCache } = useStore.getState();
+    const { collection, binders, decks, lists, folders, cardCache } = useStore.getState();
     // Only the cards the backup refers to; the full catalog downloads on any phone.
     const ids = referencedCardIds({ collection, decks, lists });
     const cards = Object.fromEntries([...ids].filter((id) => cardCache[id]).map((id) => [id, cardCache[id]]));
     const name = `arenabox-backup-${new Date().toISOString().slice(0, 10)}`;
-    const text = JSON.stringify({ version: 4, collection, binders, decks, lists, cardCache: cards });
+    const text = JSON.stringify({ version: 5, collection, binders, decks, lists, folders, cardCache: cards });
     const share = async () => {
       const path = `${FileSystem.cacheDirectory}${name}.json`;
       await FileSystem.writeAsStringAsync(path, text);

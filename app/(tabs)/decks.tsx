@@ -1,7 +1,9 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { DeckSetup } from '../../src/components/DeckSetup';
+import { useDeckSettings } from '../../src/components/ItemSettings';
+import { OrganizedList } from '../../src/components/OrganizedList';
 import { Button, ColorDots, styles } from '../../src/components/ui';
 import { seriesList } from '../../src/deck/catalog';
 import { DECK_SIZE } from '../../src/deck/rules';
@@ -10,10 +12,11 @@ import { canMakeMore } from '../../src/iap';
 import { useStore } from '../../src/store/useStore';
 import { colors } from '../../src/theme';
 
-/** Decks tab: your decks, newest first. */
+/** Decks tab: your decks, in folders and the order you choose (new ones first). */
 export default function DecksScreen() {
   const { decks, createDeck, cardCache } = useStore();
   const [creating, setCreating] = useState(false);
+  const settings = useDeckSettings();
 
   return (
     <View style={styles.screen}>
@@ -30,13 +33,16 @@ export default function DecksScreen() {
           router.push(`/deck/${id}`);
         }}
       />
-      <FlatList
-        data={decks}
-        keyExtractor={(d) => d.id}
-        renderItem={({ item }) => {
+      <OrganizedList
+        kind="deck"
+        noun="deck"
+        items={decks}
+        onOpen={(deck) => router.push(`/deck/${deck.id}`)}
+        menu={settings.open}
+        renderItem={(item) => {
           const r = analyzeDeck(item, cardCache);
           return (
-            <Pressable onPress={() => router.push(`/deck/${item.id}`)} style={({ pressed }) => [styles.row, { paddingVertical: 14 }, pressed && { backgroundColor: colors.surface2 }]}>
+            <>
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                   <Text style={[styles.name, { flexShrink: 1 }]}>{item.name}</Text>
@@ -48,11 +54,12 @@ export default function DecksScreen() {
               </View>
               {/* Only says when a deck is incomplete (the app can't know about banned cards, so it never calls a deck legal). */}
               {r.total !== DECK_SIZE ? <Text style={{ color: colors.warn, fontWeight: '700' }}>Incomplete</Text> : null}
-            </Pressable>
+            </>
           );
         }}
-        ListEmptyComponent={<Text style={styles.empty}>No decks yet. Tap New Deck to start building.</Text>}
+        empty={<Text style={styles.empty}>No decks yet. Tap New Deck to start building.</Text>}
       />
+      {settings.element}
     </View>
   );
 }

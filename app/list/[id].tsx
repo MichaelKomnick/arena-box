@@ -1,9 +1,9 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
 import { ListControls, useFilteredRows } from '../../src/components/ListFilter';
-import { NamePrompt } from '../../src/components/NamePrompt';
+import { useListSettings } from '../../src/components/ItemSettings';
 import { BarList, CardRow, CardRowGroup, cardRows, SettingsButton, Stepper, styles, useCardColumns } from '../../src/components/ui';
 import type { RowAccess } from '../../src/filters';
 import { joinNames, missingCards, missingPrintings } from '../../src/lists/missing';
@@ -11,7 +11,6 @@ import { useStore } from '../../src/store/useStore';
 import { plural } from '../../src/textFormat';
 import { colors } from '../../src/theme';
 import type { Card } from '../../src/types';
-import { showMenu } from '../../src/components/AppMenu';
 
 /** A card on the list: how many (your lists), or how many you have and need (the automatic ones). */
 type Row = { card: Card; have?: number; needed?: number; decks?: string[]; n?: number };
@@ -33,9 +32,10 @@ const AUTO: Record<string, { title: string; about: string }> = {
 /** A list: one of the two automatic lists of what your decks are missing, or a list you made. */
 export default function ListScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { decks, cardCache, collection, lists, addToList, renameList, deleteList } = useStore();
+  const { decks, cardCache, collection, lists, addToList } = useStore();
   const columns = useCardColumns();
-  const [renaming, setRenaming] = useState(false);
+  /** Your own list's settings (the gear); deleting it leaves its screen. */
+  const settings = useListSettings({ onDeleted: () => router.back() });
   const auto = AUTO[id];
   const own = lists.find((l) => l.id === id);
 
@@ -54,37 +54,10 @@ export default function ListScreen() {
   if (!auto && !own) return <Text style={styles.empty}>List not found.</Text>;
   const title = auto?.title ?? own!.name;
 
-  /** Your own list's settings (the header's gear). */
-  function openSettings() {
-    showMenu('', undefined, [ // no title: the list's name is in the header behind
-      { text: 'Change Name', onPress: () => setRenaming(true) },
-      {
-        text: 'Delete List',
-        style: 'destructive',
-        onPress: () =>
-          showMenu(`Delete "${own!.name}"?`, "Only the list goes; your collection and decks don't change.", [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Delete List', style: 'destructive', onPress: () => (deleteList(own!.id), router.back()) },
-          ]),
-      },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
-  }
-
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title, headerRight: own ? () => <SettingsButton onPress={openSettings} label="List settings" /> : undefined }} />
-      {own ? (
-        <NamePrompt
-          visible={renaming}
-          title="List Name"
-          placeholder="List name"
-          confirmLabel="Save"
-          initial={own.name}
-          onSubmit={(name) => (renameList(own.id, name), setRenaming(false))}
-          onClose={() => setRenaming(false)}
-        />
-      ) : null}
+      <Stack.Screen options={{ title, headerRight: own ? () => <SettingsButton onPress={() => settings.open(own)} label="List settings" /> : undefined }} />
+      {settings.element}
       <BarList
         data={cardRows(rows, columns)}
         keyExtractor={(row) => row.map((r) => r.card.id).join('|')}

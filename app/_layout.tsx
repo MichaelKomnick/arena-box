@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useRef } from 'react';
 import { AppState, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { syncCatalog } from '../src/catalog/sync';
 import { useStore } from '../src/store/useStore';
 import { colors } from '../src/theme';
@@ -78,38 +79,41 @@ export default function RootLayout() {
   const navigation = { ...base, colors: { ...base.colors, background: colors.bg, card: colors.surface, text: colors.text, border: colors.border, primary: colors.accent } };
 
   return (
-    <ThemeProvider key={version} value={navigation}>
-      <StatusBar style={light ? 'dark' : 'light'} />
-      <Stack
-        screenOptions={{
-          headerStyle: { backgroundColor: colors.surface },
-          headerTintColor: colors.text,
-          contentStyle: { backgroundColor: colors.bg },
-          // The app draws its own header (BackHeader): arrow-only back button, title, the screen's
-          // buttons. No system glass bubbles, and it avoids an iOS 27 bug where a system back
-          // button with text goes blank and unresponsive (Apple feedback FB24801640).
-          header: (props) => <StackHeader {...props} />,
-          headerBackButtonDisplayMode: 'minimal',
-        }}
-      >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="card/[id]" options={{ title: 'Card' }} />
-        <Stack.Screen name="binder/[id]" options={{ title: 'Binder' }} />
-        <Stack.Screen name="set/[code]" options={{ title: 'Set' }} />
-        <Stack.Screen name="scan-history" options={{ title: 'Scan history' }} />
-        <Stack.Screen name="history/index" options={{ title: 'History' }} />
-        <Stack.Screen name="list/[id]" options={{ title: 'List' }} />
-        <Stack.Screen name="history/[id]" options={{ title: 'Change' }} />
-        <Stack.Screen name="deck/[id]" options={{ title: 'Deck' }} />
-        {/* A normal screen, so it has a back arrow (a modal sheet only closed by swiping down). */}
-        <Stack.Screen name="deck/add" options={{ title: 'Add Cards' }} />
-        <Stack.Screen name="deck/ap" options={{ title: 'Add Action Points' }} />
-        <Stack.Screen name="bug-report" options={{ title: 'Report A Bug' }} />
-      </Stack>
-      {/* The tour: opens by itself the first time, and from Settings. */}
-      <Tutorial />
-      {/* The app's themed menus and dialogs (showMenu) appear here. */}
-      <AppMenuHost />
-    </ThemeProvider>
+    // Dragging to reorder (OrganizedList) needs the gesture library's root view around everything.
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <ThemeProvider key={version} value={navigation}>
+        <StatusBar style={light ? 'dark' : 'light'} />
+        <Stack
+          screenOptions={{
+            headerStyle: { backgroundColor: colors.surface },
+            headerTintColor: colors.text,
+            contentStyle: { backgroundColor: colors.bg },
+            // The app draws its own header (BackHeader): arrow-only back button, title, the screen's
+            // buttons. No system glass bubbles, and it avoids an iOS 27 bug where a system back
+            // button with text goes blank and unresponsive (Apple feedback FB24801640).
+            header: (props) => <StackHeader {...props} />,
+            headerBackButtonDisplayMode: 'minimal',
+          }}
+        >
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="card/[id]" options={{ title: 'Card' }} />
+          <Stack.Screen name="binder/[id]" options={{ title: 'Binder' }} />
+          <Stack.Screen name="set/[code]" options={{ title: 'Set' }} />
+          <Stack.Screen name="scan-history" options={{ title: 'Scan history' }} />
+          <Stack.Screen name="history/index" options={{ title: 'History' }} />
+          <Stack.Screen name="list/[id]" options={{ title: 'List' }} />
+          <Stack.Screen name="history/[id]" options={{ title: 'Change' }} />
+          <Stack.Screen name="deck/[id]" options={{ title: 'Deck' }} />
+          {/* A normal screen, so it has a back arrow (a modal sheet only closed by swiping down). */}
+          <Stack.Screen name="deck/add" options={{ title: 'Add Cards' }} />
+          <Stack.Screen name="deck/ap" options={{ title: 'Add Action Points' }} />
+          <Stack.Screen name="bug-report" options={{ title: 'Report A Bug' }} />
+        </Stack>
+        {/* The tour: opens by itself the first time, and from Settings. */}
+        <Tutorial />
+        {/* The app's themed menus and dialogs (showMenu) appear here. */}
+        <AppMenuHost />
+      </ThemeProvider>
+    </GestureHandlerRootView>
   );
 }

@@ -11,7 +11,7 @@ import { styles } from './ui';
 export const sheetBottom = (safeBottom: number) => Math.max(safeBottom, 12) + 20;
 
 /** A menu choice: same shape as react-native's Alert buttons. */
-interface MenuButton {
+export interface MenuButton {
   text?: string;
   style?: 'default' | 'cancel' | 'destructive';
   onPress?: () => void;
@@ -20,6 +20,8 @@ interface MenuButton {
 /** A menu on screen. */
 interface Menu {
   title: string;
+  /** The title is the name of what the menu is for (holding a deck): drawn in the accent color. */
+  named?: boolean;
   message?: string;
   buttons: MenuButton[];
 }
@@ -33,11 +35,11 @@ let hosts: ((m: Menu | null) => void)[] = [];
  * choice in white (destructive ones in red), and Cancel on its own row at the bottom; tapping
  * outside does the same as Cancel. With no buttons it shows a single OK.
  */
-export function showMenu(title: string, message?: string, buttons?: MenuButton[]) {
+export function showMenu(title: string, message?: string, buttons?: MenuButton[], options?: { named?: boolean }) {
   const host = hosts[hosts.length - 1];
   // No host mounted (shouldn't happen): fall back to the system alert so nothing is lost.
   if (!host) return Alert.alert(title, message, buttons);
-  host({ title, message, buttons: buttons?.length ? buttons : [{ text: 'OK' }] });
+  host({ title, message, buttons: buttons?.length ? buttons : [{ text: 'OK' }], named: options?.named });
 }
 
 /**
@@ -84,7 +86,7 @@ export function AppMenuHost() {
       <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: '80%', paddingBottom: sheetBottom(insets.bottom) }}>
         {/* No title for menus about the screen behind them (a deck's settings: its name is already in the header). */}
         {menu?.title ? (
-          <Text style={[styles.h2, { paddingHorizontal: 16, paddingTop: 16, paddingBottom: menu.message ? 4 : 8 }]} accessibilityRole="header">
+          <Text style={[styles.h2, { paddingHorizontal: 16, paddingTop: 16, paddingBottom: menu.message ? 4 : 8 }, menu.named && { color: colors.accent, fontWeight: '800' }]} accessibilityRole="header">
             {menu.title}
           </Text>
         ) : null}
