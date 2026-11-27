@@ -22,8 +22,9 @@ import { ACTION_POINTS_PER_DECK, allowedAdd } from '../deck/rules';
 import { CardFilter, listDefault } from '../filters';
 import { normalizeNumber, shortNumber } from '../scan/parse';
 import type { Binder, Card, CardList, CollectionEntry, Deck, Doubt, Folder, FolderKind, QueueItem, ScanLogEntry, SetSync } from '../types';
-import { applyArrangement, Arrangement, topPos } from './arrange';
-import { emptyPlace, moveCopies, sumCounts, withPlaces } from './collection';
+import { applyArrangement, Arrangement, inScreenOrder, topPos } from './arrange';
+import { copies, emptyPlace, moveCopies, sumCounts, withPlaces } from './collection';
+import { plural } from '../textFormat';
 import type { CloudData } from '../cloud/merge';
 import { combine, describe, diff, HistoryEntry, isEmpty, Names, prune, revert, Tracked } from './history';
 import { upgradeCollection, upgradeHistory } from './upgrade';
@@ -269,6 +270,19 @@ interface State {
   /** Folders shown closed (this device only, not synced). */
   closedFolders: string[];
   toggleFolder: (id: string) => void;
+  /** Trading (src/trade): the nickname the other person sees, and the binders open for trades. */
+  tradeNickname: string;
+  tradeBinderIds: string[];
+  setTradeSetup: (patch: { nickname?: string; binderIds?: string[] }) => void;
+  /** This phone's id in trade rooms, so it gets its seat back when it reconnects. */
+  tradeClientId: string;
+  /** Finished trades already put into the collection here, so none is applied twice. */
+  appliedTrades: string[];
+  /**
+   * A finished trade: the copies given leave the binders open for trades (in screen order), the
+   * copies received go into toBinderId. One history entry. missing: given copies no longer there.
+   */
+  completeTrade: (t: { key: string; partner: string; give: Record<string, number>; get: Record<string, number>; toBinderId: string }) => { missing: number };
   /** The tutorial has been seen (it opens by itself until then). */
   tutorialSeen: boolean;
   /** The tutorial is open from Settings (not saved). */
@@ -417,7 +431,7 @@ const uid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
  * action: what kind of change it counts as, for its title. mergeKey: calls with the same key made
  * close together become one entry (tapping + four times, renaming as you type).
  */
-const RECORDED: Record<string, { action: string; mergeKey?: (...args: any[]) => string }> = {
+const RECORDED: Record<string, { action: string; mergeKey?: (...args: any[]) => string; title?: (...args: any[]) => string }> = {
   addToCollection: { action: 'collection', mergeKey: (cardId, _delta, binderId = DEFAULT_BINDER_ID) => `col:${cardId}:${binderId}` },
   setBinderQty: { action: 'collection', mergeKey: (cardId, binderId) => `col:${cardId}:${binderId}` },
   moveCards: { action: 'collection' },
@@ -440,6 +454,11 @@ const RECORDED: Record<string, { action: string; mergeKey?: (...args: any[]) => 
   pullChoices: { action: 'deck' },
   importData: { action: 'import' },
   applyCloud: { action: 'sync', mergeKey: () => 'sync' },
+  completeTrade: {
+    action: 'trade',
+    title: (t: { partner: string; give: Record<string, number>; get: Record<string, number> }) =>
+      `Traded with ${t.partner}: gave ${plural(sumCounts(t.give), 'card')}, got ${plural(sumCounts(t.get), 'card')}`,
+  },
 };
 
 /**
@@ -478,7 +497,8 @@ function withHistory(set: (p: Partial<State>) => void, get: () => State, actions
         const rest = s.changeHistory.slice(1);
         set({ changeHistory: isEmpty(merged) ? rest : [{ ...last, ...merged, at, title: describe(last.action, merged, names) }, ...rest] });
       } else {
-        const entry: HistoryEntry = { id: uid(), at, action, mergeKey, title: describe(action, changes, names), ...changes };
+        const title = rule.title?.(...args) ?? describe(action, changes, names);
+        const entry: HistoryEntry = { id: uid(), at, action, mergeKey, title, ...changes };
         set({ changeHistory: prune([entry, ...s.changeHistory], at) });
       }
       return result;
@@ -516,6 +536,30 @@ export const useStore = create<State>()(
         const id = uid();
         set((s) => ({ lists: [{ id, name, createdAt: Date.now(), cards: {}, pos: topPos(s.lists) }, ...s.lists] }));
         return id;
+      },
+      tradeNickname: '',
+      tradeBinderIds: [],
+      setTradeSetup: ({ nickname, binderIds }) =>
+        set((s) => ({ tradeNickname: nickname ?? s.tradeNickname, tradeBinderIds: binderIds ?? s.tradeBinderIds })),
+      tradeClientId: uid(),
+      appliedTrades: [],
+      completeTrade: ({ key, give, get: got, toBinderId }) => {
+        const s = get();
+        if (s.appliedTrades.includes(key)) return { missing: 0 };
+        const from = inScreenOrder(s.binders.filter((b) => s.tradeBinderIds.includes(b.id)), s.folders, 'binder').map((b) => b.id);
+        let missing = 0;
+        for (const [cardId, n] of Object.entries(give)) {
+          let left = n;
+          for (const binderId of from) {
+            const k = Math.min(left, copies(get().collection[cardId]?.binders[binderId]));
+            if (k) get().addToCollection(cardId, -k, binderId);
+            left -= k;
+          }
+          missing += left;
+        }
+        for (const [cardId, n] of Object.entries(got)) get().addToCollection(cardId, n, toBinderId);
+        set((st) => ({ appliedTrades: [key, ...st.appliedTrades].slice(0, 50) }));
+        return { missing };
       },
       folders: [],
       createFolder: (kind, name) => {

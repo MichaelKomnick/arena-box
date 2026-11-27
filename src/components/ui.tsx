@@ -560,7 +560,8 @@ export const styles = themed(() => StyleSheet.create({
   btnText: { color: colors.onAccent, fontWeight: '700', fontSize: 15 },
   clear: { position: 'absolute', right: 10, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.muted, alignItems: 'center', justifyContent: 'center' },
   clearTxt: { color: colors.bg, fontSize: 12, fontWeight: '900' },
-  input: { backgroundColor: colors.surface, color: colors.text, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11, fontSize: 16, borderWidth: 1, borderColor: colors.border },
+  // letterSpacing and textAlign set: iOS reuses text fields, and one styled differently (a code field) can pass it on.
+  input: { backgroundColor: colors.surface, color: colors.text, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11, fontSize: 16, letterSpacing: 0, textAlign: 'left', borderWidth: 1, borderColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   /** A card in List layout (CardRow). */
   tile: { paddingVertical: 10, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },

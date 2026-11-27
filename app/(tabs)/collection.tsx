@@ -6,7 +6,7 @@ import { NamePrompt } from '../../src/components/NamePrompt';
 import { useBinderSettings, useListSettings } from '../../src/components/ItemSettings';
 import { ListRow, OrganizedList } from '../../src/components/OrganizedList';
 import { PriceStatus } from '../../src/components/PriceStatus';
-import { Button, HistoryButton, Segmented, styles } from '../../src/components/ui';
+import { HistoryButton, Segmented, styles } from '../../src/components/ui';
 import { canMakeMore } from '../../src/iap';
 import { MissingRow, missingCards, missingPrintings } from '../../src/lists/missing';
 import { copies, sumCounts } from '../../src/store/collection';
@@ -102,9 +102,8 @@ export default function CollectionScreen() {
 
   return (
     <View style={styles.screen}>
-      <View style={{ padding: 12, gap: 10 }}>
+      <View style={{ padding: 12, paddingBottom: 0, gap: 10 }}>
         {switcher}
-        <Button title="＋  New Binder" onPress={() => canMakeMore() && setNaming(true)} />
         <PriceStatus cardIds={allIds} />
       </View>
       <NamePrompt visible={naming} title="New binder" placeholder="e.g. Jujutsu Kaisen binder" onSubmit={create} onClose={() => setNaming(false)} />
@@ -114,6 +113,7 @@ export default function CollectionScreen() {
         items={binders}
         onOpen={(b) => router.push(`/binder/${b.id}`)}
         menu={settings.open}
+        newItem={{ label: 'New Binder', onPress: () => canMakeMore() && setNaming(true) }}
         fixed={
           <ListRow onPress={() => router.push('/binder/all')}>
             <BinderInfo title="All cards" stats={all} strong />
@@ -166,57 +166,53 @@ function ListsView() {
   );
 
   return (
-    <>
-      <View style={{ padding: 12 }}>
-        <Button title="＋  New List" onPress={() => canMakeMore() && setNaming(true)} />
-      </View>
-      <OrganizedList
-        kind="list"
-        noun="list"
-        items={lists}
-        onOpen={(l) => router.push(`/list/${l.id}`)}
-        menu={settings.open}
-        fixed={
-          <View>
-            <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginHorizontal: 12, marginBottom: 8, borderLeftWidth: 4, borderLeftColor: colors.warn }}>
-              <Text style={[styles.text, { fontWeight: '700' }]}>Lists don't count toward your collection.</Text>
-              <Text style={styles.muted}>Cards on a list aren't owned, and aren't in your binders, totals or market value.</Text>
-            </View>
-            <Row
-              glyph="⚠"
-              glyphColor={colors.bad}
-              title="Missing Cards"
-              line={summary(cards, 'card')}
-              onPress={() => router.push('/list/missing-cards')}
-            />
-            <Row
-              glyph="★"
-              glyphColor={colors.warn}
-              title="Missing Alternate Printings"
-              line={summary(printings, 'printing')}
-              onPress={() => router.push('/list/missing-printings')}
-            />
+    <OrganizedList
+      kind="list"
+      noun="list"
+      items={lists}
+      onOpen={(l) => router.push(`/list/${l.id}`)}
+      menu={settings.open}
+      newItem={{ label: 'New List', onPress: () => canMakeMore() && setNaming(true) }}
+      fixed={
+        <View>
+          <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 12, marginHorizontal: 12, marginBottom: 8, borderLeftWidth: 4, borderLeftColor: colors.warn }}>
+            <Text style={[styles.text, { fontWeight: '700' }]}>Lists don't count toward your collection.</Text>
+            <Text style={styles.muted}>Cards on a list aren't owned, and aren't in your binders, totals or market value.</Text>
           </View>
-        }
-        renderItem={(item) => <ListInfo glyph="📋" title={item.name} line={plural(sumCounts(item.cards), 'card')} />}
-        footer={
-          <>
-            <Text style={[styles.muted, { padding: 16, lineHeight: 19 }]}>Make lists for cards you want, trades and more. Add cards from a card's page with Add To List.</Text>
-            <NamePrompt
-              visible={naming}
-              title="New List"
-              placeholder="e.g. Wishlist"
-              onSubmit={(name) => {
-                const id = createList(name);
-                setNaming(false);
-                router.push(`/list/${id}`);
-              }}
-              onClose={() => setNaming(false)}
-            />
-            {settings.element}
-          </>
-        }
-      />
-    </>
+          <Row
+            glyph="⚠"
+            glyphColor={colors.bad}
+            title="Missing Cards"
+            line={summary(cards, 'card')}
+            onPress={() => router.push('/list/missing-cards')}
+          />
+          <Row
+            glyph="★"
+            glyphColor={colors.warn}
+            title="Missing Alternate Printings"
+            line={summary(printings, 'printing')}
+            onPress={() => router.push('/list/missing-printings')}
+          />
+        </View>
+      }
+      renderItem={(item) => <ListInfo glyph="📋" title={item.name} line={plural(sumCounts(item.cards), 'card')} />}
+      footer={
+        <>
+          <Text style={[styles.muted, { padding: 16, lineHeight: 19 }]}>Make lists for cards you want, trades and more. Add cards from a card's page with Add To List.</Text>
+          <NamePrompt
+            visible={naming}
+            title="New List"
+            placeholder="e.g. Wishlist"
+            onSubmit={(name) => {
+              const id = createList(name);
+              setNaming(false);
+              router.push(`/list/${id}`);
+            }}
+            onClose={() => setNaming(false)}
+          />
+          {settings.element}
+        </>
+      }
+    />
   );
 }

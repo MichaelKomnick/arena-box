@@ -1,0 +1,13 @@
+# ArenaBox trade rooms (see README.md). Deploy: npm run deploy (after `npx wrangler login`).
+name = "arenabox-trade"
+main = "src/index.ts"
+compatibility_date = "2025-10-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "TradeRoom"
+
+# Free plan: Durable Objects must use SQLite storage.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["TradeRoom"]

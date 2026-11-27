@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import { DeckSetup } from '../../src/components/DeckSetup';
 import { useDeckSettings } from '../../src/components/ItemSettings';
 import { OrganizedList } from '../../src/components/OrganizedList';
-import { Button, ColorDots, styles } from '../../src/components/ui';
+import { ColorDots, styles } from '../../src/components/ui';
 import { seriesList } from '../../src/deck/catalog';
 import { DECK_SIZE } from '../../src/deck/rules';
 import { analyzeDeck } from '../../src/deck/validate';
@@ -20,9 +20,6 @@ export default function DecksScreen() {
 
   return (
     <View style={styles.screen}>
-      <View style={{ padding: 12 }}>
-        <Button title="＋  New Deck" onPress={() => canMakeMore() && setCreating(true)} />
-      </View>
       <DeckSetup
         visible={creating}
         mode="create"
@@ -39,6 +36,7 @@ export default function DecksScreen() {
         items={decks}
         onOpen={(deck) => router.push(`/deck/${deck.id}`)}
         menu={settings.open}
+        newItem={{ label: 'New Deck', onPress: () => canMakeMore() && setCreating(true) }}
         renderItem={(item) => {
           const r = analyzeDeck(item, cardCache);
           return (

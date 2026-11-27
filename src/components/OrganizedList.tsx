@@ -2,7 +2,7 @@
  * The list on the Binders, Decks and Lists screens: folders (each opens and closes in place) with
  * what's in them, then everything not in a folder. All three screens use this, so organizing works
  * the same everywhere:
- * - New Folder, and Organize: drag the ≡ handles to reorder, into and out of folders. Done ends it.
+ * - The screen's New button, New Folder, and Organize: drag the ≡ handles to reorder, into and out of folders. Done ends it.
  *   These buttons stay above the list (they don't scroll), so reaching Done can't drag a row by accident.
  * - Holding a row: Move To Folder and Organize, then the item's own settings (Change Name, Delete…);
  *   for a folder, Rename Folder, Organize and Delete Folder.
@@ -30,6 +30,8 @@ type Drawn<T> = { type: 'folder'; id: string; folder: Folder; count: number; ope
 
 /** Indent for what's inside a folder. */
 const INDENT = 28;
+/** A button in the pinned row. */
+const TOOL = { flex: 1, paddingHorizontal: 4 };
 
 /** A tappable row on these screens (also the fixed rows, like All cards), so they all look alike. */
 export function ListRow({ style, children, ...props }: Omit<PressableProps, 'style' | 'children'> & { style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
@@ -47,6 +49,7 @@ export function OrganizedList<T extends Item>({
   renderItem,
   onOpen,
   menu,
+  newItem,
   fixed,
   footer,
   empty,
@@ -60,6 +63,8 @@ export function OrganizedList<T extends Item>({
   onOpen: (item: T) => void;
   /** Holding an item: its settings menu (see ItemSettings), with Move To Folder and Organize first. */
   menu: (item: T, extra: MenuButton[]) => void;
+  /** The screen's New button ("New Deck"), first in the pinned row with New Folder and Organize. */
+  newItem: { label: string; onPress: () => void };
   /** What always comes first and can't be moved (All cards, the Missing lists); it scrolls with the list. */
   fixed?: React.ReactElement;
   footer?: React.ReactElement;
@@ -166,16 +171,18 @@ export function OrganizedList<T extends Item>({
   }
 
   const tools = (
-    <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingBottom: 8 }}>
-      <Button title="New Folder" kind="ghost" onPress={() => setNaming({})} style={{ flex: 1 }} />
-      <Button title={organizing ? 'Done' : 'Organize'} kind={organizing ? 'primary' : 'ghost'} onPress={() => setOrganizing(!organizing)} style={{ flex: 1 }} />
+    <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8 }}>
+      {/* Narrow side padding: three across still fit on one line on small phones. */}
+      <Button title={newItem.label} onPress={newItem.onPress} style={TOOL} />
+      <Button title="New Folder" kind="ghost" onPress={() => setNaming({})} style={TOOL} />
+      <Button title={organizing ? 'Done' : 'Organize'} kind={organizing ? 'primary' : 'ghost'} onPress={() => setOrganizing(!organizing)} style={TOOL} />
     </View>
   );
 
   return (
     <>
       {/* Kept above the list, not scrolled with it: reaching Done never means dragging past rows. */}
-      {items.length || kindFolders.length ? tools : null}
+      {tools}
       {organizing ? <Text style={[styles.muted, { paddingHorizontal: 16, paddingBottom: 8 }]}>Drag the ≡ handles to reorder. Drop a {noun} under a folder to put it in. Tap a folder to open or close it.</Text> : null}
       <DraggableFlatList
         data={rows}

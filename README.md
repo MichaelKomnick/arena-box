@@ -7,6 +7,8 @@ A cross-platform (Android + iOS) app for Union Arena players, built with Expo / 
 - **Collection inventory.** Binders for each physical binder or box, per-binder counts, totals, collection value, filters, sorting, a series filter, multi-select to move or delete cards, and − / + on every card.
 - **Deck builder.** Checks the 50-card deck size, the 4-copy limit per card number, a single series, and trigger limits where the data has them. Shows which cards you're missing from your collection and lets you share a deck list.
 - **Camera scanner.** Reads the printed card number (e.g. `UA01BT/CGH-1-001`) on the device with Google ML Kit text recognition and matches it against the saved catalog. Puts cards in a review list first, or (Auto-Add on) straight into a chosen binder; flags cards whose printing (regular, box topper, promo) needs checking; keeps a scan history.
+- **Folders and order.** Binders, decks and lists in folders and in any order (Organize, or hold an item for its menu).
+- **Trading.** Two people join a live trade room with a QR code or a 6-digit code, pick cards from each other's binders open for trades with TCGplayer prices, and both accept; each phone updates its own collection (free during the beta).
 - **iCloud Backup.** Optional: backs up the collection, binders, decks and lists to the person's own iCloud and keeps their iPhone and iPad the same. Export and import as a file work everywhere.
 
 ## Code map
@@ -14,7 +16,7 @@ A cross-platform (Android + iOS) app for Union Arena players, built with Expo / 
 Every file starts with what it's for, and every function says what it does. A reading order for a review:
 
 1. **`src/types.ts`**: the shapes of the data.
-2. **`src/store/`**: the data and every way to change it. `useStore.ts` (state and actions), `collection.ts` (the arithmetic on copies), `history.ts` (change history and undo), `references.ts` (which cards your data points at), `upgrade.ts` (data saved by earlier versions).
+2. **`src/store/`**: the data and every way to change it. `useStore.ts` (state and actions), `collection.ts` (the arithmetic on copies), `arrange.ts` (order and folders), `history.ts` (change history and undo), `references.ts` (which cards your data points at), `upgrade.ts` (data saved by earlier versions).
 3. **`src/deck/`**: deck rules. `rules.ts` (limits), `catalog.ts` (sets, colors, printings, what fits a deck), `copies.ts` (real copies in decks, stand-ins), `validate.ts` (checking a deck), `addCard.ts` (adding a card from any screen).
 4. **`src/filters.ts`** and **`src/lists/missing.ts`**: filters and sorts; the two automatic lists.
 5. **`src/catalog/`**: downloading card data and prices.
@@ -23,9 +25,10 @@ Every file starts with what it's for, and every function says what it does. A re
 8. **`src/cloud/`**: iCloud Backup. `sync.ts` (when and how it syncs), `merge.ts` (putting two devices' changes together), `icloud.ts` (where it's kept; the native side is `modules/arena-cloud/`).
 9. **`src/themes.ts`**, **`src/theme.ts`**, **`src/appIcon.ts`**: colors and the matching app icon. Icons are made by `scripts/make-icons.mjs`.
 10. **`src/log.ts`**: the log sent with bug reports.
-11. **`src/components/`**: shared pieces of screens. `ui.tsx` (buttons, card rows), `ListFilter.tsx` (filter sheet and hooks), `AppMenu.tsx` (menus), and the sheets.
-12. **`app/`**: the screens; each file is a route (expo-router). `(tabs)/` are the five tabs, and `(tabs)/scan.tsx` is the scanner.
-13. **`plugins/`**: changes to the generated iOS project.
+11. **`src/trade/`**: trading. `protocol.ts` (messages, shared with the server), `room.ts` (the connection); the server is **`trade-server/`** (a Cloudflare Worker, see its README).
+12. **`src/components/`**: shared pieces of screens. `ui.tsx` (buttons, card rows), `ListFilter.tsx` (filter sheet and hooks), `AppMenu.tsx` (menus), `OrganizedList.tsx` (the Binders, Decks and Lists screens' list), `ItemSettings.tsx` (their settings menus), and the sheets.
+13. **`app/`**: the screens; each file is a route (expo-router). `(tabs)/` are the six tabs, and `(tabs)/scan.tsx` is the scanner.
+14. **`plugins/`**: changes to the generated native projects.
 
 The change history, decks and scanning are pure functions wherever possible, so they can be tested without a phone.
 

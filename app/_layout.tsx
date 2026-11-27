@@ -108,6 +108,8 @@ export default function RootLayout() {
           <Stack.Screen name="deck/add" options={{ title: 'Add Cards' }} />
           <Stack.Screen name="deck/ap" options={{ title: 'Add Action Points' }} />
           <Stack.Screen name="bug-report" options={{ title: 'Report A Bug' }} />
+          <Stack.Screen name="trade/room" options={{ title: 'Trade' }} />
+          <Stack.Screen name="trade/[code]" options={{ title: 'Trade' }} />
         </Stack>
         {/* The tour: opens by itself the first time, and from Settings. */}
         <Tutorial />
