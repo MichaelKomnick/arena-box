@@ -1,7 +1,6 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
 import { router } from 'expo-router';
-import * as Sharing from 'expo-sharing';
 import React from 'react';
 import { ActivityIndicator, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import { catalogProgress, parseSourceTime, syncCatalog } from '../../src/catalog/sync';
@@ -9,6 +8,7 @@ import { cloudAvailable, deviceName } from '../../src/cloud/icloud';
 import { showMenu } from '../../src/components/AppMenu';
 import { CloudSection, ProSection, ThemeSection } from '../../src/components/SettingsExtras';
 import { Button, Chip, styles, SwitchRow, useGridChoices } from '../../src/components/ui';
+import { shareFile } from '../../src/share/transfer';
 import { referencedCardIds } from '../../src/store/references';
 import { useStore } from '../../src/store/useStore';
 import { colors } from '../../src/theme';
@@ -38,32 +38,7 @@ export default function SettingsScreen() {
     const cards = Object.fromEntries([...ids].filter((id) => cardCache[id]).map((id) => [id, cardCache[id]]));
     const name = `arenabox-backup-${new Date().toISOString().slice(0, 10)}`;
     const text = JSON.stringify({ version: 5, collection, binders, decks, lists, folders, cardCache: cards });
-    const share = async () => {
-      const path = `${FileSystem.cacheDirectory}${name}.json`;
-      await FileSystem.writeAsStringAsync(path, text);
-      await Sharing.shareAsync(path, { mimeType: 'application/json' });
-    };
-    // Android's share sheet has no way to save a file on the phone, so offer that first.
-    if (Platform.OS !== 'android') return share();
-    showMenu('Export Backup', 'Save the backup file on this phone (for example in Downloads), or share it to another app.', [
-      { text: 'Save To This Phone', onPress: () => void saveToPhone(name, text) },
-      { text: 'Share', onPress: () => void share() },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
-  }
-
-  /** Android: save the backup in a folder the person picks. */
-  async function saveToPhone(name: string, text: string) {
-    const SAF = FileSystem.StorageAccessFramework;
-    try {
-      const folder = await SAF.requestDirectoryPermissionsAsync(SAF.getUriForDirectoryInRoot('Download'));
-      if (!folder.granted) return;
-      const uri = await SAF.createFileAsync(folder.directoryUri, name, 'application/json');
-      await FileSystem.writeAsStringAsync(uri, text);
-      showMenu('Backup Saved', `${name}.json is in the folder you picked. Import it from Settings to restore.`);
-    } catch (e) {
-      showMenu("Couldn't Save The Backup", e instanceof Error ? e.message : String(e));
-    }
+    await shareFile(name, 'json', text, 'application/json');
   }
 
   /** Replace the collection, binders, decks and lists with a backup's. */

@@ -54,6 +54,7 @@ const PAGES: Page[] = [
       'Binders hold your cards: make one for each real binder or box. All Cards shows everything you own, with its market value from TCGplayer.',
       'Lists are for cards you want or plan to trade. They don\'t count toward your collection.',
       'Missing Cards and Missing Alternate Printings fill in by themselves from your decks.',
+      'Share a binder, deck or list: hold it and pick Export (or tap Share on a deck). An ArenaBox file is for friends who use ArenaBox; a CSV opens in spreadsheets, with TCGplayer prices. Tap Import on the Binders, Lists or Decks screen to add one from a file.',
     ],
   },
   {
@@ -63,7 +64,8 @@ const PAGES: Page[] = [
       'Build decks from any set. ArenaBox keeps you to 4 copies of a card and 4 Color, Final or Special triggers.',
       'Track your real copies: Pull cards from your binders into the deck, use another printing as a stand-in, or Mark As Owned.',
       'Return To Collection puts a deck\'s cards back where they came from.',
-      'Put decks, binders and lists in folders and in any order: tap Organize, or hold one for its menu.',
+      'Tap Stats on a deck for its energy curve: how many cards at each cost, the energy they make, BP, triggers and AP costs.',
+      'Put decks, binders and lists in folders and in any order: tap Organize, then New Folder or drag the ≡ handles. Or hold one for its menu.',
     ],
   },
   {

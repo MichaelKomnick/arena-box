@@ -4,11 +4,12 @@
  */
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Pressable, Share, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { openCard } from '../../src/cardSequence';
 import { showMenu } from '../../src/components/AppMenu';
 import { useDeckSettings } from '../../src/components/ItemSettings';
 import { ListControls, useFilteredRows } from '../../src/components/ListFilter';
+import { DeckStats } from '../../src/components/DeckStats';
 import { MarkOwnedSheet } from '../../src/components/MarkOwnedSheet';
 import { TriggerCounter } from '../../src/components/TriggerCounter';
 import { BarList, Button, CardRow, CardRowGroup, cardRows, ColorDots, Input, SettingsButton, Stepper, styles, useCardColumns } from '../../src/components/ui';
@@ -16,7 +17,8 @@ import { addCardToDeck } from '../../src/deck/addCard';
 import { isActionPoint, seriesList } from '../../src/deck/catalog';
 import { DeckSummary, deckSlots, deckSummary, slotStatus } from '../../src/deck/copies';
 import { ACTION_POINTS_PER_DECK, DECK_SIZE } from '../../src/deck/rules';
-import { analyzeDeck, deckToText } from '../../src/deck/validate';
+import { analyzeDeck } from '../../src/deck/validate';
+import { exportMenu, sharedItem } from '../../src/share/transfer';
 import type { RowAccess } from '../../src/filters';
 import { compareCards } from '../../src/scan/parse';
 import { listName, printingName } from '../../src/scan/printings';
@@ -45,6 +47,8 @@ export default function DeckDetail() {
   const { pullToDeck, markOwnedInDeck, swapInExact } = useStore();
   /** The deck card whose Mark As Owned sheet is open. */
   const [marking, setMarking] = useState<string | null>(null);
+  /** The Deck Stats sheet is open. */
+  const [showStats, setShowStats] = useState(false);
   const deck = decks.find((d) => d.id === id);
   /** The deck's settings (the gear), and the copy moving shared with them. */
   const settings = useDeckSettings({ onDeleted: () => router.back() });
@@ -154,6 +158,7 @@ export default function DeckDetail() {
         }}
       />
       {settings.element}
+      <DeckStats deck={showStats ? deck : null} onClose={() => setShowStats(false)} />
       <BarList
         data={cardRows(rows, columns)}
         keyExtractor={(row) => row.map((r) => r.card.id).join('|')}
@@ -197,9 +202,11 @@ export default function DeckDetail() {
                 <Text style={styles.muted}>Pulling: {pullMode === 'any' ? 'any printing (others stand in until you get yours)' : 'exact printings only'}. Change it in the deck's settings (⚙).</Text>
               </View>
             ) : null}
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Button title="+ Add Cards" onPress={() => router.push(`/deck/add?deckId=${deck.id}`)} style={{ flex: 1 }} />
-              <Button title="Share" kind="ghost" onPress={() => Share.share({ message: deckToText(deck, cardCache) })} />
+            {/* Wraps to a second line when the three don't fit (a small phone, larger text). */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Button title="+ Add Cards" onPress={() => router.push(`/deck/add?deckId=${deck.id}`)} style={{ flexGrow: 1, flexShrink: 0 }} />
+              <Button title="Stats" kind="ghost" onPress={() => setShowStats(true)} style={{ flexGrow: 1, flexShrink: 0 }} />
+              <Button title="Share" kind="ghost" onPress={() => exportMenu(sharedItem('deck', deck))} style={{ flexGrow: 1, flexShrink: 0 }} />
             </View>
           </View>
         }

@@ -5,9 +5,10 @@ A cross-platform (Android + iOS) app for Union Arena players, built with Expo / 
 ## Features
 - **Card database.** The whole Union Arena catalog (about 7,000 cards) lives on the phone, downloaded from the [ArenaBox data service](https://arena-box-data.pages.dev/v1/manifest.json) and refreshed daily with TCGplayer market prices. Search by name, number or set as you type, even offline. No account or API key needed.
 - **Collection inventory.** Binders for each physical binder or box, per-binder counts, totals, collection value, filters, sorting, a series filter, multi-select to move or delete cards, and − / + on every card.
-- **Deck builder.** Checks the 50-card deck size, the 4-copy limit per card number, a single series, and trigger limits where the data has them. Shows which cards you're missing from your collection and lets you share a deck list.
+- **Deck builder.** Checks the 50-card deck size, the 4-copy limit per card number, a single series, and trigger limits where the data has them. Shows which cards you're missing from your collection, charts the deck's energy curve, energy made, BP, triggers, AP costs and card types (its Stats button), and shares it as an ArenaBox file or a CSV (its Share button).
 - **Camera scanner.** Reads the printed card number (e.g. `UA01BT/CGH-1-001`) on the device with Google ML Kit text recognition and matches it against the saved catalog. Puts cards in a review list first, or (Auto-Add on) straight into a chosen binder; flags cards whose printing (regular, box topper, promo) needs checking; keeps a scan history.
-- **Folders and order.** Binders, decks and lists in folders and in any order (Organize, or hold an item for its menu).
+- **Folders and order.** Binders, decks and lists in folders and in any order (Organize, which also holds New Folder; or hold an item for its menu).
+- **Export and import.** Any binder, deck or list as an `.arenabox` file (to share with people who use ArenaBox; tapping one in AirDrop, Files or Mail opens ArenaBox) or a CSV (for spreadsheets and other services, with TCGplayer Market Prices and when they were fetched). Import (on the Binders, Lists and Decks screens) makes a new binder, deck or list from either; a CSV's cards are found by ID or by number, name and printing.
 - **Trading.** Two people join a live trade room with a QR code or a 6-digit code, pick cards from each other's binders open for trades with TCGplayer prices, and both accept; each phone updates its own collection (free during the beta).
 - **iCloud Backup.** Optional: backs up the collection, binders, decks and lists to the person's own iCloud and keeps their iPhone and iPad the same. Export and import as a file work everywhere.
 
@@ -17,7 +18,7 @@ Every file starts with what it's for, and every function says what it does. A re
 
 1. **`src/types.ts`**: the shapes of the data.
 2. **`src/store/`**: the data and every way to change it. `useStore.ts` (state and actions), `collection.ts` (the arithmetic on copies), `arrange.ts` (order and folders), `history.ts` (change history and undo), `references.ts` (which cards your data points at), `upgrade.ts` (data saved by earlier versions).
-3. **`src/deck/`**: deck rules. `rules.ts` (limits), `catalog.ts` (sets, colors, printings, what fits a deck), `copies.ts` (real copies in decks, stand-ins), `validate.ts` (checking a deck), `addCard.ts` (adding a card from any screen).
+3. **`src/deck/`**: deck rules. `rules.ts` (limits), `catalog.ts` (sets, colors, printings, what fits a deck), `copies.ts` (real copies in decks, stand-ins), `validate.ts` (checking a deck), `stats.ts` (the numbers behind Deck Stats), `addCard.ts` (adding a card from any screen).
 4. **`src/filters.ts`** and **`src/lists/missing.ts`**: filters and sorts; the two automatic lists.
 5. **`src/catalog/`**: downloading card data and prices.
 6. **`src/scan/`**: from a photo to a card. `parse.ts` (numbers and names in text), `fuzzy.ts` (misread text), `identify.ts` (which card), `printings.ts` (which printing), `art.ts` and `cardBox.ts` (comparing artwork).
@@ -26,9 +27,10 @@ Every file starts with what it's for, and every function says what it does. A re
 9. **`src/themes.ts`**, **`src/theme.ts`**, **`src/appIcon.ts`**: colors and the matching app icon. Icons are made by `scripts/make-icons.mjs`.
 10. **`src/log.ts`**: the log sent with bug reports.
 11. **`src/trade/`**: trading. `protocol.ts` (messages, shared with the server), `room.ts` (the connection); the server is **`trade-server/`** (a Cloudflare Worker, see its README).
-12. **`src/components/`**: shared pieces of screens. `ui.tsx` (buttons, card rows), `ListFilter.tsx` (filter sheet and hooks), `AppMenu.tsx` (menus), `OrganizedList.tsx` (the Binders, Decks and Lists screens' list), `ItemSettings.tsx` (their settings menus), and the sheets.
-13. **`app/`**: the screens; each file is a route (expo-router). `(tabs)/` are the six tabs, and `(tabs)/scan.tsx` is the scanner.
-14. **`plugins/`**: changes to the generated native projects.
+12. **`src/share/`**: exporting and importing one binder, deck or list. `itemFile.ts` (the .arenabox and CSV formats, and matching a CSV's rows to cards), `transfer.ts` (the share sheet and file picker); `app/import.tsx` is the Import screen and `app/+native-intent.tsx` sends files opened in ArenaBox there.
+13. **`src/components/`**: shared pieces of screens. `ui.tsx` (buttons, card rows), `ListFilter.tsx` (filter sheet and hooks), `AppMenu.tsx` (menus), `OrganizedList.tsx` (the Binders, Decks and Lists screens' list), `ItemSettings.tsx` (their settings menus), and the sheets.
+14. **`app/`**: the screens; each file is a route (expo-router). `(tabs)/` are the six tabs, and `(tabs)/scan.tsx` is the scanner.
+15. **`plugins/`**: changes to the generated native projects.
 
 The change history, decks and scanning are pure functions wherever possible, so they can be tested without a phone.
 

@@ -73,8 +73,11 @@ export const SORTS: { key: SortKey; label: string; desc?: boolean; low: string; 
   { key: 'recent', label: 'Recently Added', desc: true, low: 'Oldest First', high: 'Newest First' },
 ];
 
-/** Lists that start differently from EMPTY_FILTER: Add Cards lists one row per card (Regular Only). */
-const LIST_DEFAULTS: Record<string, Partial<CardFilter>> = { addCards: { regularOnly: true } };
+/**
+ * Lists that start differently from EMPTY_FILTER: a deck and its Add Cards sort by Energy Cost, low
+ * to high (the curve); Add Cards also lists one row per card (Regular Only).
+ */
+const LIST_DEFAULTS: Record<string, Partial<CardFilter>> = { deck: { sort: 'energy' }, addCards: { regularOnly: true, sort: 'energy' } };
 /** A list's filters with nothing chosen yet. */
 export const listDefault = (list: string): CardFilter => ({ ...EMPTY_FILTER, ...LIST_DEFAULTS[list] });
 
@@ -90,21 +93,21 @@ function activeCount(f: CardFilter) {
 }
 
 /** One of the card's printed details (see catalog/sync.ts), and a detail as a number. */
-const attr = (c: Card, k: string) => (c.attributes as Record<string, unknown> | undefined)?.[k];
-const num = (v: unknown) => {
+export const attr = (c: Card, k: string) => (c.attributes as Record<string, unknown> | undefined)?.[k];
+export const num = (v: unknown) => {
   const n = Number(v);
   return v == null || v === '' || Number.isNaN(n) ? undefined : n;
 };
 
 /** "Character", "Event", "Action Point", "Site", or "Other". */
-function cardType(c: Card) {
+export function cardType(c: Card) {
   if (isActionPoint(c)) return 'Action Point';
   const t = String(attr(c, 'type') ?? '');
   return ['Character', 'Event', 'Site'].includes(t) ? t : 'Other';
 }
 
 /** Energy produced: "PP" -> 2, "P+" -> 1 (with +); none -> 0. key: "2", "1+" (the filter's values). */
-function generated(c: Card) {
+export function generated(c: Card) {
   const g = String(attr(c, 'generatedEnergy') ?? '').trim();
   const count = g.replace('+', '').length;
   const plus = g.includes('+');
@@ -223,7 +226,8 @@ export function applyFilter<T>(rows: T[], f: CardFilter, a: RowAccess<T>): T[] {
     name: (x, y) => name(x, y) * (f.reverse ? -1 : 1),
     number: (x, y) => compareText(shortNumber(a.card(x).number), shortNumber(a.card(y).number)) * dir,
     value: by((r) => a.card(r).marketPrice),
-    energy: by((r) => num(attr(a.card(r), 'energy'))),
+    // No energy cost in the data almost always means 0 (Puhat), so those sort with the 0s.
+    energy: by((r) => num(attr(a.card(r), 'energy')) ?? 0),
     ap: by((r) => num(attr(a.card(r), 'ap'))),
     generated: by((r) => {
       const g = generated(a.card(r)); // "1+" sorts between 1 and 2

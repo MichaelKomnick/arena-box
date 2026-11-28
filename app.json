@@ -12,14 +12,55 @@
       "appleTeamId": "3Z696LV25U",
       "supportsTablet": true,
       "entitlements": {
-        "com.apple.developer.icloud-container-identifiers": ["iCloud.com.arenabox.app"],
-        "com.apple.developer.icloud-services": ["CloudKit"]
+        "com.apple.developer.icloud-container-identifiers": [
+          "iCloud.com.arenabox.app"
+        ],
+        "com.apple.developer.icloud-services": [
+          "CloudKit"
+        ]
       },
       "infoPlist": {
         "NSCameraUsageDescription": "ArenaBox uses the camera to scan Union Arena cards into your collection.",
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "LSSupportsOpeningDocumentsInPlace": false,
+        "UTExportedTypeDeclarations": [
+          {
+            "UTTypeIdentifier": "com.arenabox.item",
+            "UTTypeDescription": "ArenaBox Binder, Deck Or List",
+            "UTTypeConformsTo": [
+              "public.json",
+              "public.data"
+            ],
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "arenabox"
+              ],
+              "public.mime-type": [
+                "application/x-arenabox"
+              ]
+            }
+          }
+        ],
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "ArenaBox Binder, Deck Or List",
+            "CFBundleTypeRole": "Editor",
+            "LSHandlerRank": "Owner",
+            "LSItemContentTypes": [
+              "com.arenabox.item"
+            ]
+          },
+          {
+            "CFBundleTypeName": "CSV",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.comma-separated-values-text"
+            ]
+          }
+        ]
       },
-      "buildNumber": "6"
+      "buildNumber": "7"
     },
     "android": {
       "package": "com.arenabox.app",

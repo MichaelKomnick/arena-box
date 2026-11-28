@@ -26,6 +26,7 @@ import { applyArrangement, Arrangement, inScreenOrder, topPos } from './arrange'
 import { copies, emptyPlace, moveCopies, sumCounts, withPlaces } from './collection';
 import { plural } from '../textFormat';
 import type { CloudData } from '../cloud/merge';
+import { allCards, SharedItem } from '../share/itemFile';
 import { combine, describe, diff, HistoryEntry, isEmpty, Names, prune, revert, Tracked } from './history';
 import { upgradeCollection, upgradeHistory } from './upgrade';
 
@@ -374,6 +375,8 @@ interface State {
 
   /** Replace the collection, binders, decks and lists with a backup's. Throws if the file isn't a backup. */
   importData: (json: string) => void;
+  /** Add a shared binder, deck or list (share/itemFile.ts) as a new one; cardData only fills gaps in the card data. Returns its id. */
+  importItem: (item: SharedItem, cardData?: Record<string, Card>) => string;
 
   /** Undo a change from the history. Returns what couldn't be put back, in plain words. */
   undoChange: (id: string, binderCards?: { moveTo?: string; deleteCards?: boolean }) => { done: boolean; problems: string[] };
@@ -453,6 +456,7 @@ const RECORDED: Record<string, { action: string; mergeKey?: (...args: any[]) => 
   swapInExact: { action: 'deck' },
   pullChoices: { action: 'deck' },
   importData: { action: 'import' },
+  importItem: { action: 'shared', title: (item: SharedItem) => `Imported "${item.name}" (${plural(sumCounts(allCards(item)), 'card')})` },
   applyCloud: { action: 'sync', mergeKey: () => 'sync' },
   completeTrade: {
     action: 'trade',
@@ -886,6 +890,26 @@ export const useStore = create<State>()(
             scanBinderId: binders.some((b) => b.id === s.scanBinderId) ? s.scanBinderId : DEFAULT_BINDER_ID,
           };
         });
+      },
+
+      importItem: (item, cardData = {}) => {
+        set((s) => ({ cardCache: { ...cardData, ...s.cardCache } }));
+        if (item.kind === 'list') {
+          const id = get().createList(item.name);
+          set((s) => ({ lists: s.lists.map((l) => (l.id === id ? { ...l, cards: allCards(item) } : l)) }));
+          return id;
+        }
+        if (item.kind === 'deck') {
+          const id = get().createDeck(item.name, item.series, item.colors);
+          set((s) => ({ decks: changeDeck(s.decks, id, { cards: { ...item.cards }, actionPoints: { ...item.actionPoints }, notes: item.notes }) }));
+          return id;
+        }
+        const id = get().createBinder(item.name);
+        const now = Date.now();
+        let collection = get().collection;
+        for (const [cardId, n] of Object.entries(allCards(item))) collection = moveCopies(collection, cardId, null, id, n, now).collection;
+        set({ collection });
+        return id;
       },
 
       applyCloud: (cloud, data) =>

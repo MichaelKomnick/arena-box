@@ -1,4 +1,4 @@
-/** A deck checked against the construction rules, and written out as text for sharing. */
+/** A deck checked against the construction rules. */
 import { shortNumber } from '../scan/parse';
 import { sumCounts } from '../store/collection';
 import { copiesValue } from '../theme';
@@ -58,16 +58,3 @@ export function analyzeDeck(deck: Deck, cardCache: Record<string, Card>): DeckRe
   return { total, series: [...series], problems, value };
 }
 
-/** The deck as text: a line per card ("4 Rem (048) (UE24BT/REZ-1-048)"), then its Action Points. */
-export function deckToText(deck: Deck, cardCache: Record<string, Card>) {
-  const lines = (counts: Record<string, number>) =>
-    Object.entries(counts)
-      .map(([id, n]) => {
-        const c = cardCache[id];
-        return `${n} ${c?.name ?? id}${c?.number ? ` (${c.number})` : ''}`;
-      })
-      .sort()
-      .join('\n');
-  const aps = lines(deck.actionPoints ?? {});
-  return `${deck.name}\n\n${lines(deck.cards)}${aps ? `\n\nAction Points:\n${aps}` : ''}`;
-}

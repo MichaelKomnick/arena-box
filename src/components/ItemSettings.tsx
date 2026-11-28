@@ -1,6 +1,6 @@
 /**
- * The settings menus of a binder, a deck and a list (Change Name, View History, Delete…), with
- * the dialogs they open. Each is one hook used in two places, so they're always the same:
+ * The settings menus of a binder, a deck and a list (Change Name, Export, View History, Delete…), with
+ * the dialogs they open (and Export: share/transfer.ts). Each is one hook used in two places, so they're always the same:
  * the ⚙ on the item's own screen, and holding the item on the Binders, Decks or Lists screen.
  *
  * const settings = useDeckSettings({ onDeleted }); settings.open(deck) shows the menu (extra
@@ -9,6 +9,7 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { deckSummary, defaultPull, deckSlots, PullChoice, returnPlan, slotStatus } from '../deck/copies';
+import { exportMenu, sharedItem } from '../share/transfer';
 import { sumCounts } from '../store/collection';
 import { DEFAULT_BINDER_ID, useStore } from '../store/useStore';
 import { plural } from '../textFormat';
@@ -33,7 +34,7 @@ const CANCEL: MenuButton = { text: 'Cancel', style: 'cancel' };
 /** Item menus' titles are the item's name (shown only when opened by holding the item). */
 const NAMED = { named: true };
 
-/** A binder's settings: Change Name, View History, Delete Binder (not for Unsorted). */
+/** A binder's settings: Change Name, Export, View History, Delete Binder (not for Unsorted). */
 export function useBinderSettings({ onDeleted }: Options = {}): ItemSettings<Binder> {
   const [renaming, setRenaming] = useState<Binder | null>(null);
   /** Deleting a binder whose cards go to another binder: pick that binder. */
@@ -58,6 +59,7 @@ export function useBinderSettings({ onDeleted }: Options = {}): ItemSettings<Bin
       showMenu(extra.length ? binder.name : '', undefined, [
         ...extra,
         { text: 'Change Name', onPress: () => setRenaming(binder) },
+        { text: 'Export', onPress: () => exportMenu(sharedItem('binder', binder)) },
         { text: 'View History', onPress: () => router.push(`/history?binderId=${binder.id}`) },
         ...(binder.id === DEFAULT_BINDER_ID ? [] : [{ text: 'Delete Binder', style: 'destructive' as const, onPress: () => confirmDelete(binder) }]),
         CANCEL,
@@ -89,7 +91,7 @@ export function useBinderSettings({ onDeleted }: Options = {}): ItemSettings<Bin
   };
 }
 
-/** Your own list's settings: Change Name, Delete List. */
+/** Your own list's settings: Change Name, Export, Delete List. */
 export function useListSettings({ onDeleted }: Options = {}): ItemSettings<CardList> {
   const [renaming, setRenaming] = useState<CardList | null>(null);
   const { renameList, deleteList } = useStore.getState();
@@ -98,6 +100,7 @@ export function useListSettings({ onDeleted }: Options = {}): ItemSettings<CardL
       showMenu(extra.length ? list.name : '', undefined, [
         ...extra,
         { text: 'Change Name', onPress: () => setRenaming(list) },
+        { text: 'Export', onPress: () => exportMenu(sharedItem('list', list)) },
         {
           text: 'Delete List',
           style: 'destructive',
@@ -133,7 +136,7 @@ export interface DeckSettings extends ItemSettings<Deck> {
 
 /**
  * A deck's settings: Change Name, Change Set And Colors, Pull All Available, Return All To
- * Collection, the pull setting, View History, Delete Deck.
+ * Collection, the pull setting, Export, View History, Delete Deck.
  */
 export function useDeckSettings({ onDeleted }: Options = {}): DeckSettings {
   const [renaming, setRenaming] = useState<Deck | null>(null);
@@ -223,6 +226,7 @@ export function useDeckSettings({ onDeleted }: Options = {}): DeckSettings {
       ...(canPullAll ? [{ text: `Pull All Available (${canPullAll})`, onPress: () => pullWithChoice(deck, deckSlots(deck)) }] : []),
       ...(held > 0 ? [{ text: 'Return All To Collection', onPress: () => returnCopies(deck, null, null, 'Return every card in this deck to your collection?', 'They go back to the binders they came from, or wherever you choose.', () => {}) }] : []),
       { text: pullMode === 'any' ? 'Pull Exact Printings Only' : 'Pull Any Printing', onPress: () => setDeckPullMode(deck.id, pullMode === 'any' ? 'exact' : 'any') },
+      { text: 'Export', onPress: () => exportMenu(sharedItem('deck', deck)) },
       { text: 'View History', onPress: () => router.push(`/history?deckId=${deck.id}`) },
       { text: 'Delete Deck', style: 'destructive', onPress: () => confirmDelete(deck) },
       CANCEL,

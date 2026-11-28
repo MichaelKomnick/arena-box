@@ -1,9 +1,11 @@
 /**
  * The list on the Binders, Decks and Lists screens: folders (each opens and closes in place) with
- * what's in them, then everything not in a folder. All three screens use this, so organizing works
- * the same everywhere:
- * - The screen's New button, New Folder, and Organize: drag the ≡ handles to reorder, into and out of folders. Done ends it.
- *   These buttons stay above the list (they don't scroll), so reaching Done can't drag a row by accident.
+ * what's in them, then everything not in a folder (no heading for those: the indent shows it).
+ * All three screens use this, so organizing works the same everywhere:
+ * - The pinned row: the screen's New button, Import (an .arenabox file or a CSV: share/transfer.ts),
+ *   and Organize. Organizing, the row is New Folder and Done: drag the ≡ handles to reorder, into
+ *   and out of folders (a "Not In A Folder" heading shows then, below the last folder).
+ *   The row stays above the list (it doesn't scroll), so reaching Done can't drag a row by accident.
  * - Holding a row: Move To Folder and Organize, then the item's own settings (Change Name, Delete…);
  *   for a folder, Rename Folder, Organize and Delete Folder.
  * The order and folders are saved in the store (see store/arrange.ts).
@@ -20,6 +22,7 @@ import type { Folder, FolderKind, Placed } from '../types';
 import { MenuButton, showMenu } from './AppMenu';
 import { PickerSheet } from './BinderPicker';
 import { NamePrompt } from './NamePrompt';
+import { pickImport } from '../share/transfer';
 import { Button, styles } from './ui';
 
 /** A binder, deck or list. */
@@ -30,8 +33,11 @@ type Drawn<T> = { type: 'folder'; id: string; folder: Folder; count: number; ope
 
 /** Indent for what's inside a folder. */
 const INDENT = 28;
-/** A button in the pinned row. */
-const TOOL = { flex: 1, paddingHorizontal: 4 };
+/**
+ * A button in the pinned row: as wide as its label on one line, growing to fill the row. When
+ * they don't all fit (a small phone, larger text), the row wraps instead of breaking words.
+ */
+const TOOL = { flexGrow: 1, flexShrink: 0, paddingHorizontal: 12 };
 
 /** A tappable row on these screens (also the fixed rows, like All cards), so they all look alike. */
 export function ListRow({ style, children, ...props }: Omit<PressableProps, 'style' | 'children'> & { style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
@@ -63,7 +69,7 @@ export function OrganizedList<T extends Item>({
   onOpen: (item: T) => void;
   /** Holding an item: its settings menu (see ItemSettings), with Move To Folder and Organize first. */
   menu: (item: T, extra: MenuButton[]) => void;
-  /** The screen's New button ("New Deck"), first in the pinned row with New Folder and Organize. */
+  /** The screen's New button ("New Deck"), first in the pinned row with Import and Organize. */
   newItem: { label: string; onPress: () => void };
   /** What always comes first and can't be moved (All cards, the Missing lists); it scrolls with the list. */
   fixed?: React.ReactElement;
@@ -90,7 +96,9 @@ export function OrganizedList<T extends Item>({
       for (const x of inside) out.push({ type: 'item', id: x.id, folderId: f.id, item: x });
       if (!inside.length) out.push({ type: 'empty', folderId: f.id });
     }
-    if (fs.length && (loose.length || organizing)) out.push({ type: 'loose' });
+    // The "Not In A Folder" heading only while organizing: there it's where a folder ends, so
+    // dragging below it takes an item out of the folder. Otherwise the indent says it.
+    if (fs.length && organizing) out.push({ type: 'loose' });
     for (const x of loose) out.push({ type: 'item', id: x.id, item: x });
     return out;
   }, [items, folders, closed, kind, organizing]);
@@ -171,10 +179,16 @@ export function OrganizedList<T extends Item>({
   }
 
   const tools = (
-    <View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8 }}>
-      {/* Narrow side padding: three across still fit on one line on small phones. */}
-      <Button title={newItem.label} onPress={newItem.onPress} style={TOOL} />
-      <Button title="New Folder" kind="ghost" onPress={() => setNaming({})} style={TOOL} />
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8 }}>
+      {/* Organizing: New Folder and Done. Otherwise: New, Import and Organize. */}
+      {organizing ? (
+        <Button title="New Folder" kind="ghost" onPress={() => setNaming({})} style={TOOL} />
+      ) : (
+        <>
+          <Button title={newItem.label} kind="ghost" onPress={newItem.onPress} style={TOOL} />
+          <Button title="Import" kind="ghost" onPress={() => void pickImport(kind)} style={TOOL} />
+        </>
+      )}
       <Button title={organizing ? 'Done' : 'Organize'} kind={organizing ? 'primary' : 'ghost'} onPress={() => setOrganizing(!organizing)} style={TOOL} />
     </View>
   );
