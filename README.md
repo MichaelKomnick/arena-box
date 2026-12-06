@@ -1,10 +1,10 @@
-# ArenaBox: a collection and deck app for Union Arena
+# ArenaBox: a collection and deck tracker for the Union Arena trading card game
 
-A cross-platform (Android + iOS) app for Union Arena players, built with Expo / React Native.
+An iPhone and iPad app for players of Union Arena, Bandai's trading card game, built with Expo / React Native.
 
 ## Coming Soon to the App Store
 
-ArenaBox will be on the Apple App Store soon! It's in beta testing on TestFlight now, and an Android version is planned after the iOS release.
+ArenaBox will be on the Apple App Store soon! It's in beta testing on TestFlight now.
 
 ## Features
 - **Card database.** The whole Union Arena catalog (about 7,000 cards) lives on the phone, downloaded from the [ArenaBox data service](https://arena-box-data.pages.dev/v1/manifest.json) and refreshed daily with TCGplayer market prices. Search by name, number or set as you type, even offline. No account or API key needed.
