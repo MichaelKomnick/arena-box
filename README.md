@@ -91,3 +91,7 @@ eas build --profile development --platform ios            # install via the link
 ## Notes
 - Card data comes from the companion `arena-box-data` repo: a daily job builds static JSON from [TCGCSV](https://tcgcsv.com) (TCGplayer data) and publishes it to Cloudflare Pages. The app checks a small manifest and downloads only the sets that changed, plus that day's prices.
 - Unofficial fan project, not affiliated with Bandai or TCGplayer.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE.md): you may download, use, change and share ArenaBox for personal and other non-commercial purposes. Commercial use (selling it or a copy, publishing it in an app store, using it in a business) is not allowed. Union Arena card names, images and data belong to their owners and aren't covered by this license.
