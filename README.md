@@ -6,6 +6,10 @@ An iPhone and iPad app for players of Union Arena, Bandai's trading card game, b
 
 ArenaBox will be on the Apple App Store soon! It's in beta testing on TestFlight now.
 
+## Android
+
+ArenaBox is built with React Native, so the same code also builds for Android, and it has run on the Android emulator. There's no Android release yet: I don't have an Android device to test on, and a few hurdles remain before it could go on Google Play.
+
 ## Features
 - **Card database.** The whole Union Arena catalog (about 7,000 cards) lives on the phone, downloaded from the [ArenaBox data service](https://arena-box-data.pages.dev/v1/manifest.json) and refreshed daily with TCGplayer market prices. Search by name, number or set as you type, even offline. No account or API key needed.
 - **Collection inventory.** Binders for each physical binder or box, per-binder counts, totals, collection value, filters, sorting, a series filter, multi-select to move or delete cards, and − / + on every card.
