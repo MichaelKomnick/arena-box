@@ -2,6 +2,10 @@
 
 A cross-platform (Android + iOS) app for Union Arena players, built with Expo / React Native.
 
+## Coming Soon to the App Store
+
+ArenaBox will be on the Apple App Store soon! It's in beta testing on TestFlight now, and an Android version is planned after the iOS release.
+
 ## Features
 - **Card database.** The whole Union Arena catalog (about 7,000 cards) lives on the phone, downloaded from the [ArenaBox data service](https://arena-box-data.pages.dev/v1/manifest.json) and refreshed daily with TCGplayer market prices. Search by name, number or set as you type, even offline. No account or API key needed.
 - **Collection inventory.** Binders for each physical binder or box, per-binder counts, totals, collection value, filters, sorting, a series filter, multi-select to move or delete cards, and − / + on every card.
