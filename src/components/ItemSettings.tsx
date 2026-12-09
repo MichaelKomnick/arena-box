@@ -6,7 +6,7 @@
  * const settings = useDeckSettings({ onDeleted }); settings.open(deck) shows the menu (extra
  * buttons, e.g. Move To Folder, come first); render settings.element once on the screen.
  */
-import { router } from 'expo-router';
+import { nav } from '../nav';
 import React, { useState } from 'react';
 import { deckSummary, defaultPull, deckSlots, PullChoice, returnPlan, slotStatus } from '../deck/copies';
 import { exportMenu, sharedItem } from '../share/transfer';
@@ -60,7 +60,7 @@ export function useBinderSettings({ onDeleted }: Options = {}): ItemSettings<Bin
         ...extra,
         { text: 'Change Name', onPress: () => setRenaming(binder) },
         { text: 'Export', onPress: () => exportMenu(sharedItem('binder', binder)) },
-        { text: 'View History', onPress: () => router.push(`/history?binderId=${binder.id}`) },
+        { text: 'View History', onPress: () => nav.push(`/history?binderId=${binder.id}`) },
         ...(binder.id === DEFAULT_BINDER_ID ? [] : [{ text: 'Delete Binder', style: 'destructive' as const, onPress: () => confirmDelete(binder) }]),
         CANCEL,
       ], NAMED),
@@ -227,7 +227,7 @@ export function useDeckSettings({ onDeleted }: Options = {}): DeckSettings {
       ...(held > 0 ? [{ text: 'Return All To Collection', onPress: () => returnCopies(deck, null, null, 'Return every card in this deck to your collection?', 'They go back to the binders they came from, or wherever you choose.', () => {}) }] : []),
       { text: pullMode === 'any' ? 'Pull Exact Printings Only' : 'Pull Any Printing', onPress: () => setDeckPullMode(deck.id, pullMode === 'any' ? 'exact' : 'any') },
       { text: 'Export', onPress: () => exportMenu(sharedItem('deck', deck)) },
-      { text: 'View History', onPress: () => router.push(`/history?deckId=${deck.id}`) },
+      { text: 'View History', onPress: () => nav.push(`/history?deckId=${deck.id}`) },
       { text: 'Delete Deck', style: 'destructive', onPress: () => confirmDelete(deck) },
       CANCEL,
     ], NAMED);

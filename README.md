@@ -35,10 +35,11 @@ Every file starts with what it's for, and every function says what it does. A re
 9. **`src/themes.ts`**, **`src/theme.ts`**, **`src/appIcon.ts`**: colors and the matching app icon. Icons are made by `scripts/make-icons.mjs`.
 10. **`src/log.ts`**: the log sent with bug reports.
 11. **`src/trade/`**: trading. `protocol.ts` (messages, shared with the server), `room.ts` (the connection); the server is **`trade-server/`** (a Cloudflare Worker, see its README).
-12. **`src/share/`**: exporting and importing one binder, deck or list. `itemFile.ts` (the .arenabox and CSV formats, and matching a CSV's rows to cards), `transfer.ts` (the share sheet and file picker); `app/import.tsx` is the Import screen and `app/+native-intent.tsx` sends files opened in ArenaBox there.
+12. **`src/share/`**: exporting and importing one binder, deck or list. `itemFile.ts` (the .arenabox and CSV formats, and matching a CSV's rows to cards), `transfer.ts` (the share sheet and file picker); `import.tsx` (with the other screens, below) is the Import screen and `app/+native-intent.tsx` sends files opened in ArenaBox there.
 13. **`src/components/`**: shared pieces of screens. `ui.tsx` (buttons, card rows), `ListFilter.tsx` (filter sheet and hooks), `AppMenu.tsx` (menus), `OrganizedList.tsx` (the Binders, Decks and Lists screens' list), `ItemSettings.tsx` (their settings menus), and the sheets.
-14. **`app/`**: the screens; each file is a route (expo-router). `(tabs)/` are the six tabs, and `(tabs)/scan.tsx` is the scanner.
+14. **`app/`**: the screens; each file is a route (expo-router). `(tabs)/` holds the six tabs, each with its own stack of screens so the tab bar stays at the bottom: `(tabs)/(search)/index.tsx`, `(tabs)/(collection)/collection.tsx`, `(tabs)/(scan)/scan.tsx` (the scanner) and so on are the tabs themselves, and `(tabs)/(search,collection,scan,decks,trade,settings)/` holds the screens opened from them (card, binder, deck, list, History, Import…), which every tab gets its own copy of. Open those with `nav.push` (`src/nav.ts`), which keeps them in the tab in front.
 15. **`plugins/`**: changes to the generated native projects.
+16. **`patches/`**: fixes to libraries, applied by `npm install` (patch-package). `expo-sharing` anchors the share sheet at the bottom of the screen: from iOS 26 it's a small pop-up on iPhone too, and without an anchor it ran off the right edge.
 
 The change history, decks and scanning are pure functions wherever possible, so they can be tested without a phone.
 

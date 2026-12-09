@@ -1,11 +1,11 @@
 /**
  * Exporting a binder, deck or list (an .arenabox file or a CSV, through the share sheet), and
- * picking a file to import. The import itself is app/import.tsx, which also opens files sent to
+ * picking a file to import. The import itself is the Import screen (import.tsx, under app/(tabs)/), which also opens files sent to
  * ArenaBox from AirDrop, Files or Mail (see app/+native-intent.tsx).
  */
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system';
-import { router } from 'expo-router';
+import { nav } from '../nav';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 import { showMenu } from '../components/AppMenu';
@@ -95,10 +95,10 @@ async function run(fn: () => Promise<void>) {
   }
 }
 
-/** Import: pick an .arenabox file or a CSV, then app/import.tsx shows what's in it. as: the screen it was picked from. */
+/** Import: pick an .arenabox file or a CSV, then the Import screen shows what's in it. as: the screen it was picked from. */
 export async function pickImport(as: FolderKind) {
   const res = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
   if (res.canceled) return;
   const a = res.assets[0];
-  router.push({ pathname: '/import', params: { uri: a.uri, name: a.name, as } });
+  nav.push(`/import?uri=${encodeURIComponent(a.uri)}&name=${encodeURIComponent(a.name)}&as=${as}`);
 }

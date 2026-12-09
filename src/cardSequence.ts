@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { nav } from './nav';
 
 /**
  * The list a card page was opened from, so the page can swipe to the previous and next cards in
@@ -19,7 +19,7 @@ export function openCard(ids: string[], index: number, deckId?: string) {
   const token = Math.random().toString(36).slice(2, 10);
   sequences.set(token, ids);
   while (sequences.size > KEEP) sequences.delete(sequences.keys().next().value!);
-  router.push(`/card/${id}?seq=${token}&i=${index}${deckId ? `&deckId=${deckId}` : ''}`);
+  nav.push(`/card/${id}?seq=${token}&i=${index}${deckId ? `&deckId=${deckId}` : ''}`);
 }
 
 /** The card ids a page was opened with, or undefined (opened on its own). */

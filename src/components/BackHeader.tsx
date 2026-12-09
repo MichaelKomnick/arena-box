@@ -1,5 +1,4 @@
 /** The header bar on every screen (see BackHeader). */
-import type { BottomTabHeaderProps } from '@react-navigation/bottom-tabs';
 import type { NativeStackHeaderProps } from '@react-navigation/native-stack';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -40,12 +39,6 @@ export function BackHeader({ title, onBack, insetTop, right }: { title: string; 
 export function StackHeader({ navigation, route, options, back }: NativeStackHeaderProps) {
   const title = typeof options.headerTitle === 'string' ? options.headerTitle : options.title ?? route.name;
   return <BackHeader title={title} onBack={back ? navigation.goBack : undefined} right={options.headerRight?.({ tintColor: colors.accent, canGoBack: !!back })} />;
-}
-
-/** The header for the tabs (Search, Collection, Decks, Settings), same look, no back arrow. */
-export function TabHeader({ route, options }: BottomTabHeaderProps) {
-  const title = typeof options.headerTitle === 'string' ? options.headerTitle : options.title ?? route.name;
-  return <BackHeader title={title} right={options.headerRight?.({ tintColor: colors.accent, canGoBack: false })} />;
 }
 
 const s = themed(() => StyleSheet.create({

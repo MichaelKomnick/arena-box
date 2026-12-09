@@ -1,0 +1,28 @@
+diff --git a/node_modules/expo-sharing/ios/SharingModule.swift b/node_modules/expo-sharing/ios/SharingModule.swift
+index 36e25f3..4670ad3 100644
+--- a/node_modules/expo-sharing/ios/SharingModule.swift
++++ b/node_modules/expo-sharing/ios/SharingModule.swift
+@@ -33,17 +33,12 @@ public final class SharingModule: Module {
+ 
+       // Apple docs state that `UIActivityViewController` must be presented in a
+       // popover on iPad https://developer.apple.com/documentation/uikit/uiactivityviewcontroller
+-      if UIDevice.current.userInterfaceIdiom == .pad {
+-        let viewFrame = currentViewcontroller.view.frame
+-        activityController.popoverPresentationController?.sourceRect = CGRect(
+-          x: viewFrame.midX,
+-          y: viewFrame.maxY,
+-          width: 0,
+-          height: 0
+-        )
+-        activityController.popoverPresentationController?.sourceView = currentViewcontroller.view
+-        activityController.modalPresentationStyle = .pageSheet
+-      }
++      // ArenaBox patch: iOS 26+ also shows it as a popover on iPhone; without a source it lands
++      // in a corner and runs off the screen. Point it at the bottom middle on every device.
++      let bounds = currentViewcontroller.view.bounds
++      activityController.popoverPresentationController?.sourceView = currentViewcontroller.view
++      activityController.popoverPresentationController?.sourceRect = CGRect(x: bounds.midX, y: bounds.maxY, width: 0, height: 0)
++      activityController.popoverPresentationController?.permittedArrowDirections = [.down]
+ 
+       currentViewcontroller.present(activityController, animated: true)
+     }
