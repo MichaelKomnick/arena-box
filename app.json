@@ -77,7 +77,9 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "ArenaBox uses the camera to scan Union Arena cards into your collection."
+          "cameraPermission": "ArenaBox uses the camera to scan Union Arena cards into your collection.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       [

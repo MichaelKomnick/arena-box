@@ -1,0 +1,140 @@
+# App Store Connect: App Privacy and listing
+
+Drafts for the 1.0 page. Copy the text after each `>`. Character counts are checked against
+Apple's limits.
+
+---
+
+## Part 1: App Privacy (App Store Connect → ArenaBox → App Privacy)
+
+Apple asks: "Do you or your third-party partners collect data from this app?" Here, "collect"
+means data leaves the device **and** you can access it for longer than it takes to handle the
+request in real time.
+
+**Answer: Yes**, for one data type: the trade room. The trade server keeps the nickname and the
+traded cards for up to 2 hours, which is longer than "real time". Declaring it is the safe,
+honest choice, and it matches the privacy policy.
+
+### The one data type to tick
+
+**User Content → Other User Content** (the trade nickname, and the card lists shared in a trade)
+
+| Question | Answer |
+|---|---|
+| Used for | **App Functionality** only |
+| Linked to the user's identity? | **No** (no accounts; the random reconnect ID isn't tied to a person) |
+| Used for tracking? | **No** |
+
+### Everything else: not collected, and why
+
+| Data | Why it isn't "collected" |
+|---|---|
+| Collection, binders, decks, lists | Stay on the device |
+| iCloud Backup | Goes to the person's own private iCloud; you can't access it |
+| Camera / photos | Read on the device; never sent |
+| Purchases | Apple handles them; you get no purchase data of your own |
+| Bug reports | Optional and sent by the person in Mail (Apple's "optional disclosure" exception: not part of the main function, the person chooses to send it, and sees what's in it) |
+| Card data and price downloads | Carry nothing about the person; no logs are kept |
+| Identifiers, usage data, diagnostics, location, contacts | None |
+
+**Result on the store page:** "Data Not Linked to You: User Content". No "Data Used to Track You".
+
+### If you'd rather declare bug reports too
+
+Bug reports fit Apple's optional-disclosure exception (optional, infrequent, not the app's main
+purpose, the person sees exactly what's sent and sends it from Mail with their own address
+showing). If you'd still rather declare them, tick these as well, each **App Functionality**,
+**Linked to the user** (the report arrives with their email address), **not tracking**:
+
+- **Contact Info → Email Address** (the address the report comes from)
+- **Diagnostics → Crash Data** (the log from a session that may have crashed)
+- **Diagnostics → Other Diagnostic Data** (the app's log, app and system version, counts)
+
+The store page would then also show "Data Linked to You: Contact Info, Diagnostics".
+
+---
+
+## Part 2: App Store listing (App Store Connect → ArenaBox → 1.0 Prepare for Submission)
+
+### A note on the name "Union Arena"
+
+Union Arena is Bandai's trademark. Apple's guidelines (5.2.1 and 2.3.7) don't allow trademarks
+you don't own in the **app name, subtitle or keywords**. Naming the game in the **description**
+to say what the app works with is normal, as long as the description also says the app is
+unofficial. So these drafts keep "Union Arena" out of the name, subtitle and keywords.
+
+### App Name (max 30)
+
+> ArenaBox: Card Collection
+
+### Subtitle (max 30)
+
+> Collection & deck tracker
+
+### Category
+
+- **Primary:** Reference
+- **Secondary:** Utilities
+
+### Promotional Text (max 170, can be changed any time without a new version)
+
+> Organize your collection in binders, build decks from the cards you own, and always know where every card is. Trade with friends online or in person. No account needed.
+
+### Description (max 4,000)
+
+> ArenaBox is a collection and deck tracker for players of the Union Arena trading card game. Keep track of every card you own, and build decks from your own collection.
+>
+> YOUR COLLECTION, ORGANIZED
+> Make binders that match your real binders and boxes, track how many copies you have, and see what your collection is worth. Make lists for wants and trades, and keep everything in folders in the order you like.
+>
+> DECKS LINKED TO YOUR COLLECTION
+> Build a deck and ArenaBox shows which cards you already own and which you're missing. Pull the copies you own out of your binders and into the deck, so you always know where every card is, and they go back to the right binder when you take them out. Short on an alternate printing? Use another printing of the same card as a stand-in. ArenaBox checks deck size, copy limits and series as you go, and Stats show your deck's energy curve, energy made, BP, triggers, Action Point costs and card types.
+>
+> TRADE WITH FRIENDS
+> Start a trade and share the 6-digit code or QR code, so a friend can join from anywhere. Pick cards from each other's trade binders with prices side by side. When you both accept, both collections update.
+>
+> SEARCH EVERY CARD
+> The whole card list lives on your iPhone or iPad, so search by name, number or set works even offline. Filter by series, color, rarity, type and more, and see each card's details and current TCGplayer market price.
+>
+> SCAN YOUR CARDS
+> Point the camera at a card and ArenaBox recognizes it. Review scanned cards before adding them, or add them straight to a binder.
+>
+> SHARE AND BACK UP
+> Share any binder, deck or list as an ArenaBox file with other players, or export a spreadsheet (CSV) with prices. iCloud Backup keeps your iPhone and iPad in sync.
+>
+> NO ACCOUNT NEEDED
+> No sign-up, no ads, no tracking. Your collection stays on your device.
+>
+> ARENABOX PRO
+> The free version lets you make 5 binders, decks and lists in total, combined (for example, 3 binders and 2 decks). Your Unsorted cards and the automatic Missing lists don't count toward the limit. ArenaBox Pro is a one-time purchase, not a subscription. It removes the limit, so you can make as many binders, decks and lists as you like, and adds extra color themes.
+>
+> ArenaBox is an unofficial fan app. It is not affiliated with, endorsed by or sponsored by Bandai or TCGplayer. Union Arena and all card names and images are the property of their respective owners. Prices are TCGplayer market prices: a rough estimate from TCGplayer's own calculations, not necessarily what a card is really worth. Check current prices yourself before buying, selling or trading.
+
+### Keywords (max 100, comma-separated, no spaces needed)
+
+> tcg,trading card,card game,collection,deck builder,binder,card scanner,price,tracker,anime,trade
+
+### Support URL
+
+> https://arenabox.michaelkomnick.me
+
+### Marketing URL (optional)
+
+> https://github.com/MichaelKomnick/arena-box
+
+### Privacy Policy URL
+
+> https://arenabox.michaelkomnick.me/privacy
+
+### Copyright
+
+> 2026 Michael Komnick
+
+---
+
+## Still to do for the listing
+
+- **Screenshots:** iPhone 6.9" (1320 × 2868) and iPad 13" (2064 × 2752), 3 to 10 each.
+- **Age rating questionnaire:** answers should come out 4+.
+- **App Review notes:** reuse the Beta App Review notes in `testflight-beta.md`.
+- **Pro in-app purchase:** review screenshot and description, submitted with the app.
