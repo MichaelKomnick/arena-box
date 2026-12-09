@@ -8,6 +8,9 @@ see. The messages are in `../src/trade/protocol.ts` (shared with the app).
   the last activity, or 30 minutes after a trade ends.
 - Hibernating WebSockets: an open room costs nothing while nobody is tapping, so the free plan's
   100,000 requests a day cover roughly 2,000 trades a day.
+- Over the free plan's limits, Cloudflare answers 429 or 5xx until the daily reset (midnight
+  UTC). The app tells people trading is busy and to try again later, instead of blaming their
+  internet (`busy` in `src/trade/room.ts`). Moving to the paid plan raises the limits.
 - Live at https://arenabox-trade.komnick.workers.dev (`TRADE_SERVER` in `src/trade/room.ts`).
 
 ## Work on it

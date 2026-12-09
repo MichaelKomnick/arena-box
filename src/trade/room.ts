@@ -69,6 +69,10 @@ export async function startTrade() {
   set({ status: 'starting', problem: undefined });
   try {
     const res = await fetch(`${TRADE_SERVER}/v1/rooms`, { method: 'POST' });
+    if (busy(res.status)) {
+      logWarn('trade', 'server busy:', res.status);
+      return set({ status: 'ended', problem: BUSY });
+    }
     if (!res.ok) throw new Error(`server said ${res.status}`);
     const { code } = (await res.json()) as { code: string };
     log('trade', 'started a room');
@@ -127,6 +131,13 @@ function connect(code: string) {
     ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('ping'), 25_000);
     unwatch ??= watchShares();
   };
+  // A refused connection's error names the server's answer ("bad response code from server:
+  // 429" on iPhone, "…but was '429 Too Many Requests'" on Android).
+  let refused = false;
+  ws.onerror = (e) => {
+    const status = Number(/\b(429|5\d\d)\b/.exec(String((e as { message?: string }).message ?? ''))?.[1]);
+    if (busy(status)) refused = true;
+  };
   ws.onmessage = (e) => {
     if (socket !== ws || e.data === 'pong') return;
     let msg: ServerMessage;
@@ -141,7 +152,8 @@ function connect(code: string) {
   ws.onclose = (e) => {
     if (socket !== ws) return; // left, or replaced by a newer connection
     clearInterval(ping);
-    const ended = endReason(e.code);
+    // Busy won't clear up in a minute (the free plan's limits reset once a day): stop trying.
+    const ended = refused ? BUSY : endReason(e.code);
     if (ended || useTradeRoom.getState().room?.done || useTradeRoom.getState().room?.closed) {
       socket = null;
       unwatch?.();
@@ -156,6 +168,13 @@ function connect(code: string) {
     retry = setTimeout(() => socket === ws && connect(code), Math.min(1000 * 2 ** (attempts - 1), 15_000));
   };
 }
+
+/**
+ * The server refusing because it's over its limits: too many requests (429), or failing (5xx),
+ * which is how Cloudflare's free plan answers once the day's requests or room time run out.
+ */
+const busy = (status: number) => status === 429 || (status >= 500 && status < 600);
+const BUSY = 'Trading is busy right now. Try again later. Your collection is fine; nothing was traded.';
 
 /** What a close from the server means for the person, or null if it's worth reconnecting. */
 function endReason(code: number): string | null {
