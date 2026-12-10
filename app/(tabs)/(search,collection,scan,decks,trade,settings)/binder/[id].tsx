@@ -27,7 +27,17 @@ export default function BinderScreen() {
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: binder.name || 'Binder', headerRight: () => <SettingsButton onPress={() => settings.open(binder)} label="Binder settings" /> }} />
+      <Stack.Screen
+        options={{
+          title: binder.name || 'Binder',
+          headerRight: () => (
+            <>
+              <HistoryButton onPress={() => nav.push(`/history?binderId=${binder.id}`)} />
+              <SettingsButton onPress={() => settings.open(binder)} label="Binder settings" />
+            </>
+          ),
+        }}
+      />
       {settings.element}
       <CollectionList
         binderId={binder.id}

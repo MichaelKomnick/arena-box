@@ -48,7 +48,7 @@ showing). If you'd still rather declare them, tick these as well, each **App Fun
 
 - **Contact Info → Email Address** (the address the report comes from)
 - **Diagnostics → Crash Data** (the log from a session that may have crashed)
-- **Diagnostics → Other Diagnostic Data** (the app's log, app and system version, counts)
+- **Diagnostics → Other Diagnostic Data** (the app's log, app and system version, and counts)
 
 The store page would then also show "Data Linked to You: Contact Info, Diagnostics".
 
@@ -59,9 +59,9 @@ The store page would then also show "Data Linked to You: Contact Info, Diagnosti
 ### A note on the name "Union Arena"
 
 Union Arena is Bandai's trademark. Apple's guidelines (5.2.1 and 2.3.7) don't allow trademarks
-you don't own in the **app name, subtitle or keywords**. Naming the game in the **description**
+you don't own in the **app name, subtitle, or keywords**. Naming the game in the **description**
 to say what the app works with is normal, as long as the description also says the app is
-unofficial. So these drafts keep "Union Arena" out of the name, subtitle and keywords.
+unofficial. So these drafts keep "Union Arena" out of the name, subtitle, and keywords.
 
 ### App Name (max 30)
 
@@ -88,27 +88,27 @@ unofficial. So these drafts keep "Union Arena" out of the name, subtitle and key
 > Make binders that match your real binders and boxes, track how many copies you have, and see what your collection is worth. Make lists for wants and trades, and keep everything in folders in the order you like.
 >
 > DECKS LINKED TO YOUR COLLECTION
-> Build a deck and ArenaBox shows which cards you already own and which you're missing. Pull the copies you own out of your binders and into the deck, so you always know where every card is, and they go back to the right binder when you take them out. Short on an alternate printing? Use another printing of the same card as a stand-in. ArenaBox checks deck size, copy limits and series as you go, and Stats show your deck's energy curve, energy made, BP, triggers, Action Point costs and card types.
+> Build a deck and ArenaBox shows which cards you already own and which you're missing. Pull the copies you own out of your binders and into the deck, so you always know where every card is, and they go back to the right binder when you take them out. Short on an alternate printing? Use another printing of the same card as a stand-in. ArenaBox checks deck size, copy limits, and series as you go, and Stats show your deck's energy curve, energy made, BP, triggers, Action Point costs, and card types.
 >
 > TRADE WITH FRIENDS
 > Start a trade and share the 6-digit code or QR code, so a friend can join from anywhere. Pick cards from each other's trade binders with prices side by side. When you both accept, both collections update.
 >
 > SEARCH EVERY CARD
-> The whole card list lives on your iPhone or iPad, so search by name, number or set works even offline. Filter by series, color, rarity, type and more, and see each card's details and current TCGplayer market price.
+> The whole card list lives on your iPhone or iPad, so search by name, number, or set works even offline. Filter by series, color, rarity, type, and more, and see each card's details and current TCGplayer market price.
 >
 > SCAN YOUR CARDS
 > Point the camera at a card and ArenaBox recognizes it. Review scanned cards before adding them, or add them straight to a binder.
 >
 > SHARE AND BACK UP
-> Share any binder, deck or list as an ArenaBox file with other players, or export a spreadsheet (CSV) with prices. iCloud Backup keeps your iPhone and iPad in sync.
+> Share any binder, deck, or list as an ArenaBox file with other players, or export a spreadsheet (CSV) with prices. iCloud Backup keeps your iPhone and iPad in sync.
 >
 > NO ACCOUNT NEEDED
 > No sign-up, no ads, no tracking. Your collection stays on your device.
 >
 > ARENABOX PRO
-> The free version lets you make 5 binders, decks and lists in total, combined (for example, 3 binders and 2 decks). Your Unsorted cards and the automatic Missing lists don't count toward the limit. ArenaBox Pro is a one-time purchase, not a subscription. It removes the limit, so you can make as many binders, decks and lists as you like, and adds extra color themes.
+> The free version lets you make 5 binders, decks, and lists in total, combined (for example, 3 binders and 2 decks). Your Unsorted cards and the automatic Missing lists don't count toward the limit. ArenaBox Pro is a one-time purchase, not a subscription. It removes the limit, so you can make as many binders, decks, and lists as you like, and adds extra color themes.
 >
-> ArenaBox is an unofficial fan app. It is not affiliated with, endorsed by or sponsored by Bandai or TCGplayer. Union Arena and all card names and images are the property of their respective owners. Prices are TCGplayer market prices: a rough estimate from TCGplayer's own calculations, not necessarily what a card is really worth. Check current prices yourself before buying, selling or trading.
+> ArenaBox is an unofficial fan app. It is not affiliated with, endorsed by, or sponsored by Bandai or TCGplayer. Union Arena and all card names and images are the property of their respective owners. Prices are TCGplayer market prices: a rough estimate from TCGplayer's own calculations, not necessarily what a card is really worth. Check current prices yourself before buying, selling, or trading.
 
 ### Keywords (max 100, comma-separated, no spaces needed)
 
@@ -132,9 +132,58 @@ unofficial. So these drafts keep "Union Arena" out of the name, subtitle and key
 
 ---
 
+## Part 3: Age rating (App Information → Age Rating → Edit)
+
+Apple's questionnaire, with the answer for each part and why.
+
+| Section | Answer | Why |
+|---|---|---|
+| Parental controls / age assurance | No | ArenaBox has neither |
+| Unrestricted web access | No | Links (View On TCGplayer, TCGCSV) open in Safari, not inside the app |
+| User-generated content | No | Nothing people write is published; the only text shared is a trade nickname, seen only by the person you trade with |
+| Messaging and chat | No | Trades have no chat |
+| Advertising | No | No ads |
+| Mature or suggestive themes | **Infrequent/Mild** | Some card art shows characters in underwear or revealing outfits (see below) |
+| Sexual content or nudity, graphic sexual content | None | No nudity or sexual acts in the card art |
+| Horror, profanity, alcohol/tobacco/drugs | None | |
+| Medical or wellness | No | |
+| Gambling, simulated gambling, contests, loot boxes | None / No | Prices are shown, but nothing is bought, sold, or won in the app |
+| Cartoon or fantasy violence | **Infrequent** | Some card art shows fighting |
+| Guns or other weapons | **Frequent** | Many characters carry weapons, mostly swords |
+| Realistic violence, prolonged violence | None | |
+
+**Suggestive card art.** Some cards show characters in underwear or with lots of cleavage, but
+no nudity or sexual activity. That fits Apple's "Mature or Suggestive Themes" (mild, infrequent),
+not "Sexual Content or Nudity", which is for sexual acts or nudity. Answering it this way likely
+raises the rating to about 13+; App Store Connect shows the resulting rating as you answer.
+
+**Weapons and violence.** Weapons (mostly swords) appear on many cards, so Frequent; fighting
+is less common, so cartoon violence is Infrequent.
+
+## Part 4: ArenaBox Pro (Monetization → In-App Purchases → ArenaBox Pro)
+
+Price ($3.99) and product ID (com.arenabox.app.pro, non-consumable) are already set.
+
+### Localization (English (U.S.))
+
+**Display Name (max 30)**
+
+> ArenaBox Pro
+
+**Description (max 45)**
+
+> Unlimited binders, decks, and lists + themes
+
+### Review Information
+
+**Screenshot:** the Settings tab scrolled to the ArenaBox Pro section, showing the Unlock button
+(any iPhone screenshot works; it's only seen by the reviewer). I can take it from the Simulator.
+
+**Review Notes**
+
+> ArenaBox Pro is a one-time, non-consumable purchase. Free users can make 5 binders, decks, and lists in total; Pro removes that limit and unlocks the Black, Ocean, Forest, and Sakura themes, every accent color, and matching app icons. To find it: Settings tab → ArenaBox Pro → Unlock. It's also offered when a free user tries to make a 6th binder, deck, or list, or picks a paid theme. Restore Purchases is in the same section.
+
 ## Still to do for the listing
 
 - **Screenshots:** iPhone 6.9" (1320 × 2868) and iPad 13" (2064 × 2752), 3 to 10 each.
-- **Age rating questionnaire:** answers should come out 4+.
 - **App Review notes:** reuse the Beta App Review notes in `testflight-beta.md`.
-- **Pro in-app purchase:** review screenshot and description, submitted with the app.

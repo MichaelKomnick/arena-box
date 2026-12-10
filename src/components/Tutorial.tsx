@@ -81,7 +81,7 @@ const PAGES: Page[] = [
     icon: 'time-outline',
     title: 'Undo Anything',
     points: [
-      'The clock button opens History: every change to your cards, binders and decks, and you can undo any of them.',
+      'The clock button opens History: every change to your cards, binders, and decks, and you can undo any of them. On a binder or deck, it shows just that one\'s changes.',
       'Settings has the theme, how many cards Grid shows per row, and Report A Bug if something goes wrong.',
     ],
   },

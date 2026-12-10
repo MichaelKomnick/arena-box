@@ -6,11 +6,11 @@ title: ArenaBox Privacy Policy
 
 *Effective December 8, 2026*
 
-ArenaBox is a collection and deck tracker for the Union Arena trading card game, made by Michael Komnick. This policy explains what the app does with your information. The short version: **ArenaBox has no accounts, no ads and no analytics, and your collection stays on your device** unless you choose to back it up, share it or trade.
+ArenaBox is a collection and deck tracker for the Union Arena trading card game, made by Michael Komnick. This policy explains what the app does with your information. The short version: **ArenaBox has no accounts, no ads, and no analytics, and your collection stays on your device** unless you choose to back it up, share it, or trade.
 
 ## What stays on your device
 
-Your collection, binders, decks, lists, scan history, settings and the app's log are saved only on your iPhone or iPad. ArenaBox's developer can't see them.
+Your collection, binders, decks, lists, scan history, settings, and the app's log are saved only on your iPhone or iPad. ArenaBox's developer can't see them.
 
 ## The camera
 
@@ -18,11 +18,11 @@ ArenaBox uses the camera in two places: the Scan tab reads the card number print
 
 ## Card data and prices
 
-ArenaBox downloads the card list, card details and TCGplayer market prices from the ArenaBox data service (hosted on Cloudflare), and card pictures from TCGplayer's image servers. These downloads don't include anything about you or your collection. Like any website, those servers see your device's IP address when it connects. ArenaBox doesn't keep any record of these downloads.
+ArenaBox downloads the card list, card details, and TCGplayer market prices from the ArenaBox data service (hosted on Cloudflare), and card pictures from TCGplayer's image servers. These downloads don't include anything about you or your collection. Like any website, those servers see your device's IP address when it connects. ArenaBox doesn't keep any record of these downloads.
 
 ## iCloud Backup (optional)
 
-If you turn on iCloud Backup in Settings, your collection, binders, decks and lists are saved in your own private iCloud storage, so your iPhone and iPad stay the same. Only you can see this data; ArenaBox's developer can't. Apple's privacy policy covers iCloud. Turning the backup off and tapping Delete Backup removes it from iCloud.
+If you turn on iCloud Backup in Settings, your collection, binders, decks, and lists are saved in your own private iCloud storage, so your iPhone and iPad stay the same. Only you can see this data; ArenaBox's developer can't. Apple's privacy policy covers iCloud. Turning the backup off and tapping Delete Backup removes it from iCloud.
 
 ## Trading
 
@@ -32,11 +32,11 @@ When you start or join a trade, ArenaBox connects to the ArenaBox trade server (
 - a random ID that lets your device reconnect to the trade, which is not linked to you;
 - the cards (card IDs and counts) in the binders you've opened for trades, and the cards you offer.
 
-The other person in the trade sees your nickname, your shared cards and your offer. The trade is deleted from the server 30 minutes after it ends, or 2 hours after the last activity if it doesn't finish. Trades are not used for anything else.
+The other person in the trade sees your nickname, your shared cards, and your offer. The trade is deleted from the server 30 minutes after it ends, or 2 hours after the last activity if it doesn't finish. Trades are not used for anything else.
 
 ## Sharing and exporting
 
-When you share a binder, deck or list, or export a backup file, ArenaBox makes a file and hands it to the share sheet. It goes only where you send it.
+When you share a binder, deck, or list, or export a backup file, ArenaBox makes a file and hands it to the share sheet. It goes only where you send it.
 
 ## Bug reports
 
@@ -49,9 +49,9 @@ ArenaBox Pro is bought through Apple's App Store. Apple handles the payment; Are
 ## What ArenaBox doesn't do
 
 - No accounts or sign-in.
-- No advertising, tracking or analytics.
+- No advertising, tracking, or analytics.
 - No selling or sharing of your information with anyone.
-- No location, contacts or photo library access.
+- No location, contacts, or photo library access.
 
 ## Children
 

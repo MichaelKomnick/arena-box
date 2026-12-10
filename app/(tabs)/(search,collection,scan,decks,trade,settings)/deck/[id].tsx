@@ -13,7 +13,7 @@ import { ListControls, useFilteredRows } from '../../../../src/components/ListFi
 import { DeckStats } from '../../../../src/components/DeckStats';
 import { MarkOwnedSheet } from '../../../../src/components/MarkOwnedSheet';
 import { TriggerCounter } from '../../../../src/components/TriggerCounter';
-import { BarList, Button, CardRow, CardRowGroup, cardRows, ColorDots, Input, SettingsButton, Stepper, styles, useCardColumns } from '../../../../src/components/ui';
+import { BarList, Button, CardRow, CardRowGroup, cardRows, ColorDots, HistoryButton, Input, SettingsButton, Stepper, styles, useCardColumns } from '../../../../src/components/ui';
 import { addCardToDeck } from '../../../../src/deck/addCard';
 import { isActionPoint, seriesList } from '../../../../src/deck/catalog';
 import { DeckSummary, deckSlots, deckSummary, slotStatus } from '../../../../src/deck/copies';
@@ -155,7 +155,12 @@ export default function DeckDetail() {
       <Stack.Screen
         options={{
           title: deck.name,
-          headerRight: () => <SettingsButton onPress={() => settings.open(deck)} label="Deck settings" />,
+          headerRight: () => (
+            <>
+              <HistoryButton onPress={() => nav.push(`/history?deckId=${deck.id}`)} />
+              <SettingsButton onPress={() => settings.open(deck)} label="Deck settings" />
+            </>
+          ),
         }}
       />
       {settings.element}
