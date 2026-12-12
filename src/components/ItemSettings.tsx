@@ -132,6 +132,8 @@ export interface DeckSettings extends ItemSettings<Deck> {
   pullWithChoice: (deck: Deck, slotIds: string[]) => void;
   /** Take copies out of a deck (slotId null: all): to their binders, another binder, or out of the collection. */
   returnCopies: (deck: Deck, slotId: string | null, n: number | null, title: string, message: string, onDone?: () => void) => void;
+  /** Open Change Set And Colors for a deck. */
+  editSet: (deck: Deck) => void;
 }
 
 /**
@@ -276,5 +278,5 @@ export function useDeckSettings({ onDeleted }: Options = {}): DeckSettings {
     </>
   );
 
-  return { open, element, pullWithChoice, returnCopies };
+  return { open, element, pullWithChoice, returnCopies, editSet: setEditing };
 }

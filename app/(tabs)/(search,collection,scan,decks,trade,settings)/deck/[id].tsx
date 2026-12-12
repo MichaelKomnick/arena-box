@@ -2,6 +2,7 @@
  * A deck: its cards and Action Points, how many real copies are in it, and what's missing. The
  * logic for real copies (pulling, stand-ins, returning) is in src/deck/copies.ts and the store.
  */
+import { Ionicons } from '@expo/vector-icons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { nav } from '../../../../src/nav';
 import React, { useMemo, useState } from 'react';
@@ -12,7 +13,7 @@ import { useDeckSettings } from '../../../../src/components/ItemSettings';
 import { ListControls, useFilteredRows } from '../../../../src/components/ListFilter';
 import { DeckStats } from '../../../../src/components/DeckStats';
 import { MarkOwnedSheet } from '../../../../src/components/MarkOwnedSheet';
-import { TriggerCounter } from '../../../../src/components/TriggerCounter';
+import { TriggerChips } from '../../../../src/components/TriggerCounter';
 import { BarList, Button, CardRow, CardRowGroup, cardRows, ColorDots, HistoryButton, Input, SettingsButton, Stepper, styles, useCardColumns } from '../../../../src/components/ui';
 import { addCardToDeck } from '../../../../src/deck/addCard';
 import { isActionPoint, seriesList } from '../../../../src/deck/catalog';
@@ -26,7 +27,7 @@ import { listName, printingName } from '../../../../src/scan/printings';
 import { sumCounts } from '../../../../src/store/collection';
 import { useStore } from '../../../../src/store/useStore';
 import { plural } from '../../../../src/textFormat';
-import { colors, marketValueText } from '../../../../src/theme';
+import { colors, formatPrice } from '../../../../src/theme';
 import type { Card } from '../../../../src/types';
 
 /** A card in the deck and how many it wants. */
@@ -75,6 +76,16 @@ export default function DeckDetail() {
   // Pull All covers the cards and the Action Points.
   const canPullAll = summary.canPull + apSummary.canPull;
   const pullMode = deck.pullMode ?? 'any';
+
+  /** Pull any printing (others stand in until you get yours), or the deck's exact printings only. */
+  function choosePullMode() {
+    const set = (mode: 'any' | 'exact') => useStore.getState().setDeckPullMode(deck!.id, mode);
+    showMenu('Pulling', 'Any Printing: other printings stand in until you get the deck\'s own. Exact Printings Only: only the printing in the deck.', [
+      { text: `Any Printing${pullMode === 'any' ? ' ✓' : ''}`, onPress: () => set('any') },
+      { text: `Exact Printings Only${pullMode === 'exact' ? ' ✓' : ''}`, onPress: () => set('exact') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
 
   /**
    * Pull a card's missing copies. Pull setting "any printing": when more than enough copies are
@@ -170,42 +181,64 @@ export default function DeckDetail() {
         keyExtractor={(row) => row.map((r) => r.card.id).join('|')}
         header={
           <View style={{ padding: 12, paddingBottom: 2, gap: 10 }}>
-            {/* Set and colors, shown only; change them in the deck's settings (gear, top right). */}
-            <View style={[styles.box, { padding: 12, gap: 4 }]}>
-              <View style={{ gap: 4 }}>
-                <Text style={styles.name}>{seriesName ?? 'No set chosen'}</Text>
+            {/* Set and colors: tap to change them. */}
+            <Pressable
+              onPress={() => settings.editSet(deck)}
+              accessibilityRole="button"
+              accessibilityHint="Changes the deck's set and colors"
+              style={[styles.box, { padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }]}
+            >
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={styles.name}>{seriesName ?? 'No Set Chosen'}</Text>
                 {deck.colors?.length ? (
                   <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
                     <ColorDots names={deck.colors} size={12} />
                     <Text style={styles.muted}>{deck.colors.join(', ')}</Text>
                   </View>
                 ) : (
-                  <Text style={styles.muted}>No set yet: tap the settings gear (⚙) at the top to choose a set and colors.</Text>
+                  <Text style={styles.muted}>Tap to choose a set and colors.</Text>
                 )}
               </View>
+              {report.series.length ? <Tag text={report.series.join(', ')} /> : null}
+              <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+            </Pressable>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <StatTile label="Cards" value={`${report.total}/${DECK_SIZE}`} color={report.total === DECK_SIZE ? colors.good : colors.text} />
+              <StatTile label="Market Value" value={formatPrice(report.value)} />
             </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-              <Text style={[styles.h2, { color: report.total === DECK_SIZE ? colors.good : colors.text }]}>
-                {report.total}/{DECK_SIZE} cards
-              </Text>
-              <Text style={[styles.text, { flex: 1, color: colors.good }]}>{marketValueText(report.value)}</Text>
-            </View>
-            <TriggerCounter cards={deck.cards} />
-            {report.series.length ? <Text style={styles.muted}>Series: {report.series.join(', ')}</Text> : null}
+            <TriggerChips cards={deck.cards} />
             {report.problems.map((p) => (
               <Text key={p.text} style={{ color: p.mustFix ? colors.bad : colors.warn, fontWeight: p.mustFix ? '700' : undefined }}>
                 ⚠ {p.text}
               </Text>
             ))}
             {summary.needed > 0 ? (
-              <View style={{ gap: 2 }}>
-                <Text style={{ color: isFull(summary) ? colors.good : colors.text, fontWeight: '600' }}>
-                  {inDeckText(summary)}
-                  {summary.toCollect ? ` · ${plural(summary.toCollect, 'printing')} still to collect` : ''}
-                  {summary.notOwned ? ` · ${summary.notOwned} not owned` : ''}
-                </Text>
-                {canPullAll ? <Button title={`Pull All Available (${canPullAll})`} kind="ghost" onPress={() => settings.pullWithChoice(deck, deckSlots(deck))} style={{ marginTop: 6 }} /> : null}
-                <Text style={styles.muted}>Pulling: {pullMode === 'any' ? 'any printing (others stand in until you get yours)' : 'exact printings only'}. Change it in the deck's settings (⚙).</Text>
+              <View style={[styles.box, { padding: 12, gap: 10 }]}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+                  <Text style={[styles.text, { fontWeight: '700' }]}>Your Copies</Text>
+                  <Text style={{ color: isFull(summary) ? colors.good : colors.muted }}>{inDeckText(summary)}</Text>
+                </View>
+                <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.surface2, overflow: 'hidden' }}>
+                  <View style={{ height: 6, width: `${Math.min(100, (summary.inDeck / summary.needed) * 100)}%`, backgroundColor: isFull(summary) ? colors.good : colors.accent }} />
+                </View>
+                {summary.toCollect || summary.notOwned ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {summary.toCollect ? <Tag text={`${plural(summary.toCollect, 'printing')} to collect`} /> : null}
+                    {summary.notOwned ? <Tag text={`${summary.notOwned} not owned`} /> : null}
+                  </View>
+                ) : null}
+                {canPullAll ? <Button title={`Pull All Available (${canPullAll})`} kind="ghost" onPress={() => settings.pullWithChoice(deck, deckSlots(deck))} /> : null}
+                <Pressable
+                  onPress={choosePullMode}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Pulling: ${pullMode === 'any' ? 'Any Printing' : 'Exact Printings Only'}`}
+                  accessibilityHint="Changes which printings are pulled into this deck"
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}
+                >
+                  <Text style={[styles.muted, { flex: 1 }]}>Pulling</Text>
+                  <Text style={[styles.text, { flexShrink: 1, textAlign: 'right' }]}>{pullMode === 'any' ? 'Any Printing' : 'Exact Printings Only'}</Text>
+                  <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+                </Pressable>
               </View>
             ) : null}
             {/* Wraps to a second line when the three don't fit (a small phone, larger text). */}
@@ -290,5 +323,24 @@ function Action({ label, onPress }: { label: string; onPress: () => void }) {
     <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button">
       <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 13 }}>{label}</Text>
     </Pressable>
+  );
+}
+
+/** A number with a small label over it, at the top of a deck. */
+function StatTile({ label, value, color }: { label: string; value: string; color?: string }) {
+  return (
+    <View style={[styles.box, { flex: 1, padding: 12, gap: 2 }]}>
+      <Text style={[styles.muted, { fontSize: 13 }]}>{label}</Text>
+      <Text style={{ color: color ?? colors.text, fontSize: 22, fontWeight: '800' }}>{value}</Text>
+    </View>
+  );
+}
+
+/** A small read-only pill: a set code, "47 printings to collect". */
+function Tag({ text }: { text: string }) {
+  return (
+    <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, backgroundColor: colors.surface2 }}>
+      <Text style={{ color: colors.text, fontSize: 13, fontWeight: '600' }}>{text}</Text>
+    </View>
   );
 }
