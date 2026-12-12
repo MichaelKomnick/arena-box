@@ -65,11 +65,11 @@ unofficial. So these drafts keep "Union Arena" out of the name, subtitle, and ke
 
 ### App Name (max 30)
 
-> ArenaBox: Card Collection
+> ArenaBox
 
 ### Subtitle (max 30)
 
-> Collection & deck tracker
+> TCG Collection & Deck Tracker
 
 ### Category
 
@@ -112,7 +112,7 @@ unofficial. So these drafts keep "Union Arena" out of the name, subtitle, and ke
 
 ### Keywords (max 100, comma-separated, no spaces needed)
 
-> tcg,trading card,card game,collection,deck builder,binder,card scanner,price,tracker,anime,trade
+> trading card,card game,builder,binder,scanner,price,anime,trade,cards,value,manager,organizer,ua
 
 ### Support URL
 

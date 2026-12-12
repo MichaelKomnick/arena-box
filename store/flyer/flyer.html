@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>ArenaBox Beta Flyer</title>
+<style>
+  @page { size: letter; margin: 0; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 8.5in; height: 11in; }
+  body {
+    font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    color: #15171c; background: #fff;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .page { width: 8.5in; height: 10.98in; overflow: hidden; padding: 0.35in 0.5in 0.28in; display: flex; flex-direction: column; }
+  .top { display: flex; align-items: center; gap: 0.18in; }
+  .top img { width: 0.72in; height: 0.72in; border-radius: 0.16in; }
+  .brand { font-size: 28pt; font-weight: 800; letter-spacing: -0.5pt; }
+  .tag { font-size: 13pt; color: #5b6070; margin-top: 2pt; }
+  h1 { font-size: 24pt; line-height: 1.08; font-weight: 800; margin-top: 0.16in; letter-spacing: -0.4pt; }
+  h1 span { color: #ff5a36; }
+  .sub { font-size: 13pt; color: #3c4150; margin-top: 0.06in; }
+  .phones { display: flex; justify-content: space-around; margin-top: 0.16in; }
+  .phone { width: 2.08in; border-radius: 0.26in; border: 4pt solid #15171c; overflow: hidden; background: #0f1115; }
+  .phone img { display: block; width: 100%; }
+  .cap { font-size: 10.5pt; text-align: center; color: #3c4150; margin-top: 5pt; font-weight: 600; }
+  .bottom { display: flex; gap: 0.3in; align-items: stretch; }
+  .features { flex: 1; display: flex; flex-direction: column; gap: 5pt; font-size: 12pt; justify-content: center; }
+  .features div { position: relative; padding-left: 15pt; }
+  .features div::before { content: ""; position: absolute; left: 0; top: 5pt; width: 7pt; height: 7pt; border-radius: 50%; background: #ff5a36; }
+  .join { width: 3.15in; border: 3pt solid #ff5a36; border-radius: 0.2in; padding: 0.1in 0.16in; text-align: center; }
+  .join h2 { font-size: 15pt; font-weight: 800; }
+  .join .qr { display: block; width: 1.45in; height: 1.45in; margin: 4pt auto 3pt; }
+  .join .qr svg { width: 100%; height: 100%; }
+  .steps { text-align: left; font-size: 10pt; line-height: 1.35; color: #2b2f3a; }
+  .spots { font-size: 10.5pt; font-weight: 700; color: #ff5a36; margin-top: 4pt; }
+  .perk { margin-top: 0.12in; background: #fff1ec; border-radius: 0.12in; padding: 6pt 12pt; font-size: 13pt; font-weight: 700; text-align: center; }
+  .perk .free { color: #e8431e; font-weight: 900; text-decoration: underline; text-decoration-thickness: 2pt; text-underline-offset: 3pt; }
+  .sub .made { color: #15171c; font-weight: 800; }
+  .foot { margin-top: auto; padding-top: 0.08in; font-size: 8pt; color: #7a7f8c; text-align: center; line-height: 1.4; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top">
+    <img src="../../assets/icon.png" alt="">
+    <div>
+      <div class="brand">ArenaBox</div>
+      <div class="tag">Collection and deck tracker for Union Arena</div>
+    </div>
+  </div>
+
+  <h1>Your Union Arena collection, <span>in your pocket.</span></h1>
+  <div class="sub"><b class="made">Made by a player, for players.</b> A free iPhone and iPad app. Join the beta and help shape it.</div>
+
+  <div class="phones">
+    <div><div class="phone"><img src="../screenshots/iphone/04-binder-6.9in.png" alt=""></div><div class="cap">Binders like your real ones</div></div>
+    <div><div class="phone"><img src="../screenshots/iphone/06-deck-6.9in.png" alt=""></div><div class="cap">Decks from cards you own</div></div>
+    <div><div class="phone"><img src="../screenshots/iphone/05-card-6.9in.png" alt=""></div><div class="cap">Prices and details for every card</div></div>
+  </div>
+
+  <div class="perk">Beta testers get ArenaBox Pro <span class="free">for free</span> when it launches.</div>
+
+  <div class="bottom" style="margin-top: 0.12in;">
+    <div class="features">
+      <div>Scan cards with your camera</div>
+      <div>Every card saved on your phone, even offline</div>
+      <div>TCGplayer Market Prices for your collection</div>
+      <div>See which cards in your deck you're missing</div>
+      <div>Trade in person or over a call</div>
+      <div>Free, no account needed</div>
+    </div>
+    <div class="join">
+      <h2>Scan To Join The Beta</h2>
+      <img class="qr" src="qr.svg" alt="QR code to join the ArenaBox beta">
+      <div class="steps">
+        1. Scan with your iPhone camera.<br>
+        2. Get Apple's free TestFlight app.<br>
+        3. Tap Accept, then Install.
+      </div>
+      <div class="spots">Only 100 beta spots</div>
+    </div>
+  </div>
+
+  <div class="foot">
+    testflight.apple.com/join/VcuyNvYm<br>
+    ArenaBox is an unofficial fan app, not affiliated with or endorsed by Bandai or TCGplayer.
+    Union Arena and all card names and images are the property of their respective owners.
+  </div>
+</div>
+</body>
+</html>
