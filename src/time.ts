@@ -38,3 +38,19 @@ export function byDay<T extends { at: number }>(items: T[]) {
   }
   return out;
 }
+
+/** "Dec 12, 3:41 PM" (with the year if not this year). */
+export function dateTimeLabel(at: number) {
+  const d = new Date(at);
+  const date = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  return `${date}, ${timeLabel(at)}`;
+}
+
+/**
+ * The phone's local time when Cloudflare's free daily limits reset (midnight UTC), e.g. "7:00 PM".
+ * Trading shares those limits across every ArenaBox player.
+ */
+export function dailyResetLabel(now = Date.now()) {
+  const d = new Date(now);
+  return timeLabel(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1));
+}

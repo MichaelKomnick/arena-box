@@ -12,6 +12,8 @@ import { TradeSetup } from '../../../src/components/TradeSetup';
 import { Button, styles } from '../../../src/components/ui';
 import { useStore } from '../../../src/store/useStore';
 import { colors } from '../../../src/theme';
+import { dailyResetLabel, dateTimeLabel } from '../../../src/time';
+import { parseSourceTime } from '../../../src/catalog/sync';
 import { leaveTrade, other, startTrade, tradeLink, useTradeRoom } from '../../../src/trade/room';
 
 export default function TradeScreen() {
@@ -20,6 +22,8 @@ export default function TradeScreen() {
   const [setup, setSetup] = useState<'start' | 'join' | null>(null);
   const [joining, setJoining] = useState(false);
   const partner = you && room?.people[other(you)];
+  const sourceAt = useStore((st) => st.catalogSourceAt);
+  const pricesAt = sourceAt ? parseSourceTime(sourceAt) : 0;
   const applied = useStore((st) => !!room?.done && st.appliedTrades.includes(`${code}:${room.done.at}`));
   // A trade that's still going (one that ended, or was already added to the collection, isn't).
   const inTrade = status !== 'idle' && status !== 'ended' && !room?.closed && !applied;
@@ -56,9 +60,12 @@ export default function TradeScreen() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
       <View style={[styles.box, { padding: 12, gap: 4, borderLeftWidth: 4, borderLeftColor: colors.accent }]}>
-        <Text style={[styles.text, { fontWeight: '700' }]}>Free During The Beta</Text>
+        <Text style={[styles.text, { fontWeight: '700' }]}>Before You Trade</Text>
         <Text style={styles.muted}>
-          Trading is free while ArenaBox is in beta. Later it may become part of ArenaBox Pro, a separate paid feature, or be limited to a number of trades each week.
+          Values are TCGplayer Market Prices{pricesAt ? ` as of ${dateTimeLabel(pricesAt)}` : ''}. They're TCGplayer's estimates, so they aren't always accurate.
+        </Text>
+        <Text style={styles.muted}>
+          To keep trading free, all ArenaBox players share one daily limit. If it's reached, trading stops for everyone until it resets at {dailyResetLabel()} your time.
         </Text>
       </View>
 

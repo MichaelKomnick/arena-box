@@ -74,7 +74,8 @@ const PAGES: Page[] = [
     points: [
       'On the Trade tab, one of you starts a trade and the other joins by scanning its QR code or typing its 6-digit code, in person or over a call.',
       'Pick the binders open for trades. Then you both choose cards, see the TCGplayer Market Prices for each side, and both accept.',
-      'Each phone updates its own collection, and History can undo it. Trading is free during the beta.',
+      'Each phone updates its own collection, and History can undo it.',
+      'Prices are TCGplayer\'s estimates, so they aren\'t always accurate. Trading is free, with one daily limit shared by all ArenaBox players.',
     ],
   },
   {

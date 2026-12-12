@@ -8,6 +8,7 @@
  */
 import { create } from 'zustand';
 import { log, logWarn } from '../log';
+import { dailyResetLabel } from '../time';
 import { copies } from '../store/collection';
 import { useStore } from '../store/useStore';
 import { ClientMessage, CLOSE, CODE_LENGTH, Counts, PROTOCOL, RoomState, Seat, ServerMessage } from './protocol';
@@ -71,7 +72,7 @@ export async function startTrade() {
     const res = await fetch(`${TRADE_SERVER}/v1/rooms`, { method: 'POST' });
     if (busy(res.status)) {
       logWarn('trade', 'server busy:', res.status);
-      return set({ status: 'ended', problem: BUSY });
+      return set({ status: 'ended', problem: busyMessage() });
     }
     if (!res.ok) throw new Error(`server said ${res.status}`);
     const { code } = (await res.json()) as { code: string };
@@ -153,7 +154,7 @@ function connect(code: string) {
     if (socket !== ws) return; // left, or replaced by a newer connection
     clearInterval(ping);
     // Busy won't clear up in a minute (the free plan's limits reset once a day): stop trying.
-    const ended = refused ? BUSY : endReason(e.code);
+    const ended = refused ? busyMessage() : endReason(e.code);
     if (ended || useTradeRoom.getState().room?.done || useTradeRoom.getState().room?.closed) {
       socket = null;
       unwatch?.();
@@ -174,7 +175,9 @@ function connect(code: string) {
  * which is how Cloudflare's free plan answers once the day's requests or room time run out.
  */
 const busy = (status: number) => status === 429 || (status >= 500 && status < 600);
-const BUSY = 'Trading is busy right now. Try again later. Your collection is fine; nothing was traded.';
+/** Busy, or the daily limit all players share was reached (it resets at midnight UTC). */
+const busyMessage = () =>
+  `Trading is busy right now, or today's limit shared by all ArenaBox players was reached. Try again later; the limit resets at ${dailyResetLabel()} your time. Your collection is fine; nothing was traded.`;
 
 /** What a close from the server means for the person, or null if it's worth reconnecting. */
 function endReason(code: number): string | null {
