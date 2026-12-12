@@ -17,7 +17,7 @@ ArenaBox is built with React Native, so the same code also builds for Android, a
 - **Camera scanner.** Reads the printed card number (e.g. `UA01BT/CGH-1-001`) on the device with Google ML Kit text recognition and matches it against the saved catalog. Puts cards in a review list first, or (Auto-Add on) straight into a chosen binder; flags cards whose printing (regular, box topper, promo) needs checking; keeps a scan history.
 - **Folders and order.** Binders, decks and lists in folders and in any order (Organize, which also holds New Folder; or hold an item for its menu).
 - **Export and import.** Any binder, deck or list as an `.arenabox` file (to share with people who use ArenaBox; tapping one in AirDrop, Files or Mail opens ArenaBox) or a CSV (for spreadsheets and other services, with TCGplayer Market Prices and when they were fetched). Import (on the Binders, Lists and Decks screens) makes a new binder, deck or list from either; a CSV's cards are found by ID or by number, name and printing.
-- **Trading.** Two people join a live trade room with a QR code or a 6-digit code, pick cards from each other's binders open for trades with TCGplayer prices, and both accept; each phone updates its own collection (free during the beta).
+- **Trading.** Two people join a live trade room with a QR code or a 6-digit code, pick cards from each other's binders open for trades with TCGplayer prices, and both accept; each phone updates its own collection. Trading is free, with one daily limit shared by all ArenaBox players.
 - **iCloud Backup.** Optional: backs up the collection, binders, decks and lists to the person's own iCloud and keeps their iPhone and iPad the same. Export and import as a file work everywhere.
 
 ## Code map
