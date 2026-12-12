@@ -60,7 +60,7 @@
           }
         ]
       },
-      "buildNumber": "11"
+      "buildNumber": "12"
     },
     "android": {
       "package": "com.arenabox.app",
