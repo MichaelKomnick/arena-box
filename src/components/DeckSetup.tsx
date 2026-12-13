@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { FlatList, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { COLOR_SWATCH, seriesList } from '../deck/catalog';
 import { useStore } from '../store/useStore';
 import { colors, themed } from '../theme';
 import { searchSets, SetRow } from './SetRow';
+import { SheetKeyboardView } from './SheetKeyboardView';
 import { Button, Input, SheetHeader, styles as ui } from './ui';
 
 /** What the form is filled in with. */
@@ -52,14 +52,22 @@ export function DeckSetup({
   const shown = useMemo(() => searchSets(allSeries, filter), [allSeries, filter]);
 
   function chooseSeries(code: string) {
+    // Put the keyboard away, so it can't cover the button at the bottom.
+    Keyboard.dismiss();
     setSeries(code);
     // Keep only colors the new set has.
     const available = allSeries.find((s) => s.code === code)?.colors ?? [];
     setPicked((p) => p.filter((c) => available.includes(c)));
   }
 
-  const toggleColor = (c: string) => setPicked((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]));
+  const toggleColor = (c: string) => {
+    Keyboard.dismiss();
+    setPicked((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]));
+  };
   const ready = !!series && picked.length > 0;
+  const nameInput = (
+    <Input value={name} onChangeText={setName} placeholder={`Deck name (e.g. Blue Rem, or Deck ${decksCount + 1})`} returnKeyType="done" />
+  );
 
   function submit() {
     if (!ready) return;
@@ -68,68 +76,64 @@ export function DeckSetup({
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SafeAreaView style={[ui.screen, { padding: 16, gap: 12 }]} edges={['top', 'bottom']}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, gap: 12 }}>
-          <SheetHeader title={mode === 'create' ? 'New Deck' : 'Set And Colors'} onClose={onClose} />
+      <SheetKeyboardView style={[ui.screen, { padding: 16, gap: 12 }]} contentStyle={{ flex: 1, gap: 12 }}>
+        <SheetHeader title={mode === 'create' ? 'New Deck' : 'Set And Colors'} onClose={onClose} />
 
-          {mode === 'create' ? (
-            <Input value={name} onChangeText={setName} placeholder={`Deck name (e.g. Blue Rem, or Deck ${decksCount + 1})`} returnKeyType="done" />
-          ) : null}
-
-          <Text style={s.label}>Set</Text>
-          {chosen ? (
+        {chosen ? (
+          // Scrolls when it doesn't fit (a small phone, larger text, a set with many colors), so the
+          // button below always stays on screen.
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+            {mode === 'create' ? nameInput : null}
+            <Text style={s.label}>Set</Text>
             <Pressable onPress={() => setSeries(undefined)} style={s.chosen} accessibilityHint="Choose a different set">
               <Text style={[ui.name, { flex: 1 }]}>{chosen.name}</Text>
               <Text style={ui.muted}>{chosen.code} · Change</Text>
             </Pressable>
-          ) : (
-            <View style={{ flex: 1, gap: 8 }}>
-              <Input clearable value={filter} onChangeText={setFilter} placeholder="Search sets (e.g. Re:Zero, CGH)" autoCorrect={false} />
-              <FlatList
-                data={shown}
-                keyExtractor={(x) => x.code}
-                keyboardShouldPersistTaps="handled"
-                renderItem={({ item }) => <SetRow set={item} onPress={() => chooseSeries(item.code)} />}
-                ListEmptyComponent={<Text style={ui.empty}>No sets found. Card data may still be downloading.</Text>}
-              />
+            <Text style={s.label}>Colors</Text>
+            <Text style={ui.muted}>Most decks use one color, but you can pick as many as you like.</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {chosen.colors.map((c) => {
+                const on = picked.includes(c);
+                return (
+                  <Pressable
+                    key={c}
+                    onPress={() => toggleColor(c)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: on }}
+                    style={[s.chip, { borderColor: COLOR_SWATCH[c] }, on && { backgroundColor: COLOR_SWATCH[c] }]}
+                  >
+                    <Text style={[s.chipTxt, on && { color: colors.onAccent }]}>
+                      {on ? '✓ ' : ''}
+                      {c}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
-          )}
+          </ScrollView>
+        ) : (
+          <View style={{ flex: 1, gap: 12 }}>
+            {mode === 'create' ? nameInput : null}
+            <Text style={s.label}>Set</Text>
+            <Input clearable value={filter} onChangeText={setFilter} placeholder="Search sets (e.g. Re:Zero, CGH)" autoCorrect={false} />
+            <FlatList
+              data={shown}
+              keyExtractor={(x) => x.code}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => <SetRow set={item} onPress={() => chooseSeries(item.code)} />}
+              ListEmptyComponent={<Text style={ui.empty}>No sets found. Card data may still be downloading.</Text>}
+            />
+          </View>
+        )}
 
-          {chosen ? (
-            <>
-              <Text style={s.label}>Colors</Text>
-              <Text style={ui.muted}>Most decks use one color, but you can pick as many as you like.</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                {chosen.colors.map((c) => {
-                  const on = picked.includes(c);
-                  return (
-                    <Pressable
-                      key={c}
-                      onPress={() => toggleColor(c)}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: on }}
-                      style={[s.chip, { borderColor: COLOR_SWATCH[c] }, on && { backgroundColor: COLOR_SWATCH[c] }]}
-                    >
-                      <Text style={[s.chipTxt, on && { color: colors.onAccent }]}>
-                        {on ? '✓ ' : ''}
-                        {c}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <View style={{ flex: 1 }} />
-            </>
-          ) : null}
-
-          <Button
-            title={mode === 'create' ? 'Create Deck' : 'Save'}
-            onPress={submit}
-            disabled={!ready}
-          />
-          {!ready ? <Text style={[ui.muted, { textAlign: 'center' }]}>{!series ? 'Pick a set.' : 'Pick at least one color.'}</Text> : null}
-        </KeyboardAvoidingView>
-      </SafeAreaView>
+        <Button
+          title={mode === 'create' ? 'Create Deck' : 'Save'}
+          onPress={submit}
+          disabled={!ready}
+        />
+        {/* Always takes its line, so the button doesn't jump down once the form is ready. */}
+        <Text style={[ui.muted, { textAlign: 'center' }]}>{!series ? 'Pick a set.' : picked.length ? ' ' : 'Pick at least one color.'}</Text>
+      </SheetKeyboardView>
     </Modal>
   );
 }
