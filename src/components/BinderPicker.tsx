@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { limitReached, offerLimitUnlock } from '../iap';
 import { inScreenOrder } from '../store/arrange';
@@ -7,6 +7,7 @@ import { copies } from '../store/collection';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 import { sheetBottom } from './AppMenu';
+import { Modal } from './Modal';
 import { Button, Input, SheetHeader, styles } from './ui';
 
 /** Copies per binder, for showing counts next to binder names. */
@@ -72,6 +73,7 @@ export function PickerSheet({
   unlimited?: boolean;
 }) {
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
 
@@ -106,7 +108,7 @@ export function PickerSheet({
       <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} onPress={close} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {/* Same fixed bottom space as the app's menus (insets read outside the Modal). */}
-        <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: 520, paddingBottom: sheetBottom(insets.bottom) }}>
+        <View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: windowHeight * 0.8, paddingBottom: sheetBottom(insets.bottom) }}>
           <View style={{ padding: 16, paddingBottom: note && !naming ? 2 : 8 }}>
             <SheetHeader title={naming ? `New ${newLabel}` : title} onClose={close} />
           </View>

@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { PullChoice, pullOrder, SlotStatus, stillNeeded } from '../deck/copies';
 import { listName, printingName } from '../scan/printings';
 import { sumCounts } from '../store/collection';
 import { plural } from '../textFormat';
 import { colors } from '../theme';
+import { Modal } from './Modal';
 import { Button, CardImage, SheetHeader, Stepper, styles as ui } from './ui';
 
 /** One deck card that needs a choice: its status and the suggested printings to pull. */

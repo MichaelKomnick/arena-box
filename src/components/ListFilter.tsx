@@ -7,7 +7,7 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import React, { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { printingRows, seriesList } from '../deck/catalog';
 import { applyFilter, availableOptions, CardFilter, changedCount, FilterGroup, filterOptions, GROUPS, listDefault, RowAccess, SortKey, SORTS } from '../filters';
@@ -15,6 +15,7 @@ import { useStore } from '../store/useStore';
 import { plural } from '../textFormat';
 import { colors, themed } from '../theme';
 import type { Card } from '../types';
+import { Modal } from './Modal';
 import { Button, Chip, LayoutToggle, SheetHeader, styles as ui } from './ui';
 
 /** Filter groups and sorts a list can leave out of its sheet. */

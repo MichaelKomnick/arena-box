@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { pullOrder, SlotStatus, stillNeeded } from '../deck/copies';
 import { listName, printingName } from '../scan/printings';
 import { sumCounts } from '../store/collection';
 import { colors } from '../theme';
+import { Modal } from './Modal';
 import { Button, CardImage, SheetHeader, Stepper, styles as ui } from './ui';
 
 /**

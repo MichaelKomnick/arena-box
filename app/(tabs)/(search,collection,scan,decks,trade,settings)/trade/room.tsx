@@ -6,10 +6,11 @@
  */
 import { router, Stack } from 'expo-router';
 import React, { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { openCard } from '../../../../src/cardSequence';
 import { showMenu } from '../../../../src/components/AppMenu';
+import { Modal } from '../../../../src/components/Modal';
 import { TradeSetup } from '../../../../src/components/TradeSetup';
 import { ListControls, useFilteredRows } from '../../../../src/components/ListFilter';
 import { BarList, Button, CardRow, CardRowGroup, cardRows, HeaderButton, Input, Segmented, Stepper, styles, useCardColumns } from '../../../../src/components/ui';
@@ -290,6 +291,7 @@ function OfferBar(p: {
 
 /** The trade is done: pick where the cards you got go, and put it into your collection. */
 function DoneSheet({ room, you, them, partner, code }: { room: RoomState; you: Seat; them: Seat; partner: string; code: string }) {
+  const { height: windowHeight } = useWindowDimensions();
   const { binders, folders, appliedTrades, completeTrade } = useStore();
   const [binderId, setBinderId] = useState(DEFAULT_BINDER_ID);
   const key = room.done ? `${code}:${room.done.at}` : '';
@@ -318,7 +320,7 @@ function DoneSheet({ room, you, them, partner, code }: { room: RoomState; you: S
             <>
               <Text style={[styles.text, { fontWeight: '700' }]}>Put the {plural(getCount, 'card')} you get in:</Text>
               {/* The binders right here (not another sheet on top), with the chosen one checked. */}
-              <ScrollView style={[styles.box, { maxHeight: 260 }]}>
+              <ScrollView style={[styles.box, { maxHeight: windowHeight * 0.3 }]}>
                 {inScreenOrder(binders, folders, 'binder').map((b) => (
                   <Pressable
                     key={b.id}

@@ -1,13 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { inScreenOrder } from '../store/arrange';
 import { copies } from '../store/collection';
 import { useStore } from '../store/useStore';
 import { plural } from '../textFormat';
 import { colors } from '../theme';
 import { NICKNAME_MAX } from '../trade/protocol';
-import { SheetKeyboardView } from './SheetKeyboardView';
+import { Modal } from './Modal';
 import { Button, Input, SheetHeader, styles } from './ui';
 
 /**
@@ -24,11 +25,12 @@ export function TradeSetup({ mode, onContinue, onClose }: { mode: 'start' | 'joi
 
   return (
     <Modal visible={!!mode} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SheetKeyboardView style={styles.screen} contentStyle={{ flex: 1 }}>
+      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
         <View style={{ padding: 16, paddingBottom: 8 }}>
           <SheetHeader title={title} onClose={onClose} />
         </View>
-        <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 0, gap: 10 }} keyboardShouldPersistTaps="handled">
+        {/* The button sits right after the binders, and iOS keeps the whole form clear of the keyboard. */}
+        <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 0, gap: 10 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets>
           {mode !== 'binders' ? (
             <>
               <Text style={styles.h2}>Your Nickname</Text>
@@ -51,11 +53,11 @@ export function TradeSetup({ mode, onContinue, onClose }: { mode: 'start' | 'joi
               );
             })}
           </View>
+          <View style={{ marginTop: 8 }}>
+            <Button title={mode === 'start' ? 'Start Trade' : mode === 'join' ? 'Next: Scan Or Type The Code' : 'Done'} onPress={onContinue} />
+          </View>
         </ScrollView>
-        <View style={{ padding: 16, paddingTop: 8 }}>
-          <Button title={mode === 'start' ? 'Start Trade' : mode === 'join' ? 'Next: Scan Or Type The Code' : 'Done'} onPress={onContinue} />
-        </View>
-      </SheetKeyboardView>
+      </SafeAreaView>
     </Modal>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, Text, View } from 'react-native';
 import { colors } from '../theme';
+import { Modal } from './Modal';
 import { Button, Input, styles } from './ui';
 
 /** A small centered dialog asking for a name (works on iOS and Android). */

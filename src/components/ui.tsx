@@ -5,6 +5,7 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { useNavigation } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, DimensionValue, FlatList, FlatListProps, ListRenderItem, Platform, Pressable, StyleSheet, Switch, Text, TextInput, TextInputProps, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { COLOR_SWATCH } from '../deck/catalog';
@@ -365,6 +366,35 @@ export function useCardColumns(width?: number): number {
   return chosen ? Math.min(chosen, fitting(w, GRID_MIN_WIDTH)) : fitting(w, GRID_AUTO_WIDTH);
 }
 
+/**
+ * Whether a screen's list may take iOS's scroll-to-top (pass as scrollsToTop). iOS fires one while
+ * you go back to the list from a card's page, which threw you back to the top; it's off from
+ * leaving the screen until just after you're back, so tapping the status bar still works otherwise.
+ */
+export function useScrollsToTop() {
+  const navigation = useNavigation();
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const subs = [
+      navigation.addListener('blur', () => {
+        clearTimeout(timer);
+        setOn(false);
+      }),
+      // After the slide back in has finished (and iOS's stray scroll-to-top has come and gone).
+      navigation.addListener('focus', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => setOn(true), 1500);
+      }),
+    ];
+    return () => {
+      clearTimeout(timer);
+      subs.forEach((unsubscribe) => unsubscribe());
+    };
+  }, [navigation]);
+  return on;
+}
+
 /** Stands for the bar among BarList's rows. */
 const BAR = Symbol('bar');
 
@@ -394,8 +424,10 @@ export function BarList<T>({
 }) {
   // The bar is the first row, made sticky (row 0 is the header when there is one).
   const rows: (T | typeof BAR)[] = [BAR, ...data];
+  const scrollsToTop = useScrollsToTop();
   return (
     <FlatList<T | typeof BAR>
+      scrollsToTop={scrollsToTop}
       {...(rest as Omit<FlatListProps<T | typeof BAR>, 'data' | 'renderItem'>)}
       data={rows}
       keyExtractor={(item) => (item === BAR ? 'bar' : keyExtractor(item as T))}

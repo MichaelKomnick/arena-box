@@ -4,13 +4,14 @@
  * the rest, whose names need room. Opened by the Stats button on a deck's page.
  */
 import React from 'react';
-import { Modal, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Bar, deckStats } from '../deck/stats';
 import { useStore } from '../store/useStore';
 import { plural } from '../textFormat';
 import { colors } from '../theme';
 import type { Deck } from '../types';
+import { Modal } from './Modal';
 import { SheetHeader, styles } from './ui';
 
 /** Tallest bar's height. */

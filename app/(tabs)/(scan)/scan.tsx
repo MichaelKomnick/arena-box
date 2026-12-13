@@ -7,13 +7,14 @@
  * asking (which card, which printing, normal or foil); the loop pauses while it's on screen.
  */
 import { Ionicons } from '@expo/vector-icons';
+import { Modal } from '../../../src/components/Modal';
 import { nav } from '../../../src/nav';
 import TextRecognition from '@react-native-ml-kit/text-recognition';
 import { useIsFocused } from '@react-navigation/native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as FileSystem from 'expo-file-system';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { catalogComplete } from '../../../src/catalog/sync';
 import { BinderPicker } from '../../../src/components/BinderPicker';

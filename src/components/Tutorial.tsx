@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
 import { cloudAvailable } from '../cloud/icloud';
 import { AppMenuHost, sheetBottom } from './AppMenu';
+import { Modal } from './Modal';
 import { CloudSwitch } from './SettingsExtras';
 import { Button, styles } from './ui';
 

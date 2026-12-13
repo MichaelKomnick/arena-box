@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { FlatList, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLOR_SWATCH, seriesList } from '../deck/catalog';
 import { useStore } from '../store/useStore';
 import { colors, themed } from '../theme';
+import { Modal } from './Modal';
 import { searchSets, SetRow } from './SetRow';
-import { SheetKeyboardView } from './SheetKeyboardView';
 import { Button, Input, SheetHeader, styles as ui } from './ui';
 
 /** What the form is filled in with. */
@@ -76,13 +77,22 @@ export function DeckSetup({
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SheetKeyboardView style={[ui.screen, { padding: 16, gap: 12 }]} contentStyle={{ flex: 1, gap: 12 }}>
-        <SheetHeader title={mode === 'create' ? 'New Deck' : 'Set And Colors'} onClose={onClose} />
+      <SafeAreaView style={[ui.screen, { paddingTop: 16, gap: 12 }]} edges={['top', 'bottom']}>
+        <View style={{ paddingHorizontal: 16 }}>
+          <SheetHeader title={mode === 'create' ? 'New Deck' : 'Set And Colors'} onClose={onClose} />
+        </View>
 
         {chosen ? (
-          // Scrolls when it doesn't fit (a small phone, larger text, a set with many colors), so the
-          // button below always stays on screen.
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+          // One scrolling form with the button right under the colors. It scrolls when it doesn't
+          // fit (a small phone, an iPad held sideways, larger text), and iOS keeps it clear of the
+          // keyboard wherever the sheet sits on screen.
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ padding: 16, paddingTop: 0, gap: 12 }}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            automaticallyAdjustKeyboardInsets
+          >
             {mode === 'create' ? nameInput : null}
             <Text style={s.label}>Set</Text>
             <Pressable onPress={() => setSeries(undefined)} style={s.chosen} accessibilityHint="Choose a different set">
@@ -110,9 +120,15 @@ export function DeckSetup({
                 );
               })}
             </View>
+            <View style={{ marginTop: 12, gap: 8 }}>
+              <Button title={mode === 'create' ? 'Create Deck' : 'Save'} onPress={submit} disabled={!ready} />
+              {/* Always takes its line, so nothing shifts once a color is picked. */}
+              <Text style={[ui.muted, { textAlign: 'center' }]}>{ready ? ' ' : 'Pick at least one color.'}</Text>
+            </View>
           </ScrollView>
         ) : (
-          <View style={{ flex: 1, gap: 12 }}>
+          // Step one: pick a set. The button shows up with the colors once a set is chosen.
+          <View style={{ flex: 1, gap: 12, paddingHorizontal: 16 }}>
             {mode === 'create' ? nameInput : null}
             <Text style={s.label}>Set</Text>
             <Input clearable value={filter} onChangeText={setFilter} placeholder="Search sets (e.g. Re:Zero, CGH)" autoCorrect={false} />
@@ -120,20 +136,14 @@ export function DeckSetup({
               data={shown}
               keyExtractor={(x) => x.code}
               keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              automaticallyAdjustKeyboardInsets
               renderItem={({ item }) => <SetRow set={item} onPress={() => chooseSeries(item.code)} />}
               ListEmptyComponent={<Text style={ui.empty}>No sets found. Card data may still be downloading.</Text>}
             />
           </View>
         )}
-
-        <Button
-          title={mode === 'create' ? 'Create Deck' : 'Save'}
-          onPress={submit}
-          disabled={!ready}
-        />
-        {/* Always takes its line, so the button doesn't jump down once the form is ready. */}
-        <Text style={[ui.muted, { textAlign: 'center' }]}>{!series ? 'Pick a set.' : picked.length ? ' ' : 'Pick at least one color.'}</Text>
-      </SheetKeyboardView>
+      </SafeAreaView>
     </Modal>
   );
 }

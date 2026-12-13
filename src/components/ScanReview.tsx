@@ -3,7 +3,7 @@
  * holds scans until they're added to a binder.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { baseName, shortNumber } from '../scan/parse';
 import { hasFoilPrinting, printingLabel, variantScore } from '../scan/printings';
@@ -12,6 +12,7 @@ import { plural } from '../textFormat';
 import { colors, copiesValue, formatPrice, marketValueText, themed } from '../theme';
 import type { Card, Doubt, QueueItem } from '../types';
 import { BinderPicker } from './BinderPicker';
+import { Modal } from './Modal';
 import { Button, CardImage, CardRow, CardRowGroup, cardRows, CopyStepper, LayoutToggle, SheetHeader, Stepper, styles as ui, useCardColumns } from './ui';
 import { AppMenuHost, showMenu } from './AppMenu';
 

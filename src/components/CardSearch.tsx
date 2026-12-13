@@ -8,7 +8,7 @@ import { hasWords, searchWords } from '../textFormat';
 import { colors } from '../theme';
 import type { Card } from '../types';
 import { ListControls, usePrintingRows } from './ListFilter';
-import { CardRow, CardRowGroup, cardRows, Input, styles, useCardColumns } from './ui';
+import { CardRow, CardRowGroup, cardRows, Input, styles, useCardColumns, useScrollsToTop } from './ui';
 
 /** Letters needed before a search shows results. */
 const MIN_LETTERS = 2;
@@ -30,6 +30,7 @@ export function CardSearch({
   const syncStatus = useStore((s) => s.syncStatus);
   useStore((s) => s.catalogSourceAt); // re-render when the catalog finishes downloading
   const [q, setQ] = useState('');
+  const scrollsToTop = useScrollsToTop();
   const columns = useCardColumns();
   const query = useDeferredValue(q); // keep typing smooth while thousands of cards are filtered
   const typed = query.trim().length >= MIN_LETTERS;
@@ -64,6 +65,7 @@ export function CardSearch({
         {results.length ? <Text style={styles.muted}>{results.length.toLocaleString()} {results.length === 1 ? 'match' : 'matches'}</Text> : null}
       </View>
       <FlatList
+        scrollsToTop={scrollsToTop}
         data={cardRows(results, columns)}
         keyExtractor={(row) => row.map((c) => c.id).join('|')}
         renderItem={({ item: row }) => (

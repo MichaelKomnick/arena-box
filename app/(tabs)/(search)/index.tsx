@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { FlatList, Text, View } from 'react-native';
 import { CardSearch } from '../../../src/components/CardSearch';
 import { searchSets, SetRow } from '../../../src/components/SetRow';
-import { Input, Segmented, styles } from '../../../src/components/ui';
+import { Input, Segmented, styles, useScrollsToTop } from '../../../src/components/ui';
 import { seriesList } from '../../../src/deck/catalog';
 import { useStore } from '../../../src/store/useStore';
 import { openCard } from '../../../src/cardSequence';
@@ -35,9 +35,11 @@ function SetList() {
   const all = useMemo(() => seriesList(cardCache), [cardCache]);
   const [q, setQ] = useState('');
   const shown = useMemo(() => searchSets(all, q), [all, q]);
+  const scrollsToTop = useScrollsToTop();
 
   return (
     <FlatList
+      scrollsToTop={scrollsToTop}
       data={shown}
       keyExtractor={(s) => s.code}
       keyboardShouldPersistTaps="handled"

@@ -51,7 +51,7 @@ export default function CardScreen() {
  * on an alt art, that printing is selected, as if you'd opened the regular one and tapped it.
  */
 function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const { cardCache, collection, binders, setBinderQty, moveCards, addToCollection, decks, lists, folders, addToList, createDeck, createList } = useStore();
   const [selectedId, setSelectedId] = useState(id);
   // Every printing of this card: same number and name, regular first.
@@ -94,7 +94,7 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: 16, paddingBottom: 48 }}>
       <View style={{ alignItems: 'center' }}>
-        <CardImage card={card} width={Math.min(width - 64, 340)} large />
+        <CardImage card={card} width={Math.min(width - 64, height * 0.45, 340)} large />
       </View>
       <Text style={[styles.h1, { marginTop: 16 }]}>{card.name}</Text>
       <Text style={styles.muted}>
