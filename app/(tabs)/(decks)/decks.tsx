@@ -50,8 +50,12 @@ export default function DecksScreen() {
                   {(item.series && seriesList(cardCache).find((x) => x.code === item.series)?.name) || r.series.join(', ') || 'No set yet'} · {r.total}/{DECK_SIZE}
                 </Text>
               </View>
-              {/* Only says when a deck is incomplete (the app can't know about banned cards, so it never calls a deck legal). */}
-              {r.total !== DECK_SIZE ? <Text style={{ color: colors.warn, fontWeight: '700' }}>Incomplete</Text> : null}
+              {/* Only says when a deck is short or over (the app can't know about banned cards, so it never calls a deck legal). */}
+              {r.total > DECK_SIZE ? (
+                <Text style={{ color: colors.bad, fontWeight: '700', flexShrink: 1, textAlign: 'right' }}>Too many cards! Max of {DECK_SIZE}.</Text>
+              ) : r.total < DECK_SIZE ? (
+                <Text style={{ color: colors.warn, fontWeight: '700' }}>Incomplete</Text>
+              ) : null}
             </>
           );
         }}

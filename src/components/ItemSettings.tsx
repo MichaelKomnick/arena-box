@@ -8,7 +8,9 @@
  */
 import { nav } from '../nav';
 import React, { useState } from 'react';
-import { deckSummary, defaultPull, deckSlots, PullChoice, returnPlan, slotStatus } from '../deck/copies';
+import { addCardToDeck } from '../deck/addCard';
+import { deckSummary, defaultPull, deckSlots, movableToOtherPrintings, PullChoice, returnPlan, slotStatus } from '../deck/copies';
+import { listName, printingName } from '../scan/printings';
 import { exportMenu, sharedItem } from '../share/transfer';
 import { sumCounts } from '../store/collection';
 import { DEFAULT_BINDER_ID, useStore } from '../store/useStore';
@@ -131,7 +133,15 @@ export interface DeckSettings extends ItemSettings<Deck> {
   /** Pull these cards with any printing: what needs a choice goes to the pull sheet. One history entry. */
   pullWithChoice: (deck: Deck, slotIds: string[]) => void;
   /** Take copies out of a deck (slotId null: all): to their binders, another binder, or out of the collection. */
-  returnCopies: (deck: Deck, slotId: string | null, n: number | null, title: string, message: string, onDone?: () => void) => void;
+  returnCopies: (deck: Deck, slotId: string | null, n: number | null, title: string, message: string, onDone?: () => void, first?: MenuButton[]) => void;
+  /**
+   * Change how many of a card a deck wants (addCardToDeck). When that leaves more copies in the
+   * deck than it now wants, asks where the extra copies go: their binders, another binder, out of
+   * the collection, or (when another printing of the card in the deck needs copies) standing in for it.
+   */
+  changeCount: (deckId: string, cardId: string, delta: number) => void;
+  /** Ask about a slot's extra copies (more in the deck than it wants), as changeCount does. */
+  askAboutExtra: (deckId: string, slotId: string) => void;
   /** Open Change Set And Colors for a deck. */
   editSet: (deck: Deck) => void;
 }
@@ -171,10 +181,11 @@ export function useDeckSettings({ onDeleted }: Options = {}): DeckSettings {
     else if (auto.length) pullChoices(deck.id, auto);
   }
 
-  function returnCopies(deck: Deck, slotId: string | null, n: number | null, title: string, message: string, onDone?: () => void) {
+  function returnCopies(deck: Deck, slotId: string | null, n: number | null, title: string, message: string, onDone?: () => void, first: MenuButton[] = []) {
     const { returnFromDeck } = st();
     const where = homes(deck, slotId, n);
     showMenu(title, where ? `${message}\n\nTo their binders: ${where}` : message, [
+      ...first,
       { text: 'Return To Their Binders', onPress: () => (returnFromDeck(deck.id, slotId, n), onDone?.()) },
       { text: 'Choose Another Binder', onPress: () => setPicker({ title: 'Return to…', onPick: (b) => (returnFromDeck(deck.id, slotId, n, { binderId: b }), onDone?.()) }) },
       {
@@ -188,6 +199,29 @@ export function useDeckSettings({ onDeleted }: Options = {}): DeckSettings {
       },
       { text: onDone ? 'Cancel' : 'Keep In Deck', style: 'cancel' },
     ]);
+  }
+
+  function askAboutExtra(deckId: string, slotId: string) {
+    const { decks, cardCache, collection, useAsStandIns } = st();
+    const deck = decks.find((d) => d.id === deckId);
+    const s = deck && slotStatus(deck, slotId, cardCache, collection);
+    if (!deck || !s || s.inDeck <= s.needed) return;
+    const extra = s.inDeck - s.needed;
+    const name = listName(s.slot.name);
+    // Another printing of the card in the deck still needs copies: these can stand in for it.
+    const standIn = movableToOtherPrintings(deck, cardCache, slotId);
+    const first: MenuButton[] = standIn.moved
+      ? [{ text: `Keep As Stand-In For ${standIn.to.map((id) => printingName(cardCache[id])).join(' And ')}`, onPress: () => useAsStandIns(deckId, slotId) }]
+      : [];
+    const message = s.needed
+      ? `The deck now needs ${s.needed} ${printingName(s.slot)} but has ${s.inDeck} in it.`
+      : `${plural(extra, `copy of ${printingName(s.slot)}`, `copies of ${printingName(s.slot)}`)} ${extra === 1 ? 'is' : 'are'} still in the deck.`;
+    returnCopies(deck, slotId, extra, `Return ${extra} ${name} to your collection?`, message, undefined, first);
+  }
+
+  function changeCount(deckId: string, cardId: string, delta: number) {
+    addCardToDeck(deckId, cardId, delta); // refuses, and says why, past the deck's limits
+    if (delta < 0) askAboutExtra(deckId, cardId);
   }
 
   function confirmDelete(deck: Deck) {
@@ -278,5 +312,5 @@ export function useDeckSettings({ onDeleted }: Options = {}): DeckSettings {
     </>
   );
 
-  return { open, element, pullWithChoice, returnCopies, editSet: setEditing };
+  return { open, element, pullWithChoice, returnCopies, changeCount, askAboutExtra, editSet: setEditing };
 }

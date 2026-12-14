@@ -11,13 +11,13 @@ import { openCard } from '../../../../src/cardSequence';
 import { showMenu } from '../../../../src/components/AppMenu';
 import { useDeckSettings } from '../../../../src/components/ItemSettings';
 import { ListControls, useFilteredRows } from '../../../../src/components/ListFilter';
+import { ChangePrintingSheet } from '../../../../src/components/ChangePrintingSheet';
 import { DeckStats } from '../../../../src/components/DeckStats';
 import { MarkOwnedSheet } from '../../../../src/components/MarkOwnedSheet';
 import { TriggerChips } from '../../../../src/components/TriggerCounter';
 import { BarList, Button, CardRow, CardRowGroup, cardRows, ColorDots, HistoryButton, Input, SettingsButton, Stepper, styles, useCardColumns } from '../../../../src/components/ui';
-import { addCardToDeck } from '../../../../src/deck/addCard';
 import { isActionPoint, seriesList } from '../../../../src/deck/catalog';
-import { DeckSummary, deckSlots, deckSummary, slotStatus } from '../../../../src/deck/copies';
+import { DeckSummary, deckSlots, deckSummary, leftoverSlots, PrintingChoice, slotStatus, switchPlan } from '../../../../src/deck/copies';
 import { ACTION_POINTS_PER_DECK, DECK_SIZE } from '../../../../src/deck/rules';
 import { analyzeDeck } from '../../../../src/deck/validate';
 import { exportMenu, sharedItem } from '../../../../src/share/transfer';
@@ -42,6 +42,13 @@ const toRows = (counts: Record<string, number> | undefined, cardCache: Record<st
     .filter((r) => r.card)
     .sort((a, b) => compareCards(a.card, b.card));
 
+/** A deck's counts plus its leftover slots (count 0) of the same kind: Action Points or cards. */
+const withLeftovers = (counts: Record<string, number> | undefined, leftovers: string[], cardCache: Record<string, Card>, ap: boolean) => {
+  const out = { ...counts };
+  for (const id of leftovers) if (cardCache[id] && isActionPoint(cardCache[id]) === ap) out[id] = 0;
+  return out;
+};
+
 /** One deck's screen (see the top of the file). */
 export default function DeckDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -49,6 +56,8 @@ export default function DeckDetail() {
   const { pullToDeck, markOwnedInDeck, swapInExact } = useStore();
   /** The deck card whose Mark As Owned sheet is open. */
   const [marking, setMarking] = useState<string | null>(null);
+  /** The card whose Change Printing sheet is open. */
+  const [changing, setChanging] = useState<string | null>(null);
   /** The Deck Stats sheet is open. */
   const [showStats, setShowStats] = useState(false);
   const deck = decks.find((d) => d.id === id);
@@ -58,8 +67,10 @@ export default function DeckDetail() {
   const seriesName = deck?.series ? seriesList(cardCache).find((x) => x.code === deck.series)?.name ?? deck.series : undefined;
 
   const report = useMemo(() => (deck ? analyzeDeck(deck, cardCache) : null), [deck, cardCache]);
-  const allRows = useMemo(() => toRows(deck?.cards, cardCache), [deck?.cards, cardCache]);
-  const apRows = useMemo(() => toRows(deck?.actionPoints, cardCache), [deck?.actionPoints, cardCache]);
+  // Printings removed from the deck whose copies were kept in it show too (count 0), so they can be returned.
+  const leftovers = useMemo(() => (deck ? leftoverSlots(deck) : []), [deck]);
+  const allRows = useMemo(() => toRows(withLeftovers(deck?.cards, leftovers, cardCache, false), cardCache), [deck?.cards, leftovers, cardCache]);
+  const apRows = useMemo(() => toRows(withLeftovers(deck?.actionPoints, leftovers, cardCache, true), cardCache), [deck?.actionPoints, leftovers, cardCache]);
   const apTotal = sumCounts(deck?.actionPoints);
 
   // The deck's cards with its remembered filters and sort (name order by default).
@@ -83,6 +94,37 @@ export default function DeckDetail() {
     showMenu('Pulling', 'Any Printing: other printings stand in until you get the deck\'s own. Exact Printings Only: only the printing in the deck.', [
       { text: `Any Printing${pullMode === 'any' ? ' ✓' : ''}`, onPress: () => set('any') },
       { text: `Exact Printings Only${pullMode === 'exact' ? ' ✓' : ''}`, onPress: () => set('exact') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }
+
+  /**
+   * Switch Printings: every card to its cheapest, regular or most expensive printing, after a
+   * confirmation that says how many copies change and, by price, which cards have printings
+   * without a price (the pick is among the priced ones; none priced: the regular printing).
+   */
+  function switchPrintings() {
+    const confirm = (choice: PrintingChoice, label: string) => {
+      const plan = switchPlan(deck!, cardCache, choice);
+      const names = plan.noPrice.map((c) => listName(c.name));
+      const which = choice === 'expensive' ? 'most expensive' : 'cheapest';
+      const warning = names.length
+        ? `\n\n⚠ ${andList(names)} ${names.length === 1 ? 'has' : 'have'} printings with missing price data. The ${which} printing with known pricing was selected. If no prices were available, the regular printing was selected.`
+        : '';
+      if (!plan.moved) return showMenu(`Already ${label}`, `Every card in "${deck!.name}" already uses ${label.toLowerCase()}.${warning}`);
+      showMenu(
+        `Switch To ${label}?`,
+        `${plural(plan.moved, 'card')} in "${deck!.name}" change printing. Copies already in the deck stay in it: as the printing asked for when they match, or as stand-ins. You can undo this from History.${warning}`,
+        [
+          { text: `Switch To ${label}`, onPress: () => useStore.getState().switchPrintings(deck!.id, choice) },
+          { text: 'Cancel', style: 'cancel' },
+        ]
+      );
+    };
+    showMenu('Switch Printings', 'Change every card in the deck, and its Action Points, to one printing. Prices are TCGplayer Market Prices.', [
+      { text: 'Cheapest Printings', onPress: () => confirm('cheapest', 'Cheapest Printings') },
+      { text: 'Regular Printings', onPress: () => confirm('regular', 'Regular Printings') },
+      { text: 'Most Expensive Printings', onPress: () => confirm('expensive', 'Most Expensive Printings') },
       { text: 'Cancel', style: 'cancel' },
     ]);
   }
@@ -120,10 +162,14 @@ export default function DeckDetail() {
     const st = slotStatus(deck!, card.id, cardCache, collection);
     const name = listName(card.name);
     const complete = !!st && st.inDeck >= st.needed && !st.standIns;
+    // More copies in the deck than it wants (its count went down, or the printing was removed).
+    const extra = st ? Math.max(0, st.inDeck - st.needed) : 0;
     const status = st
-      ? complete
-        ? `✓ ${st.needed} of ${st.needed} in deck`
-        : `${Math.min(st.inDeck, st.needed)} of ${st.needed} in deck${st.standIns ? ` (${plural(st.standIns, 'stand-in')})` : ''}`
+      ? !st.needed
+        ? `Removed from the deck, but ${plural(extra, 'copy is', 'copies are')} still in it`
+        : complete && !extra
+          ? `✓ ${st.needed} of ${st.needed} in deck`
+          : `${Math.min(st.inDeck, st.needed)} of ${st.needed} in deck${st.standIns ? ` (${plural(st.standIns, 'stand-in')})` : ''}${extra ? ` · ${extra} extra` : ''}`
       : '';
     const owned = st?.printings.filter((p) => p.inBinders + p.inDecks > 0) ?? [];
     const canPull = st ? Math.min(st.needed - st.inDeck, st.availableExact + st.availableOther) : 0;
@@ -131,9 +177,8 @@ export default function DeckDetail() {
       <Stepper
         value={needed}
         onChange={(v) => {
-          addCardToDeck(deck!.id, card.id, v - needed); // refuses, and says why, past the deck's limits
-          // Fewer needed than are in the deck: offer to put the extra copies back.
-          if (st && v < st.inDeck) settings.returnCopies(deck!, card.id, st.inDeck - v, `Return ${st.inDeck - v} ${name} to your collection?`, `The deck now needs ${v} but has ${st.inDeck} in it.`);
+          // Refuses, and says why, past the deck's limits; fewer than are in the deck asks where the extra copies go.
+          settings.changeCount(deck!.id, card.id, v - needed);
         }}
       />
     );
@@ -144,13 +189,15 @@ export default function DeckDetail() {
         detail={
           st ? (
             <View style={{ gap: 2, marginTop: 2 }}>
-              <Text style={[styles.muted, { color: complete ? colors.good : st.inDeck ? colors.warn : colors.muted, fontWeight: '600' }]}>{status}</Text>
+              <Text style={[styles.muted, { color: extra ? colors.warn : complete ? colors.good : st.inDeck ? colors.warn : colors.muted, fontWeight: '600' }]}>{status}</Text>
               <Text style={styles.muted}>Own: {owned.length ? owned.map((p) => `${printingName(p.card)} ×${p.inBinders + p.inDecks}`).join(' · ') : 'none'}</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4, marginTop: 2 }}>
                 {canPull > 0 ? <Action label={`Pull ${canPull}`} onPress={() => pull(card.id)} /> : null}
                 {st.standIns && st.availableExact ? <Action label={`Swap In 1 ${printingName(st.slot)}`} onPress={() => swapInExact(deck!.id, card.id)} /> : null}
                 {st.inDeck < st.needed ? <Action label="Mark As Owned" onPress={() => setMarking(card.id)} /> : null}
-                {st.inDeck > 0 ? <Action label="Return To Collection" onPress={() => settings.returnCopies(deck!, card.id, st.inDeck, `Return ${name} to your collection?`, `${st.inDeck} in this deck.`)} /> : null}
+                {st.needed > 0 && st.printings.length > 1 ? <Action label="Change Printing" onPress={() => setChanging(card.id)} /> : null}
+                {extra > 0 ? <Action label={`Return ${extra} Extra`} onPress={() => settings.askAboutExtra(deck!.id, card.id)} /> : null}
+                {st.inDeck > 0 && st.needed > 0 ? <Action label="Return To Collection" onPress={() => settings.returnCopies(deck!, card.id, st.inDeck, `Return ${name} to your collection?`, `${st.inDeck} in this deck.`)} /> : null}
               </View>
             </View>
           ) : null
@@ -203,7 +250,7 @@ export default function DeckDetail() {
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
             </Pressable>
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              <StatTile label="Cards" value={`${report.total}/${DECK_SIZE}`} color={report.total === DECK_SIZE ? colors.good : colors.text} />
+              <StatTile label="Cards" value={`${report.total}/${DECK_SIZE}`} color={report.total === DECK_SIZE ? colors.good : report.total > DECK_SIZE ? colors.bad : colors.text} />
               <StatTile label="Market Value" value={formatPrice(report.value)} />
             </View>
             <TriggerChips cards={deck.cards} />
@@ -247,6 +294,7 @@ export default function DeckDetail() {
               <Button title="Stats" kind="ghost" onPress={() => setShowStats(true)} style={{ flexGrow: 1, flexShrink: 0 }} />
               <Button title="Share" kind="ghost" onPress={() => exportMenu(sharedItem('deck', deck))} style={{ flexGrow: 1, flexShrink: 0 }} />
             </View>
+            {report.total + apTotal > 0 ? <Button title="Switch Printings" kind="ghost" onPress={switchPrintings} /> : null}
           </View>
         }
         bar={
@@ -290,6 +338,7 @@ export default function DeckDetail() {
           </View>
         }
       />
+      <ChangePrintingSheet deck={deck} cardId={changing} onClose={() => setChanging(null)} />
       <MarkOwnedSheet
         status={marking ? slotStatus(deck, marking, cardCache, collection) : null}
         onChooseOther={
@@ -311,6 +360,9 @@ export default function DeckDetail() {
     </View>
   );
 }
+
+/** "A", "A and B", "A, B, and C". */
+const andList = (items: string[]) => (items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`);
 
 /** "38 of 50 in deck · 2 stand-ins" */
 const inDeckText = (sum: DeckSummary) => `${sum.inDeck} of ${sum.needed} in deck${sum.standIns ? ` · ${plural(sum.standIns, 'stand-in')}` : ''}`;

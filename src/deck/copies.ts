@@ -9,7 +9,7 @@
  */
 import { copies } from '../store/collection';
 import type { Card, CollectionEntry, Deck } from '../types';
-import { isActionPoint, printingsOf } from './catalog';
+import { deckMisfit, isActionPoint, printingsOf } from './catalog';
 
 /** A deck as a place in the collection (the key in an entry's binders), and back. */
 export const deckLocation = (deckId: string) => `deck:${deckId}`;
@@ -226,4 +226,145 @@ export function returnPlan(deck: Deck, slotId: string | null, n: number | null, 
     want -= k;
   }
   return out;
+}
+
+/**
+ * A slot's extra copies (more than it needs: its count went down, or its printing left the deck)
+ * moved to other printings of the same card in the deck that still need copies, preferring the
+ * slot of the copy's own printing, stand-ins first. Returns the new deck.pulled, how many copies
+ * would move, and where to (printing ids). Nothing to move: moved 0 and the deck's own pulled.
+ */
+export function movableToOtherPrintings(deck: Deck, cardCache: Record<string, Card>, slotId: string): { pulled: Deck['pulled']; moved: number; to: string[] } {
+  const entries = pulledEntries(deck);
+  const inSlot = new Map<string, number>();
+  for (const e of entries) inSlot.set(e.slot, (inSlot.get(e.slot) ?? 0) + e.n);
+  const room = (slot: string) => deckCount(deck, slot) - (inSlot.get(slot) ?? 0);
+
+  let pulled: Record<string, number> | undefined;
+  let moved = 0;
+  const to = new Set<string>();
+  let extra = -room(slotId);
+  for (const e of returnOrder(deck, slotId)) {
+    if (extra <= 0) break;
+    const targets = printingsOf(cardCache, e.cardId)
+      .map((c) => c.id)
+      .filter((id) => id !== slotId && room(id) > 0)
+      .sort((a, b) => Number(b === e.cardId) - Number(a === e.cardId));
+    let left = Math.min(extra, e.n);
+    for (const target of targets) {
+      if (left <= 0) break;
+      const k = Math.min(left, room(target));
+      pulled ??= { ...deck.pulled };
+      const from = pulledKey(e.slot, e.cardId, e.from);
+      const dest = pulledKey(target, e.cardId, e.from);
+      pulled[from] -= k;
+      if (pulled[from] <= 0) delete pulled[from];
+      pulled[dest] = (pulled[dest] ?? 0) + k;
+      inSlot.set(slotId, (inSlot.get(slotId) ?? 0) - k);
+      inSlot.set(target, (inSlot.get(target) ?? 0) + k);
+      to.add(target);
+      left -= k;
+      extra -= k;
+      moved += k;
+    }
+  }
+  return { pulled: pulled ?? deck.pulled, moved, to: [...to] };
+}
+
+/**
+ * Slots holding copies that the deck no longer asks for (count 0: the printing was removed but
+ * its copies were kept in the deck), cards and Action Points.
+ */
+export function leftoverSlots(deck: Deck): string[] {
+  const slots = new Set(pulledEntries(deck).map((p) => p.slot));
+  return [...slots].filter((id) => deckCount(deck, id) === 0);
+}
+
+/** A card's printings in a deck's slots: every printing of it, regular first (just itself when unknown). */
+const groupIds = (cardCache: Record<string, Card>, cardId: string) => {
+  const ids = printingsOf(cardCache, cardId).map((c) => c.id);
+  return ids.length ? ids : [cardId];
+};
+
+/**
+ * deck.pulled with a card's copies re-sorted over its printings, after the printings the deck
+ * asks for changed: each copy fills its own printing's slot while that has room, the rest stand
+ * in for the card's other printings, and any left over stay as extra copies of their own printing
+ * (the deck page offers to return them). cardId: any printing of the card.
+ */
+export function resortCopies(deck: Deck, cardCache: Record<string, Card>, cardId: string): Deck['pulled'] {
+  const ids = groupIds(cardCache, cardId);
+  const inGroup = new Set(ids);
+  const mine = pulledEntries(deck).filter((p) => inGroup.has(p.slot));
+  if (!mine.length) return deck.pulled;
+  const pulled = { ...deck.pulled };
+  for (const p of mine) delete pulled[pulledKey(p.slot, p.cardId, p.from)];
+  const room = new Map(ids.map((id) => [id, deckCount(deck, id)]));
+  const put = (slot: string, p: PulledCopies, k: number) => {
+    const key = pulledKey(slot, p.cardId, p.from);
+    pulled[key] = (pulled[key] ?? 0) + k;
+    room.set(slot, (room.get(slot) ?? 0) - k);
+  };
+  const left = mine.map((p) => ({ ...p }));
+  // Own printing first, then stand-ins (in printing order), then extra copies under their own printing.
+  for (const p of left) {
+    const k = Math.min(p.n, Math.max(0, room.get(p.cardId) ?? 0));
+    if (k) (put(p.cardId, p, k), (p.n -= k));
+  }
+  for (const p of left) {
+    for (const slot of ids) {
+      if (!p.n) break;
+      const k = Math.min(p.n, Math.max(0, room.get(slot) ?? 0));
+      if (k) (put(slot, p, k), (p.n -= k));
+    }
+  }
+  for (const p of left) if (p.n) put(inGroup.has(p.cardId) ? p.cardId : p.slot, p, p.n);
+  return pulled;
+}
+
+/** Which printing a deck-wide switch picks: cheapest, regular, or most expensive. */
+export type PrintingChoice = 'cheapest' | 'regular' | 'expensive';
+
+/** One card's new printing counts, from a deck-wide switch. */
+export interface PrintingChange {
+  /** Every printing of the card (old ones go to 0). */
+  counts: Record<string, number>;
+  ap: boolean;
+}
+
+/**
+ * What switching a deck to its cheapest, regular or most expensive printings would do: each card
+ * (all its printings together) becomes that many of one printing. By price, the pick is among the
+ * printings with a TCGplayer price; with none priced, the regular printing. Cards where some
+ * printing has no price are listed in noPrice (by their regular printing). moved: copies whose
+ * printing changes.
+ */
+export function switchPlan(deck: Deck, cardCache: Record<string, Card>, choice: PrintingChoice): { changes: PrintingChange[]; moved: number; noPrice: Card[] } {
+  const changes: PrintingChange[] = [];
+  const noPrice: Card[] = [];
+  let moved = 0;
+  const seen = new Set<string>();
+  for (const [counts, ap] of [[deck.cards, false], [deck.actionPoints ?? {}, true]] as const) {
+    for (const id of Object.keys(counts)) {
+      if (seen.has(id) || !cardCache[id]) continue;
+      const ids = groupIds(cardCache, id);
+      ids.forEach((x) => seen.add(x));
+      const total = ids.reduce((a, x) => a + (counts[x] ?? 0), 0);
+      // Printings that fit the deck (an alternate printing filed under another set doesn't).
+      const options = ids.map((x) => cardCache[x]).filter((c) => c && (ap || !deckMisfit(c, deck, cardCache)));
+      if (!total || !options.length) continue;
+      let pick = options[0];
+      if (choice !== 'regular') {
+        const priced = options.filter((c) => c.marketPrice != null);
+        if (priced.length < options.length && options.length > 1) noPrice.push(options[0]);
+        const sign = choice === 'cheapest' ? 1 : -1;
+        // Ties keep printing order (regular first).
+        if (priced.length) pick = [...priced].sort((a, b) => sign * (a.marketPrice! - b.marketPrice!))[0];
+      }
+      if ((counts[pick.id] ?? 0) === total) continue;
+      moved += total - (counts[pick.id] ?? 0);
+      changes.push({ counts: Object.fromEntries(ids.map((x) => [x, x === pick.id ? total : 0])), ap });
+    }
+  }
+  return { changes, moved, noPrice };
 }

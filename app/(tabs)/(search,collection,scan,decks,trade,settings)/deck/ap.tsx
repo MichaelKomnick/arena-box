@@ -1,10 +1,10 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useDeckSettings } from '../../../../src/components/ItemSettings';
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { openCard } from '../../../../src/cardSequence';
 import { Hideable, ListControls, usePrintingRows } from '../../../../src/components/ListFilter';
 import { BarList, Button, CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCardColumns } from '../../../../src/components/ui';
-import { addCardToDeck } from '../../../../src/deck/addCard';
 import { actionPointCards, seriesCode, seriesList } from '../../../../src/deck/catalog';
 import { deckCount, slotStatus, stillNeeded } from '../../../../src/deck/copies';
 import { ACTION_POINTS_PER_DECK } from '../../../../src/deck/rules';
@@ -40,6 +40,8 @@ export default function AddActionPoints() {
   const [q, setQ] = useState('');
   const query = useDeferredValue(q);
   const columns = useCardColumns();
+  /** Lowering a count asks where the extra copies go (see changeCount). */
+  const settings = useDeckSettings();
   // Opening it starts on the deck's set (most players keep Action Points on theme); Settings can turn this off.
   const matchSet = useStore((s) => s.apMatchDeckSet);
   const setListFilter = useStore((s) => s.setListFilter);
@@ -123,7 +125,7 @@ export default function AddActionPoints() {
                       // Stand-in mode: how many of this one you have in hand (up to what the slot needs).
                       <Stepper value={h} onChange={(v) => v >= 0 && (v <= h || picked < room) && setInHand((p) => ({ ...p, [item.id]: v }))} />
                     ) : (
-                      <Stepper value={n} onChange={(v) => addCardToDeck(deck.id, item.id, v - n)} />
+                      <Stepper value={n} onChange={(v) => settings.changeCount(deck.id, item.id, v - n)} />
                     )
                   }
                 />
@@ -141,6 +143,7 @@ export default function AddActionPoints() {
           </Text>
         </View>
       ) : null}
+      {settings.element}
     </View>
   );
 }

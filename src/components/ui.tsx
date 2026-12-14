@@ -520,7 +520,9 @@ export function CardRow({
 
   if (layout === 'grid') {
     return (
-      <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={350} style={(st) => [{ borderRadius: 8, paddingBottom: 4 }, pressStyle(st)]}>
+      // Fills its grid cell (as tall as the tallest card in the row), so cards in a row line up
+      // whatever lines each one has, with their controls at the bottom.
+      <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={350} style={(st) => [{ flex: 1, borderRadius: 8, paddingBottom: 4 }, pressStyle(st)]}>
         <View>
           <CardImage card={card} width="100%" large />
           {left ? <View style={styles.gridLeft}>{left}</View> : null}
@@ -538,7 +540,7 @@ export function CardRow({
           {detail}
         </View>
         {/* Controls centered under the card in Grid (List keeps them at the right). */}
-        {right ? <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 6 }}>{right}</View> : null}
+        {right ? <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 'auto', paddingTop: 6 }}>{right}</View> : null}
       </Pressable>
     );
   }

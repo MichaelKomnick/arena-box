@@ -47,7 +47,8 @@ export function analyzeDeck(deck: Deck, cardCache: Record<string, Card>): DeckRe
   }
 
   const total = sumCounts(deck.cards);
-  if (total !== DECK_SIZE) problems.push({ text: `Deck has ${total}/${DECK_SIZE} cards.` });
+  if (total > DECK_SIZE) problems.push({ text: `Too many cards! A deck has at most ${DECK_SIZE}; this one has ${total}.`, mustFix: true });
+  else if (total < DECK_SIZE) problems.push({ text: `Deck has ${total}/${DECK_SIZE} cards.` });
   for (const [num, n] of Object.entries(byNumber)) if (n > MAX_COPIES) problems.push({ text: `${num}: ${n} copies (max ${MAX_COPIES}).` });
   if (series.size > 1) problems.push({ text: `Mixed series: ${[...series].join(', ')}. Decks must use one series.` });
   const triggers = triggerCounts(deck.cards, cardCache);

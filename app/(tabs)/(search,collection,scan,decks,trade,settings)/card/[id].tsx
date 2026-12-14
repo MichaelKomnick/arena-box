@@ -1,5 +1,6 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { nav } from '../../../../src/nav';
+import { useDeckSettings } from '../../../../src/components/ItemSettings';
 import React, { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { cardSequence } from '../../../../src/cardSequence';
@@ -67,6 +68,8 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
   const [makingDeck, setMakingDeck] = useState(false);
   const [pickingList, setPickingList] = useState(false);
   const [picker, setPicker] = useState<{ mode: 'add' } | { mode: 'move'; from: string } | null>(null);
+  /** Lowering a deck's count asks where the extra copies go (see changeCount). */
+  const deckSettings = useDeckSettings();
 
   if (!card)
     return (
@@ -110,7 +113,7 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
         {card.priceAt ? ` Updated ${timeAgo(card.priceAt)}.` : ''}
       </Text>
 
-      {deck ? <DeckCopies deck={deck} printings={printings} onChange={(cardId, delta) => addCardToDeck(deck.id, cardId, delta)} /> : null}
+      {deck ? <DeckCopies deck={deck} printings={printings} onChange={(cardId, delta) => deckSettings.changeCount(deck.id, cardId, delta)} /> : null}
       {printings.length > 1 ? (
         <View style={{ marginTop: 16, gap: 8 }}>
           <Text style={styles.h2}>Printings</Text>
@@ -178,6 +181,7 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
           })}
         <Button title={held.length ? 'Add To Another Binder' : 'Add To a Binder'} kind="ghost" onPress={() => setPicker({ mode: 'add' })} />
       </View>
+      {deckSettings.element}
       <BinderPicker
         visible={!!picker}
         title={picker?.mode === 'move' ? `Move from ${binderName(picker.from)} to…` : 'Add 1 copy to…'}
@@ -197,7 +201,7 @@ function CardDetail({ id, deckId }: { id: string; deckId?: string }) {
               <Text style={styles.name}>{d.name}</Text>
               <Text style={[styles.muted, { color: colors.accent }]}>Open Deck ›</Text>
             </Pressable>
-            <Stepper value={deckCount(d, card.id)} onChange={(n) => addCardToDeck(d.id, card.id, n - deckCount(d, card.id))} />
+            <Stepper value={deckCount(d, card.id)} onChange={(n) => deckSettings.changeCount(d.id, card.id, n - deckCount(d, card.id))} />
           </View>
         ))}
         <Button title={inDecks.length ? 'Add To Another Deck' : 'Add To a Deck'} kind="ghost" onPress={() => setPickingDeck(true)} />

@@ -17,7 +17,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { persist, PersistStorage } from 'zustand/middleware';
-import { deckIdOf, deckLocation, inBinders, isDeckLocation, pulledKey, pullOrder, returnOrder, slotStatus } from '../deck/copies';
+import { deckIdOf, deckLocation, inBinders, isDeckLocation, pulledKey, movableToOtherPrintings, PrintingChoice, pullOrder, resortCopies, returnOrder, switchPlan, slotStatus } from '../deck/copies';
+import { isActionPoint } from '../deck/catalog';
 import { ACTION_POINTS_PER_DECK, allowedAdd } from '../deck/rules';
 import { CardFilter, listDefault } from '../filters';
 import { normalizeNumber, shortNumber } from '../scan/parse';
@@ -171,6 +172,17 @@ export const DEFAULT_BINDER_ID = 'unsorted';
 const defaultBinder = (): Binder => ({ id: DEFAULT_BINDER_ID, name: 'Unsorted', createdAt: 0 });
 
 /** The decks with one of them changed (and marked as just updated). */
+/** A deck asking for these counts of one card's printings, its copies re-sorted to match (see resortCopies). */
+function withPrintings(deck: Deck, cardCache: Record<string, Card>, counts: Record<string, number>, ap: boolean): Partial<Deck> {
+  const target = { ...(ap ? deck.actionPoints : deck.cards) };
+  for (const [id, n] of Object.entries(counts)) {
+    if (n > 0) target[id] = n;
+    else delete target[id];
+  }
+  const next = ap ? { ...deck, actionPoints: target } : { ...deck, cards: target };
+  return { cards: next.cards, actionPoints: next.actionPoints, pulled: resortCopies(next, cardCache, Object.keys(counts)[0]) };
+}
+
 const changeDeck = (decks: Deck[], id: string, patch: Partial<Deck>) => decks.map((d) => (d.id === id ? { ...d, ...patch, updatedAt: Date.now() } : d));
 
 /**
@@ -361,6 +373,18 @@ interface State {
   markOwnedInDeck: (deckId: string, slotId: string, counts: Record<string, number>) => void;
   /** Replace a stand-in with a copy of the slot's own printing from a binder (the stand-in goes home). */
   swapInExact: (deckId: string, slotId: string) => boolean;
+  /**
+   * A slot's extra copies (more than it needs, e.g. its printing was removed from the deck) stand
+   * in for other printings of the same card in the deck that still need copies. Returns copies moved.
+   */
+  useAsStandIns: (deckId: string, slotId: string) => number;
+  /**
+   * Change which printings of one card a deck asks for (counts: printing id -> copies; 0 removes
+   * it). Copies already in the deck fill their own printing, or stand in for the card's others.
+   */
+  setPrintings: (deckId: string, counts: Record<string, number>) => void;
+  /** Every card in the deck to its cheapest, regular or most expensive printing (see switchPlan). Returns copies changed. */
+  switchPrintings: (deckId: string, choice: PrintingChoice) => number;
   setDeckPullMode: (deckId: string, mode: 'any' | 'exact') => void;
   /** Pull exactly these printings into these slots (one history entry), e.g. from the pull sheet. */
   pullChoices: (deckId: string, choices: { slot: string; cardId: string; n: number }[]) => number;
@@ -454,6 +478,9 @@ const RECORDED: Record<string, { action: string; mergeKey?: (...args: any[]) => 
   returnFromDeck: { action: 'deck' },
   markOwnedInDeck: { action: 'deck' },
   swapInExact: { action: 'deck' },
+  useAsStandIns: { action: 'deck' },
+  setPrintings: { action: 'deck' },
+  switchPrintings: { action: 'deck' },
   pullChoices: { action: 'deck' },
   importData: { action: 'import' },
   importItem: { action: 'shared', title: (item: SharedItem) => `Imported "${item.name}" (${plural(sumCounts(allCards(item)), 'card')})` },
@@ -843,6 +870,36 @@ export const useStore = create<State>()(
           return { collection, decks: changeDeck(s.decks, deckId, { pulled }) };
         }),
 
+      setPrintings: (deckId, counts) =>
+        set((s) => {
+          const deck = s.decks.find((d) => d.id === deckId);
+          const first = Object.keys(counts)[0];
+          if (!deck || !first) return {};
+          return { decks: changeDeck(s.decks, deckId, withPrintings(deck, s.cardCache, counts, !!s.cardCache[first] && isActionPoint(s.cardCache[first]))) };
+        }),
+      switchPrintings: (deckId, choice) => {
+        let moved = 0;
+        set((s) => {
+          let deck = s.decks.find((d) => d.id === deckId);
+          if (!deck) return {};
+          const plan = switchPlan(deck, s.cardCache, choice);
+          moved = plan.moved;
+          for (const c of plan.changes) deck = { ...deck, ...withPrintings(deck, s.cardCache, c.counts, c.ap) };
+          return moved ? { decks: changeDeck(s.decks, deckId, { cards: deck.cards, actionPoints: deck.actionPoints, pulled: deck.pulled }) } : {};
+        });
+        return moved;
+      },
+      useAsStandIns: (deckId, slotId) => {
+        let moved = 0;
+        set((s) => {
+          const deck = s.decks.find((d) => d.id === deckId);
+          if (!deck) return {};
+          const r = movableToOtherPrintings(deck, s.cardCache, slotId);
+          moved = r.moved;
+          return moved ? { decks: changeDeck(s.decks, deckId, { pulled: r.pulled }) } : {};
+        });
+        return moved;
+      },
       swapInExact: (deckId, slotId) => {
         const s = get();
         const deck = s.decks.find((d) => d.id === deckId);

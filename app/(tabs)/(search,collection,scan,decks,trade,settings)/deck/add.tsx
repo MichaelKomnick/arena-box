@@ -1,4 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
+import { useDeckSettings } from '../../../../src/components/ItemSettings';
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { openCard } from '../../../../src/cardSequence';
@@ -6,7 +7,6 @@ import { CardSearch } from '../../../../src/components/CardSearch';
 import { Hideable, ListControls, useFilteredRows, usePrintingsChoice } from '../../../../src/components/ListFilter';
 import { TriggerCounter } from '../../../../src/components/TriggerCounter';
 import { BarList, Button, CardRow, CardRowGroup, cardRows, Input, Stepper, styles, useCardColumns } from '../../../../src/components/ui';
-import { addCardToDeck } from '../../../../src/deck/addCard';
 import { DeckCard, deckCards } from '../../../../src/deck/catalog';
 import { deckCount } from '../../../../src/deck/copies';
 import { DECK_SIZE, MAX_COPIES } from '../../../../src/deck/rules';
@@ -41,6 +41,8 @@ export default function AddToDeck() {
   const columns = useCardColumns();
   const query = useDeferredValue(q);
   const [searchAll, setSearchAll] = useState(false);
+  /** Lowering a count asks where the extra copies go (see changeCount). */
+  const settings = useDeckSettings();
 
   const pool = useMemo(
     () => (deck?.series && deck.colors?.length ? deckCards(cardCache, deck.series, deck.colors) : []),
@@ -66,14 +68,16 @@ export default function AddToDeck() {
   const header = (
     <View style={{ paddingHorizontal: 12, paddingTop: 10, gap: 2 }}>
       <Text style={styles.text}>
-        {deck.name}: <Text style={{ fontWeight: '800', color: total === DECK_SIZE ? colors.good : colors.text }}>{total}</Text>/{DECK_SIZE}
+        {deck.name}: <Text style={{ fontWeight: '800', color: total === DECK_SIZE ? colors.good : total > DECK_SIZE ? colors.bad : colors.text }}>{total}</Text>/{DECK_SIZE}
+        {total > DECK_SIZE ? <Text style={{ color: colors.bad, fontWeight: '700' }}> Too many cards! Max of {DECK_SIZE}.</Text> : null}
       </Text>
       <TriggerCounter cards={deck.cards} />
+      {settings.element}
     </View>
   );
 
   /** − count + for a card in this deck. */
-  const stepper = (card: Card) => <Stepper value={deckCount(deck, card.id)} onChange={(n) => addCardToDeck(deck.id, card.id, n - deckCount(deck, card.id))} />;
+  const stepper = (card: Card) => <Stepper value={deckCount(deck, card.id)} onChange={(n) => settings.changeCount(deck.id, card.id, n - deckCount(deck, card.id))} />;
 
   if (searchAll) {
     return (
