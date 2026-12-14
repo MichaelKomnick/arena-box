@@ -14,7 +14,7 @@ import { useStore } from '../store/useStore';
 import type { Card, SetSync } from '../types';
 
 /** The data service: static files, no key needed. */
-const CATALOG_BASE = 'https://arena-box-data.pages.dev/v1';
+const CATALOG_BASE = 'https://arenabox-data.michaelkomnick.dev/v1';
 /** Manifest format this app understands. */
 const FORMAT = 1;
 /** Don't re-check more often than this (quick relaunches, coming back to the app). */

@@ -17,7 +17,7 @@ import { ClientMessage, CLOSE, CODE_LENGTH, Counts, PROTOCOL, RoomState, Seat, S
  * Where the trade server runs (trade-server/, deployed to Cloudflare). EXPO_PUBLIC_TRADE_SERVER
  * points a dev build at a test server instead (npx wrangler dev in trade-server/).
  */
-export const TRADE_SERVER = process.env.EXPO_PUBLIC_TRADE_SERVER || 'https://arenabox-trade.komnick.workers.dev';
+export const TRADE_SERVER = process.env.EXPO_PUBLIC_TRADE_SERVER || 'https://arenabox-trade.michaelkomnick.dev';
 
 /** What the room screen shows. */
 export interface TradeRoomState {
