@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { printingsOf } from '../deck/catalog';
-import { deckCount, inBinders, inDecks } from '../deck/copies';
+import { deckCount } from '../deck/copies';
 import { listName, printingName } from '../scan/printings';
-import { sumCounts } from '../store/collection';
+import { ownedCount, sumCounts } from '../store/collection';
 import { useStore } from '../store/useStore';
-import { colors, formatPrice } from '../theme';
+import { formatPrice } from '../theme';
 import type { Deck } from '../types';
 import { Modal } from './Modal';
-import { Button, CardImage, SheetHeader, Stepper, styles as ui } from './ui';
+import { Button, PickRow, SheetHeader, styles as ui } from './ui';
 
 /**
  * Change Printing: how many of each printing of a card the deck asks for, e.g. 2 of 4 Endeavor as
@@ -41,18 +41,15 @@ export function ChangePrintingSheet({ deck, cardId, onClose }: { deck: Deck; car
         <ScrollView contentContainerStyle={{ gap: 12, paddingVertical: 4 }}>
           {printings.map((c) => {
             const n = counts[c.id] ?? 0;
-            const owned = inBinders(collection, c.id).reduce((a, x) => a + x.n, 0) + inDecks(collection, c.id);
             return (
-              <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 12, padding: 10 }}>
-                <CardImage card={c} width={56} />
-                <View style={{ flex: 1 }}>
-                  <Text style={ui.name}>{printingName(c)}</Text>
-                  <Text style={ui.muted}>
-                    {c.marketPrice != null ? formatPrice(c.marketPrice) : 'No price'} · You own {owned}
-                  </Text>
-                </View>
-                <Stepper value={n} onChange={(v) => v >= 0 && (v <= n || chosen < total) && setCounts((p) => ({ ...p, [c.id]: v }))} />
-              </View>
+              <PickRow
+                key={c.id}
+                card={c}
+                title={printingName(c)}
+                line={`${c.marketPrice != null ? formatPrice(c.marketPrice) : 'No price'} · You own ${ownedCount(collection, c.id)}`}
+                value={n}
+                onChange={(v) => v >= 0 && (v <= n || chosen < total) && setCounts((p) => ({ ...p, [c.id]: v }))}
+              />
             );
           })}
         </ScrollView>

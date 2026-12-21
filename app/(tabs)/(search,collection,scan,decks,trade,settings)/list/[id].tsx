@@ -8,7 +8,7 @@ import { ListControls, useFilteredRows } from '../../../../src/components/ListFi
 import { useListSettings } from '../../../../src/components/ItemSettings';
 import { BarList, CardRow, CardRowGroup, cardRows, ColorDots, Segmented, SettingsButton, Stepper, styles, useCardColumns } from '../../../../src/components/ui';
 import type { RowAccess } from '../../../../src/filters';
-import { joinNames, missingByDeck, missingCards, missingPrintings } from '../../../../src/lists/missing';
+import { joinNames, missingAll, missingByDeck } from '../../../../src/lists/missing';
 import { inScreenOrder } from '../../../../src/store/arrange';
 import { useStore } from '../../../../src/store/useStore';
 import { plural } from '../../../../src/textFormat';
@@ -76,8 +76,7 @@ export default function ListScreen() {
       );
     }
     if (AUTO[id]) {
-      const rows = kind === 'cards' ? missingCards(decks, cardCache, collection) : missingPrintings(decks, cardCache, collection);
-      return rows.map((r) => ({ card: r.card, missing: r.needed - r.have, decks: r.decks }));
+      return missingAll(kind, decks, cardCache, collection).map((r) => ({ card: r.card, missing: r.needed - r.have, decks: r.decks }));
     }
     return Object.entries(own?.cards ?? {})
       .filter(([cid]) => cardCache[cid])

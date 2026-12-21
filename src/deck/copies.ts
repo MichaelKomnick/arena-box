@@ -20,7 +20,7 @@ export const deckIdOf = (location: string) => location.slice(5);
 export const pulledKey = (slot: string, cardId: string, from: string) => `${slot}|${cardId}|${from}`;
 
 /** Copies in a deck: which slot they fill, which printing they are, and where they came from. */
-interface PulledCopies {
+export interface PulledCopies {
   slot: string;
   cardId: string;
   from: string;
@@ -46,6 +46,22 @@ export const returnOrder = (deck: Deck, slotId: string | null) =>
     .filter((p) => slotId == null || p.slot === slotId)
     .sort((a, b) => Number(a.cardId === a.slot) - Number(b.cardId === b.slot));
 
+/** Copies in a list of piles ({ n }), added up. */
+export const sumN = (piles: { n: number }[]) => piles.reduce((a, p) => a + p.n, 0);
+
+/** Copies in a deck filling a slot; exactOnly: only the slot's own printing (not stand-ins). */
+export const copiesInSlot = (entries: PulledCopies[], slot: string, exactOnly = false) =>
+  sumN(entries.filter((p) => p.slot === slot && (!exactOnly || p.cardId === slot)));
+
+/** Move k copies (one pile of deck.pulled) to another slot, in place. */
+function movePulled(pulled: Record<string, number>, p: PulledCopies, toSlot: string, k: number) {
+  const from = pulledKey(p.slot, p.cardId, p.from);
+  const to = pulledKey(toSlot, p.cardId, p.from);
+  pulled[from] -= k;
+  if (pulled[from] <= 0) delete pulled[from];
+  pulled[to] = (pulled[to] ?? 0) + k;
+}
+
 /** Copies of a printing in binders (not in decks), per binder, most first. */
 export function inBinders(collection: Record<string, CollectionEntry>, cardId: string): { binderId: string; n: number }[] {
   return Object.entries(collection[cardId]?.binders ?? {})
@@ -54,6 +70,9 @@ export function inBinders(collection: Record<string, CollectionEntry>, cardId: s
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n);
 }
+
+/** Copies of a printing in binders (not in decks), added up. */
+export const binderCopies = (collection: Record<string, CollectionEntry>, cardId: string) => sumN(inBinders(collection, cardId));
 
 /** Copies of a printing in any deck. */
 export function inDecks(collection: Record<string, CollectionEntry>, cardId: string) {
@@ -103,11 +122,11 @@ export function slotStatus(deck: Deck, slotId: string, cardCache: Record<string,
   // A slot is a deck card or an Action Point (both are tracked the same way).
   const needed = deckCount(deck, slotId);
   const mine = pulledEntries(deck).filter((p) => p.slot === slotId);
-  const exact = mine.filter((p) => p.cardId === slotId).reduce((a, p) => a + p.n, 0);
-  const standIns = mine.filter((p) => p.cardId !== slotId).reduce((a, p) => a + p.n, 0);
+  const exact = copiesInSlot(mine, slotId, true);
+  const standIns = sumN(mine) - exact;
   const owned = (card: Card): OwnedPrinting => ({
     card,
-    inBinders: inBinders(collection, card.id).reduce((a, x) => a + x.n, 0),
+    inBinders: binderCopies(collection, card.id),
     inDecks: inDecks(collection, card.id),
   });
   const printings = printingsOf(cardCache, slotId).map(owned);
@@ -255,11 +274,7 @@ export function movableToOtherPrintings(deck: Deck, cardCache: Record<string, Ca
       if (left <= 0) break;
       const k = Math.min(left, room(target));
       pulled ??= { ...deck.pulled };
-      const from = pulledKey(e.slot, e.cardId, e.from);
-      const dest = pulledKey(target, e.cardId, e.from);
-      pulled[from] -= k;
-      if (pulled[from] <= 0) delete pulled[from];
-      pulled[dest] = (pulled[dest] ?? 0) + k;
+      movePulled(pulled, e, target, k);
       inSlot.set(slotId, (inSlot.get(slotId) ?? 0) - k);
       inSlot.set(target, (inSlot.get(target) ?? 0) + k);
       to.add(target);

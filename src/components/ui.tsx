@@ -586,6 +586,23 @@ export function CardRow({
   );
 }
 
+/**
+ * A printing to pick a number of in a sheet (Mark As Owned, Pull, Change Printing): its picture,
+ * name and a line about it, then − count +. onChange gets the new count; the sheet decides limits.
+ */
+export function PickRow({ card, title, line, value, onChange }: { card: Card; title: string; line: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 12, padding: 10 }}>
+      <CardImage card={card} width={56} />
+      <View style={{ flex: 1 }}>
+        <Text style={styles.name}>{title}</Text>
+        <Text style={styles.muted}>{line}</Text>
+      </View>
+      <Stepper value={value} onChange={onChange} />
+    </View>
+  );
+}
+
 /** Styles shared by every screen. */
 export const styles = themed(() => StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },

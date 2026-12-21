@@ -3,6 +3,15 @@
 /** "1 card", "3 cards"; give the plural when it isn't just an s: plural(2, 'copy', 'copies'). */
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/**
+ * Names in a sentence: joinWords(['A', 'B', 'C']) -> "A, B, and C" (Oxford comma);
+ * joinWords(names, '&', false) -> "A, B & C", as deck names on the Missing lists read.
+ */
+export function joinWords(items: string[], word = 'and', oxford = true) {
+  if (items.length <= 2) return items.join(` ${word} `);
+  return `${items.slice(0, -1).join(', ')}${oxford ? ',' : ''} ${word} ${items[items.length - 1]}`;
+}
+
 /** A search's words, lowercase ("Rem 048 " -> ["rem", "048"]). */
 export const searchWords = (query: string) => query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 

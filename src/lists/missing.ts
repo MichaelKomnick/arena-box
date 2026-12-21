@@ -12,7 +12,8 @@
  * isn't counted for two decks.
  */
 import { printingsOf } from '../deck/catalog';
-import { inBinders, pulledEntries } from '../deck/copies';
+import { binderCopies, copiesInSlot, PulledCopies, pulledEntries } from '../deck/copies';
+import { joinWords } from '../textFormat';
 import type { Card, CollectionEntry, Deck } from '../types';
 
 /** A card on an automatic list: how many you have of how many needed. */
@@ -37,73 +38,63 @@ export type MissingKind = 'cards' | 'printings';
 /** Decks the lists count (not those left out). */
 export const countedDecks = (decks: Deck[]) => decks.filter((d) => !d.notInMissing);
 
-/** What the decks want of one card (or printing), added up while going through them. */
-type Want = { needed: number; inDecks: number; decks: Set<string>; card: Card; printingIds: string[] };
+/**
+ * What one deck slot asks for on a list: the card (or alternate printing) it counts toward, its
+ * printings whose spare copies cover it, and the copies already in the deck that count. Missing
+ * Cards counts any printing; Missing Alternate Printings only alternate printings, and only
+ * copies of that exact printing (stand-ins don't). Undefined: not on this list.
+ */
+function slotWant(kind: MissingKind, slot: string, pulled: PulledCopies[], cardCache: Record<string, Card>) {
+  const printings = printingsOf(cardCache, slot);
+  if (!printings.length) return undefined;
+  if (kind === 'cards') return { key: printings[0].id, card: printings[0], ids: printings.map((p) => p.id), inDeck: copiesInSlot(pulled, slot) };
+  // Only alternate printings (★, promos…): a regular printing that's missing is in Missing Cards.
+  if (printings[0].id === slot || !cardCache[slot]) return undefined;
+  return { key: slot, card: cardCache[slot], ids: [slot], inDeck: copiesInSlot(pulled, slot, true) };
+}
 
-/** Copies of these printings free in binders. */
-const freeInBinders = (collection: Record<string, CollectionEntry>, ids: string[]) =>
-  ids.reduce((a, id) => a + inBinders(collection, id).reduce((b, x) => b + x.n, 0), 0);
+/** Spare copies of these printings in binders. */
+const spareCopies = (collection: Record<string, CollectionEntry>, ids: string[]) => ids.reduce((a, id) => a + binderCopies(collection, id), 0);
 
 /** A deck's slots (cards and Action Points) with how many of each it wants. */
 function slotsOf(deck: Deck) {
   return [...Object.entries(deck.cards), ...Object.entries(deck.actionPoints ?? {})].filter(([, n]) => n > 0);
 }
 
-/** Missing Cards: per card (any printing). */
-export function missingCards(decks: Deck[], cardCache: Record<string, Card>, collection: Record<string, CollectionEntry>): MissingRow[] {
-  const wants = new Map<string, Want>();
+/**
+ * Every counted deck's wants added up per card (or printing): a card is listed while the copies
+ * in those decks plus spare copies fall short of what they need.
+ */
+export function missingAll(kind: MissingKind, decks: Deck[], cardCache: Record<string, Card>, collection: Record<string, CollectionEntry>): MissingRow[] {
+  const wants = new Map<string, { card: Card; ids: string[]; needed: number; inDecks: number; decks: Set<string> }>();
   for (const deck of countedDecks(decks)) {
     const pulled = pulledEntries(deck);
     for (const [slot, n] of slotsOf(deck)) {
-      const printings = printingsOf(cardCache, slot);
-      if (!printings.length) continue;
-      const key = printings[0].id; // the card's regular printing
-      const w = wants.get(key) ?? { needed: 0, inDecks: 0, decks: new Set<string>(), card: printings[0], printingIds: printings.map((p) => p.id) };
+      const want = slotWant(kind, slot, pulled, cardCache);
+      if (!want) continue;
+      const w = wants.get(want.key) ?? { card: want.card, ids: want.ids, needed: 0, inDecks: 0, decks: new Set<string>() };
       w.needed += n;
-      w.inDecks += pulled.filter((p) => p.slot === slot).reduce((a, p) => a + p.n, 0);
+      w.inDecks += want.inDeck;
       w.decks.add(deck.name);
-      wants.set(key, w);
+      wants.set(want.key, w);
     }
   }
-  return rows(wants, collection);
-}
-
-/** Missing Alternate Printings: per alternate printing a deck asks for (not regular printings). */
-export function missingPrintings(decks: Deck[], cardCache: Record<string, Card>, collection: Record<string, CollectionEntry>): MissingRow[] {
-  const wants = new Map<string, Want>();
-  for (const deck of countedDecks(decks)) {
-    const pulled = pulledEntries(deck);
-    for (const [slot, n] of slotsOf(deck)) {
-      const card = cardCache[slot];
-      if (!card) continue;
-      // Only alternate printings (★, promos…): a regular printing that's missing is in Missing Cards.
-      if (printingsOf(cardCache, slot)[0]?.id === slot) continue;
-      const w = wants.get(slot) ?? { needed: 0, inDecks: 0, decks: new Set<string>(), card, printingIds: [slot] };
-      w.needed += n;
-      // Only copies of this exact printing count (stand-ins don't).
-      w.inDecks += pulled.filter((p) => p.slot === slot && p.cardId === slot).reduce((a, p) => a + p.n, 0);
-      w.decks.add(deck.name);
-      wants.set(slot, w);
-    }
-  }
-  return rows(wants, collection);
-}
-
-/** The wants that aren't met, as list rows. */
-function rows(wants: Map<string, Want>, collection: Record<string, CollectionEntry>): MissingRow[] {
   const out: MissingRow[] = [];
   for (const w of wants.values()) {
-    const have = Math.min(w.needed, w.inDecks + freeInBinders(collection, w.printingIds));
+    const have = Math.min(w.needed, w.inDecks + spareCopies(collection, w.ids));
     if (have < w.needed) out.push({ card: w.card, have, needed: w.needed, decks: [...w.decks] });
   }
   return out;
 }
 
+/** Missing Cards: per card (any printing). */
+export const missingCards = (decks: Deck[], cardCache: Record<string, Card>, collection: Record<string, CollectionEntry>) => missingAll('cards', decks, cardCache, collection);
+
+/** Missing Alternate Printings: per alternate printing a deck asks for (not regular printings). */
+export const missingPrintings = (decks: Deck[], cardCache: Record<string, Card>, collection: Record<string, CollectionEntry>) => missingAll('printings', decks, cardCache, collection);
+
 /** "Purple FMA", "Purple FMA & Blue Rem", "Purple FMA, Blue Rem & Red Deck" */
-export function joinNames(names: string[]) {
-  if (names.length <= 2) return names.join(' & ');
-  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
-}
+export const joinNames = (names: string[]) => joinWords(names, '&', false);
 
 /**
  * Missing cards (or alternate printings) per deck, for decks in the order given (the Decks
@@ -119,34 +110,18 @@ export function missingByDeck(kind: MissingKind, decks: Deck[], cardCache: Recor
     // This deck's wants, per card (any printing) or per alternate printing.
     const wants = new Map<string, { card: Card; needed: number; inDeck: number; ids: string[] }>();
     for (const [slot, n] of slotsOf(deck)) {
-      const printings = printingsOf(cardCache, slot);
-      if (!printings.length) continue;
-      let key: string;
-      let card: Card;
-      let ids: string[];
-      let inDeck: number;
-      if (kind === 'cards') {
-        key = printings[0].id;
-        card = printings[0];
-        ids = printings.map((p) => p.id);
-        inDeck = pulled.filter((p) => p.slot === slot).reduce((a, p) => a + p.n, 0);
-      } else {
-        if (printings[0].id === slot || !cardCache[slot]) continue;
-        key = slot;
-        card = cardCache[slot];
-        ids = [slot];
-        inDeck = pulled.filter((p) => p.slot === slot && p.cardId === slot).reduce((a, p) => a + p.n, 0);
-      }
-      const w = wants.get(key) ?? { card, needed: 0, inDeck: 0, ids };
+      const want = slotWant(kind, slot, pulled, cardCache);
+      if (!want) continue;
+      const w = wants.get(want.key) ?? { card: want.card, needed: 0, inDeck: 0, ids: want.ids };
       w.needed += n;
-      w.inDeck += Math.min(n, inDeck);
-      wants.set(key, w);
+      w.inDeck += Math.min(n, want.inDeck);
+      wants.set(want.key, w);
     }
     const rows: DeckMissing['rows'] = [];
     for (const [key, w] of wants) {
       const short = Math.max(0, w.needed - w.inDeck);
       if (!short) continue;
-      if (!spare.has(key)) spare.set(key, freeInBinders(collection, w.ids));
+      if (!spare.has(key)) spare.set(key, spareCopies(collection, w.ids));
       const take = Math.min(short, spare.get(key)!);
       spare.set(key, spare.get(key)! - take);
       if (short > take) rows.push({ card: w.card, missing: short - take });

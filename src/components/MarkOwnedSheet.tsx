@@ -4,9 +4,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { pullOrder, SlotStatus, stillNeeded } from '../deck/copies';
 import { listName, printingName } from '../scan/printings';
 import { sumCounts } from '../store/collection';
-import { colors } from '../theme';
 import { Modal } from './Modal';
-import { Button, CardImage, SheetHeader, Stepper, styles as ui } from './ui';
+import { Button, PickRow, SheetHeader, styles as ui } from './ui';
 
 /**
  * Mark As Owned: copies you have in hand but never added. Pick how many of each printing; they
@@ -47,18 +46,14 @@ export function MarkOwnedSheet({
           {printings.map((c) => {
             const n = counts[c.id] ?? 0;
             return (
-              <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 12, padding: 10 }}>
-                <CardImage card={c} width={56} />
-                <View style={{ flex: 1 }}>
-                  <Text style={ui.name}>{printingName(c)}</Text>
-                  {c.id === status.slot.id ? (
-                    <Text style={ui.muted}>The printing this deck asks for</Text>
-                  ) : (
-                    <Text style={ui.muted}>Stands in until you get the deck's printing</Text>
-                  )}
-                </View>
-                <Stepper value={n} onChange={(v) => v >= 0 && (v <= n || chosen < missing) && setCounts((p) => ({ ...p, [c.id]: v }))} />
-              </View>
+              <PickRow
+                key={c.id}
+                card={c}
+                title={printingName(c)}
+                line={c.id === status.slot.id ? 'The printing this deck asks for' : "Stands in until you get the deck's printing"}
+                value={n}
+                onChange={(v) => v >= 0 && (v <= n || chosen < missing) && setCounts((p) => ({ ...p, [c.id]: v }))}
+              />
             );
           })}
           {onChooseOther ? (

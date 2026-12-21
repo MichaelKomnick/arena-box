@@ -26,7 +26,7 @@ import { compareCards } from '../../../../src/scan/parse';
 import { listName, printingName } from '../../../../src/scan/printings';
 import { sumCounts } from '../../../../src/store/collection';
 import { useStore } from '../../../../src/store/useStore';
-import { plural } from '../../../../src/textFormat';
+import { joinWords, plural } from '../../../../src/textFormat';
 import { colors, formatPrice } from '../../../../src/theme';
 import type { Card } from '../../../../src/types';
 
@@ -109,7 +109,7 @@ export default function DeckDetail() {
       const names = plan.noPrice.map((c) => listName(c.name));
       const which = choice === 'expensive' ? 'most expensive' : 'cheapest';
       const warning = names.length
-        ? `\n\n⚠ ${andList(names)} ${names.length === 1 ? 'has' : 'have'} printings with missing price data. The ${which} printing with known pricing was selected. If no prices were available, the regular printing was selected.`
+        ? `\n\n⚠ ${joinWords(names)} ${names.length === 1 ? 'has' : 'have'} printings with missing price data. The ${which} printing with known pricing was selected. If no prices were available, the regular printing was selected.`
         : '';
       if (!plan.moved) return showMenu(`Already ${label}`, `Every card in "${deck!.name}" already uses ${label.toLowerCase()}.${warning}`);
       showMenu(
@@ -367,9 +367,6 @@ export default function DeckDetail() {
     </View>
   );
 }
-
-/** "A", "A and B", "A, B, and C". */
-const andList = (items: string[]) => (items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`);
 
 /** "38 of 50 in deck · 2 stand-ins" */
 const inDeckText = (sum: DeckSummary) => `${sum.inDeck} of ${sum.needed} in deck${sum.standIns ? ` · ${plural(sum.standIns, 'stand-in')}` : ''}`;

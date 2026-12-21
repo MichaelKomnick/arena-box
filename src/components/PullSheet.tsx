@@ -7,7 +7,7 @@ import { sumCounts } from '../store/collection';
 import { plural } from '../textFormat';
 import { colors } from '../theme';
 import { Modal } from './Modal';
-import { Button, CardImage, SheetHeader, Stepper, styles as ui } from './ui';
+import { Button, PickRow, SheetHeader, styles as ui } from './ui';
 
 /** One deck card that needs a choice: its status and the suggested printings to pull. */
 export interface PullItem {
@@ -63,16 +63,14 @@ export function PullSheet({ items, onSubmit, onClose }: { items: PullItem[] | nu
                   const key = keyOf(p.card.id);
                   const n = counts[key] ?? 0;
                   return (
-                    <View key={key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.surface, borderRadius: 12, padding: 10 }}>
-                      <CardImage card={p.card} width={56} />
-                      <View style={{ flex: 1 }}>
-                        <Text style={ui.name}>{status.others.includes(p) ? listName(p.card.name) : printingName(p.card)}</Text>
-                        <Text style={ui.muted}>
-                          {p.inBinders} in your binders{p.card.id === slotId ? " · the deck's printing" : ''}
-                        </Text>
-                      </View>
-                      <Stepper value={n} onChange={(v) => v >= 0 && v <= p.inBinders && (v <= n || chosen < want) && setCounts((c) => ({ ...c, [key]: v }))} />
-                    </View>
+                    <PickRow
+                      key={key}
+                      card={p.card}
+                      title={status.others.includes(p) ? listName(p.card.name) : printingName(p.card)}
+                      line={`${p.inBinders} in your binders${p.card.id === slotId ? " · the deck's printing" : ''}`}
+                      value={n}
+                      onChange={(v) => v >= 0 && v <= p.inBinders && (v <= n || chosen < want) && setCounts((c) => ({ ...c, [key]: v }))}
+                    />
                   );
                 })}
               </View>
