@@ -4,7 +4,9 @@ An iPhone and iPad app for players of Union Arena, Bandai's trading card game, b
 
 ## Coming Soon to the App Store
 
-ArenaBox will be on the Apple App Store soon! It's in beta testing on TestFlight now.
+ArenaBox will be on the Apple App Store soon! Its website is [arenabox.michaelkomnick.me](https://arenabox.michaelkomnick.me).
+
+**The beta is public:** anyone can join on TestFlight, up to 100 people, and everyone in it gets a free ArenaBox Pro code when the app launches. [Get the beta on TestFlight](https://testflight.apple.com/join/VcuyNvYm), or see [how the free Pro code works](https://arenabox.michaelkomnick.me/#beta).
 
 ## Android
 
