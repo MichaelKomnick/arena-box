@@ -11,11 +11,16 @@ Apple asks: "Do you or your third-party partners collect data from this app?" He
 means data leaves the device **and** you can access it for longer than it takes to handle the
 request in real time.
 
-**Answer: Yes**, for one data type: the trade room. The trade server keeps the nickname and the
-traded cards for up to 2 hours, which is longer than "real time". Declaring it is the safe,
-honest choice, and it matches the privacy policy.
+**Answer: Yes**, for two data types:
 
-### The one data type to tick
+- the trade room: the trade server keeps the nickname and the traded cards for up to 2 hours,
+  which is longer than "real time";
+- beta tester codes: the server keeps Apple's ID for each TestFlight install, so each tester gets
+  one free Pro code (see the privacy policy's "Beta tester codes").
+
+Declaring both is the safe, honest choice, and it matches the privacy policy.
+
+### Data type 1: the trade room
 
 **User Content → Other User Content** (the trade nickname, and the card lists shared in a trade)
 
@@ -24,6 +29,22 @@ honest choice, and it matches the privacy policy.
 | Used for | **App Functionality** only |
 | Linked to the user's identity? | **No** (no accounts; the random reconnect ID isn't tied to a person) |
 | Used for tracking? | **No** |
+
+### Data type 2: beta tester codes
+
+**Identifiers → User ID** (the appTransactionId in Apple's signed install record: an ID Apple makes
+for one Apple Account's download of the app)
+
+| Question | Answer |
+|---|---|
+| Used for | **App Functionality** only (one Pro code per tester) |
+| Linked to the user's identity? | **Yes** (the ID stands for one person's Apple Account, even though the server never learns a name or email) |
+| Used for tracking? | **No** |
+
+It's not "optional disclosure": the check runs by itself each time the app opens. App Store
+installs that were never in the beta send the ID too, but the server checks it and keeps nothing.
+Once the codes are handed out and the tester list is deleted (the policy promises this), untick
+User ID again.
 
 ### Everything else: not collected, and why
 
@@ -35,9 +56,10 @@ honest choice, and it matches the privacy policy.
 | Purchases | Apple handles them; you get no purchase data of your own |
 | Bug reports | Optional and sent by the person in Mail (Apple's "optional disclosure" exception: not part of the main function, the person chooses to send it, and sees what's in it) |
 | Card data and price downloads | Carry nothing about the person; no logs are kept |
-| Identifiers, usage data, diagnostics, location, contacts | None |
+| Other identifiers (device ID, advertising ID), usage data, diagnostics, location, contacts | None |
 
-**Result on the store page:** "Data Not Linked to You: User Content". No "Data Used to Track You".
+**Result on the store page:** "Data Linked to You: Identifiers" and "Data Not Linked to You: User
+Content". No "Data Used to Track You".
 
 ### If you'd rather declare bug reports too
 

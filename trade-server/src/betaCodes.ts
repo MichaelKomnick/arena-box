@@ -28,6 +28,9 @@ export interface BetaEnv {
 /** The parts of Apple's AppTransaction payload used here. */
 interface AppTransaction {
   bundleId?: string;
+  /** How it was installed: "Sandbox" (TestFlight), "Production" (App Store), "Xcode". */
+  receiptType?: string;
+  /** The same, in case Apple's payload uses StoreKit's name for it. */
   environment?: string;
   appTransactionId?: string;
   originalPurchaseDate?: number;
@@ -53,7 +56,10 @@ export async function betaCodeRequest(req: Request, env: BetaEnv): Promise<Respo
     return json({ error: 'not verified' }, 403);
   }
   if (t.bundleId !== BUNDLE_ID || !t.appTransactionId) return json({ error: 'not verified' }, 403);
-  return beta(env).fetch('https://beta/claim', { method: 'POST', body: JSON.stringify({ id: t.appTransactionId, testFlight: t.environment === 'Sandbox' }) });
+  const installedFrom = t.receiptType ?? t.environment;
+  // Visible in `wrangler tail`: what an install that isn't counted as TestFlight looked like.
+  if (installedFrom !== 'Sandbox') console.log('beta-code: not TestFlight', installedFrom, Object.keys(t).join(','));
+  return beta(env).fetch('https://beta/claim', { method: 'POST', body: JSON.stringify({ id: t.appTransactionId, testFlight: installedFrom === 'Sandbox' }) });
 }
 
 /** Admin: load codes (text, one per line or a CSV), close or reopen the list, or read it. */

@@ -35,7 +35,14 @@ interface BetaCode {
 
 /** Saved under its own key, so importing a backup can't change it. */
 export const useBetaCode = create<BetaCode>()(
-  persist(() => ({}), { name: 'arenabox-beta-code', version: 1, storage: createJSONStorage(() => AsyncStorage) })
+  persist(() => ({}), {
+    name: 'arenabox-beta-code',
+    // 2: build 19 and 20 saved "not a tester" for TestFlight installs (the server read the wrong
+    // field); forget that answer so they ask again.
+    version: 2,
+    migrate: (saved, version) => (version < 2 ? { code: (saved as BetaCode).code } : saved) as BetaCode,
+    storage: createJSONStorage(() => AsyncStorage),
+  })
 );
 
 let asking = false;
