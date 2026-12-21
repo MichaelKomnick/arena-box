@@ -4,16 +4,21 @@
  *
  * POST /v1/rooms                   -> { code }: a new, empty room
  * GET  /v1/rooms/:code?c=&n=&p=    WebSocket: join (c: this phone's id, n: nickname, p: protocol)
+ * POST /v1/beta-code {jws}         -> beta tester Pro codes (see betaCodes.ts)
+ * /v1/admin/beta/(codes|close|open|list)   the same, for the developer (BETA_ADMIN_TOKEN)
  *
  * Hibernating WebSockets: an open room costs nothing while nobody is tapping. Rooms are deleted
  * after ROOM_IDLE_MS without activity, or ROOM_DONE_MS after the trade ends.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { BetaEnv, betaAdminRequest, betaCodeRequest } from './betaCodes';
 import { ClientMessage, CLOSE, CODE_LENGTH, Counts, NICKNAME_MAX, PROTOCOL, ROOM_DONE_MS, ROOM_IDLE_MS, RoomState, Seat, ServerMessage, SHARE_MAX_CARDS } from '../../src/trade/protocol';
 
-interface Env {
+interface Env extends BetaEnv {
   ROOMS: DurableObjectNamespace<TradeRoom>;
 }
+
+export { BetaCodes } from './betaCodes';
 
 const SEATS: Seat[] = ['A', 'B'];
 const CODE_RE = new RegExp(`^\\d{${CODE_LENGTH}}$`);
@@ -40,6 +45,9 @@ export default {
       }
       return json({ error: 'busy' }, 503);
     }
+    if (url.pathname === '/v1/beta-code' && req.method === 'POST') return betaCodeRequest(req, env);
+    const admin = /^\/v1\/admin\/beta\/(codes|close|open|list)$/.exec(url.pathname);
+    if (admin) return betaAdminRequest(req, env, admin[1]);
     const m = /^\/v1\/rooms\/(\d+)$/.exec(url.pathname);
     if (m && CODE_RE.test(m[1])) return env.ROOMS.get(env.ROOMS.idFromName(m[1])).fetch(req);
     return json({ error: 'not found' }, 404);

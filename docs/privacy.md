@@ -4,7 +4,7 @@ title: ArenaBox Privacy Policy
 
 # ArenaBox Privacy Policy
 
-*Effective December 8, 2026*
+*Effective December 20, 2026*
 
 ArenaBox is a collection and deck tracker for the Union Arena trading card game, made by Michael Komnick. This policy explains what the app does with your information. The short version: **ArenaBox has no accounts, no ads, and no analytics, and your collection stays on your device** unless you choose to back it up, share it, or trade.
 
@@ -45,6 +45,10 @@ Settings → Report A Bug writes a report and opens your Mail app with it attach
 ## Purchases
 
 ArenaBox Pro is bought through Apple's App Store. Apple handles the payment; ArenaBox only learns whether Pro is unlocked, and never sees your payment details.
+
+## Beta tester codes
+
+Beta testers get a free ArenaBox Pro code. To know who was in the beta, when ArenaBox opens it sends the ArenaBox trade server Apple's signed record of how the app was installed. That record says whether ArenaBox came from TestFlight or the App Store, and includes an ID that Apple makes for your download of ArenaBox. It doesn't include your name, email, or Apple Account. For TestFlight installs, the server keeps that ID, the dates it was seen, and the code it gave out, so each tester gets one code. App Store installs that were never in the beta aren't kept. This list is used only for beta codes and is deleted after the codes are given out.
 
 ## What ArenaBox doesn't do
 

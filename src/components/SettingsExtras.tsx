@@ -4,6 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import { appIconsSupported } from '../appIcon';
 import { cloudAvailable, deviceName } from '../cloud/icloud';
 import { deleteCloudBackup, syncNow, turnOffCloud, turnOnCloud, useCloud } from '../cloud/sync';
+import { redeemBetaCode, useBetaCode } from '../betaCode';
 import { offerPro, PRO_NAME, restorePurchases, useProduct } from '../iap';
 import { FREE_LIMIT, useUnlocks } from '../purchases';
 import { useStore } from '../store/useStore';
@@ -90,8 +91,19 @@ export function ThemeSection() {
 export function ProSection() {
   const pro = useUnlocks((s) => s.pro);
   const price = useProduct((s) => s.price);
+  const betaCode = useBetaCode((s) => s.code);
   return (
     <View style={{ gap: 10 }}>
+      {betaCode && !pro ? (
+        <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 14, gap: 8, borderWidth: 1, borderColor: colors.accent }}>
+          <Text style={[styles.text, { fontWeight: '600' }]}>Thanks For Testing ArenaBox!</Text>
+          <Text style={styles.muted}>Here's your free {PRO_NAME} code. It works once, on your Apple Account.</Text>
+          <Text selectable style={[styles.text, { fontSize: 22, fontWeight: '700', letterSpacing: 2, textAlign: 'center' }]}>
+            {betaCode}
+          </Text>
+          <Button title="Redeem Code" onPress={() => void redeemBetaCode()} />
+        </View>
+      ) : null}
       <View style={{ backgroundColor: colors.surface, borderRadius: 12, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[styles.text, { fontWeight: '600' }]}>{PRO_NAME}</Text>

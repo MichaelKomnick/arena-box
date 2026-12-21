@@ -1,1 +1,3 @@
 .wrangler/
+# The beta codes admin token (wrangler secret BETA_ADMIN_TOKEN); never commit it.
+.beta-admin-token

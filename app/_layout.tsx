@@ -12,6 +12,7 @@ import { AppMenuHost } from '../src/components/AppMenu';
 import { Tutorial } from '../src/components/Tutorial';
 import { installLog, log } from '../src/log';
 import { startCloud } from '../src/cloud/sync';
+import { checkBetaCode } from '../src/betaCode';
 import { connect, recheck } from '../src/iap';
 import { useUnlocks } from '../src/purchases';
 import { themeById, useTheme } from '../src/themes';
@@ -47,10 +48,15 @@ export default function RootLayout() {
   const { loaded, version, themeId } = useTheme();
   useEffect(() => void useTheme.getState().load(), []);
   // Pro's price and whether it's bought, again when the app comes back to the front (a
-  // refund, or a code redeemed in the App Store).
+  // refund, or a code redeemed in the App Store). Beta testers: their free Pro code (betaCode.ts).
   useEffect(() => {
     void connect();
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && void recheck());
+    void checkBetaCode();
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') return;
+      void recheck();
+      void checkBetaCode();
+    });
     return () => sub.remove();
   }, []);
   // iCloud Backup, when it's on.

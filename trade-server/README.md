@@ -26,3 +26,16 @@ npm run deploy                   # publish to Cloudflare
 
 Changing the messages in a way older apps can't follow: bump `PROTOCOL` in protocol.ts; older
 apps are then told to update.
+
+## Beta tester Pro codes
+
+`src/betaCodes.ts` keeps the list of TestFlight installs (checked with Apple's signed AppTransaction, `src/appleSigned.ts`) and gives each one Pro code. The admin token is a Cloudflare secret, kept on this Mac in `.beta-admin-token` (gitignored):
+
+```bash
+T=$(cat .beta-admin-token); U=https://arenabox-trade.michaelkomnick.dev/v1/admin/beta
+curl -s -H "authorization: Bearer $T" $U/list                          # testers so far
+curl -s -H "authorization: Bearer $T" --data-binary @codes.csv $U/codes  # load App Store Connect's one-time codes file
+curl -s -H "authorization: Bearer $T" -X POST $U/close                 # nobody new joins after this
+```
+
+Never commit the codes file. To test locally, run `wrangler dev` with `--var BETA_TEST_ROOT_SHA256:<test root's SHA-256>` (never set that on Cloudflare).
