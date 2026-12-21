@@ -10,21 +10,23 @@ import { showMenu } from './AppMenu';
 /**
  * "Prices updated 3 h ago · Check For New Prices" for a group of cards (a binder or the
  * whole collection). Prices come from TCGplayer once a day with the card data; the age
- * shown is the oldest price in the group, so it never looks fresher than it is.
+ * shown is the last download that priced these cards. A card TCGplayer stopped pricing keeps
+ * its old price, so it gets its own note instead of making the whole group look stale.
  */
 export function PriceStatus({ cardIds }: { cardIds: string[] }) {
   const cardCache = useStore((s) => s.cardCache);
   const [busy, setBusy] = useState(false);
 
-  const oldest = useMemo(() => {
-    let min: number | undefined;
+  const newest = useMemo(() => {
+    let max: number | undefined;
     let missing = false;
     for (const id of cardIds) {
       const at = cardCache[id]?.priceAt;
       if (at == null) missing = true;
-      else if (min == null || at < min) min = at;
+      else if (max == null || at > max) max = at;
     }
-    return { at: min, missing };
+    const older = max != null && cardIds.some((id) => (cardCache[id]?.priceAt ?? max!) < max!);
+    return { at: max, missing, older };
   }, [cardIds, cardCache]);
 
   if (!cardIds.length) return null;
@@ -46,8 +48,11 @@ export function PriceStatus({ cardIds }: { cardIds: string[] }) {
     );
   }
 
+  const notes = [newest.missing && 'some cards have no price', newest.older && 'some prices are older'].filter(Boolean);
   const label =
-    oldest.at == null ? 'Market Prices not downloaded yet' : `TCGplayer Market Prices updated ${timeAgo(oldest.at)}${oldest.missing ? ' (some cards have no price)' : ''}`;
+    newest.at == null
+      ? 'Market Prices not downloaded yet'
+      : `TCGplayer Market Prices updated ${timeAgo(newest.at)}${notes.length ? ` (${notes.join(', ')})` : ''}`;
 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
