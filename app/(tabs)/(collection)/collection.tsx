@@ -156,9 +156,9 @@ function ListsView() {
   const settings = useListSettings();
   const cards = useMemo(() => missingCards(decks, cardCache, collection), [decks, cardCache, collection]);
   const printings = useMemo(() => missingPrintings(decks, cardCache, collection), [decks, cardCache, collection]);
-  /** "12 cards · 15 copies short", or that nothing is missing. */
+  /** "12 cards · 15 copies missing", or that nothing is missing. */
   const summary = (rows: MissingRow[], noun: string) =>
-    `${rows.length ? `${plural(rows.length, noun)} · ${plural(rows.reduce((a, r) => a + r.needed - r.have, 0), 'copy', 'copies')} short` : 'Nothing missing'} · updates with your decks`;
+    `${rows.length ? `${plural(rows.length, noun)} · ${plural(rows.reduce((a, r) => a + r.needed - r.have, 0), 'copy', 'copies')} missing` : 'Nothing missing'} · updates with your decks`;
 
   const Row = ({ onPress, ...info }: React.ComponentProps<typeof ListInfo> & { onPress: () => void }) => (
     <ListRow onPress={onPress}>

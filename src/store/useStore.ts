@@ -386,6 +386,8 @@ interface State {
   /** Every card in the deck to its cheapest, regular or most expensive printing (see switchPlan). Returns copies changed. */
   switchPrintings: (deckId: string, choice: PrintingChoice) => number;
   setDeckPullMode: (deckId: string, mode: 'any' | 'exact') => void;
+  /** Count a deck in Missing Cards and Missing Alternate Printings (default), or leave it out. */
+  setDeckInMissing: (deckId: string, counted: boolean) => void;
   /** Pull exactly these printings into these slots (one history entry), e.g. from the pull sheet. */
   pullChoices: (deckId: string, choices: { slot: string; cardId: string; n: number }[]) => number;
   setDeckNotes: (id: string, notes: string) => void;
@@ -479,6 +481,7 @@ const RECORDED: Record<string, { action: string; mergeKey?: (...args: any[]) => 
   markOwnedInDeck: { action: 'deck' },
   swapInExact: { action: 'deck' },
   useAsStandIns: { action: 'deck' },
+  setDeckInMissing: { action: 'deck' },
   setPrintings: { action: 'deck' },
   switchPrintings: { action: 'deck' },
   pullChoices: { action: 'deck' },
@@ -912,6 +915,7 @@ export const useStore = create<State>()(
       pullChoices: (deckId, choices) => choices.reduce((a, c) => a + (c.n > 0 ? get().pullToDeck(deckId, c.slot, c.n, c.cardId) : 0), 0),
 
       setDeckPullMode: (deckId, pullMode) => set((s) => ({ decks: s.decks.map((d) => (d.id === deckId ? { ...d, pullMode } : d)) })),
+      setDeckInMissing: (deckId, counted) => set((s) => ({ decks: changeDeck(s.decks, deckId, { notInMissing: counted ? undefined : true }) })),
       setDeckNotes: (id, notes) => set((s) => ({ decks: s.decks.map((d) => (d.id === id ? { ...d, notes } : d)) })),
       addToDeck: (deckId, cardId, delta = 1) => {
         let changed = 0;

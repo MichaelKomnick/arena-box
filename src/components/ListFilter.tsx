@@ -10,7 +10,7 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { printingRows, seriesList } from '../deck/catalog';
-import { applyFilter, availableOptions, CardFilter, changedCount, FilterGroup, filterOptions, GROUPS, listDefault, RowAccess, SortKey, SORTS } from '../filters';
+import { applyFilter, availableOptions, CardFilter, changedCount, FilterGroup, filterOptions, GROUPS, listDefault, offersSort, RowAccess, SortKey, SORTS } from '../filters';
 import { useStore } from '../store/useStore';
 import { plural } from '../textFormat';
 import { colors, themed } from '../theme';
@@ -169,7 +169,7 @@ function FilterSheet<T>({
       </View>
     ) : null;
 
-  const sorts = SORTS.filter((x) => !hide.includes(x.key));
+  const sorts = SORTS.filter((x) => !hide.includes(x.key) && offersSort(x.key, access));
   const sort = sorts.find((x) => x.key === filter.sort) ?? sorts[0];
   // The sort's two directions, in its usual order first.
   const usual = sort.desc ? sort.high : sort.low;

@@ -13,7 +13,7 @@ import type { Card } from './types';
 type RaidFilter = 'only' | 'none' | null;
 
 /** The sorts a list can offer (see SORTS). */
-export type SortKey = 'name' | 'number' | 'value' | 'energy' | 'ap' | 'generated' | 'rarity' | 'recent';
+export type SortKey = 'name' | 'number' | 'value' | 'energy' | 'ap' | 'generated' | 'rarity' | 'recent' | 'missing';
 
 /** The filter groups that offer options to pick (Raid is separate: it's one or the other). */
 export const GROUPS = ['colors', 'sets', 'energy', 'generated', 'ap', 'types', 'triggers', 'rarities', 'art'] as const;
@@ -71,7 +71,12 @@ export const SORTS: { key: SortKey; label: string; desc?: boolean; low: string; 
   { key: 'generated', label: 'Energy Produced', low: 'Low To High', high: 'High To Low' },
   { key: 'rarity', label: 'Rarity', desc: true, low: 'Common First', high: 'Rarest First' },
   { key: 'recent', label: 'Recently Added', desc: true, low: 'Oldest First', high: 'Newest First' },
+  // Only lists whose rows have it (RowAccess.missing): Missing Cards and Missing Alternate Printings.
+  { key: 'missing', label: 'Amount Missing', desc: true, low: 'Fewest First', high: 'Most First' },
 ];
+
+/** Whether a list offers a sort: Amount Missing only where rows have an amount missing. */
+export const offersSort = <T,>(key: SortKey, a: RowAccess<T>) => key !== 'missing' || !!a.missing;
 
 /**
  * Lists that start differently from EMPTY_FILTER: a deck and its Add Cards sort by Energy Cost, low
@@ -185,6 +190,8 @@ export interface RowAccess<T> {
   printings?: (row: T) => Card[];
   /** When it was added (binders), for Recently Added. */
   addedAt?: (row: T) => number;
+  /** Copies missing (Missing Cards lists), for Amount Missing. */
+  missing?: (row: T) => number;
 }
 
 /** Whether a row passes every filter that's on. */
@@ -235,6 +242,7 @@ export function applyFilter<T>(rows: T[], f: CardFilter, a: RowAccess<T>): T[] {
     }),
     rarity: by((r) => rarityRank(a.card(r))),
     recent: by((r) => a.addedAt?.(r)),
+    missing: by((r) => a.missing?.(r)),
   };
   return out.sort((x, y) => cmp[f.sort](x, y) || name(x, y));
 }

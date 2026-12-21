@@ -249,6 +249,13 @@ export default function DeckDetail() {
               {report.series.length ? <Tag text={report.series.join(', ')} /> : null}
               <Ionicons name="chevron-forward" size={18} color={colors.muted} />
             </Pressable>
+            {deck.notInMissing ? (
+              <Pressable onPress={() => useStore.getState().setDeckInMissing(deck.id, true)} accessibilityRole="button" accessibilityHint="Counts this deck in Missing Cards again">
+                <Text style={styles.muted}>
+                  Left out of Missing Cards. <Text style={{ color: colors.accent }}>Include It</Text>
+                </Text>
+              </Pressable>
+            ) : null}
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <StatTile label="Cards" value={`${report.total}/${DECK_SIZE}`} color={report.total === DECK_SIZE ? colors.good : report.total > DECK_SIZE ? colors.bad : colors.text} />
               <StatTile label="Market Value" value={formatPrice(report.value)} />

@@ -105,6 +105,8 @@ export interface Deck extends Placed {
   pulled?: Record<string, number>;
   /** Pulling fills a slot with its own printing only ('exact') or any printing ('any', default). */
   pullMode?: 'any' | 'exact';
+  /** Left out of Missing Cards and Missing Alternate Printings (true); counted by default. */
+  notInMissing?: boolean;
   createdAt: number;
   updatedAt: number;
 }

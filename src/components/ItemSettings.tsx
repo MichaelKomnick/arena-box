@@ -250,7 +250,7 @@ export function useDeckSettings({ onDeleted }: Options = {}): DeckSettings {
   }
 
   function open(deck: Deck, extra: MenuButton[] = []) {
-    const { cardCache, collection, setDeckPullMode } = st();
+    const { cardCache, collection, setDeckPullMode, setDeckInMissing } = st();
     // Pull All covers the cards and the Action Points.
     const canPullAll = deckSummary(deck, cardCache, collection).canPull + deckSummary(deck, cardCache, collection, 'ap').canPull;
     const held = sumCounts(deck.pulled);
@@ -262,6 +262,8 @@ export function useDeckSettings({ onDeleted }: Options = {}): DeckSettings {
       ...(canPullAll ? [{ text: `Pull All Available (${canPullAll})`, onPress: () => pullWithChoice(deck, deckSlots(deck)) }] : []),
       ...(held > 0 ? [{ text: 'Return All To Collection', onPress: () => returnCopies(deck, null, null, 'Return every card in this deck to your collection?', 'They go back to the binders they came from, or wherever you choose.', () => {}) }] : []),
       { text: pullMode === 'any' ? 'Pull Exact Printings Only' : 'Pull Any Printing', onPress: () => setDeckPullMode(deck.id, pullMode === 'any' ? 'exact' : 'any') },
+      // Missing Cards and Missing Alternate Printings count every deck unless it's left out.
+      { text: deck.notInMissing ? 'Include In Missing Cards' : 'Leave Out Of Missing Cards', onPress: () => setDeckInMissing(deck.id, !!deck.notInMissing) },
       { text: 'Export', onPress: () => exportMenu(sharedItem('deck', deck)) },
       { text: 'View History', onPress: () => nav.push(`/history?deckId=${deck.id}`) },
       { text: 'Delete Deck', style: 'destructive', onPress: () => confirmDelete(deck) },
