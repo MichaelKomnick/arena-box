@@ -40,19 +40,27 @@ export const useBetaCode = create<BetaCode>()(
 
 let asking = false;
 
+/** How long to wait for Apple, and then for the server, before giving up until next time. */
+const TIMEOUT_MS = 30_000;
+const timeout = <T>(p: Promise<T>, what: string) =>
+  Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${what} timed out`)), TIMEOUT_MS))]);
+
 /** Ask the server for this tester's code (see the top of the file). Quiet when anything fails. */
 export async function checkBetaCode() {
   const { code, checkedAt, done } = useBetaCode.getState();
   if (!native || code || done || asking || (checkedAt && Date.now() - checkedAt < RECHECK_MS)) return;
+  // Not before the saved answer is read, or a tester with a code would ask again.
+  if (!useBetaCode.persist.hasHydrated()) return void useBetaCode.persist.onFinishHydration(() => void checkBetaCode());
   asking = true;
   try {
-    const record = await native.appTransaction();
-    if (!record) return;
+    log('Beta code', 'asking Apple for the install record');
+    const record = await timeout(native.appTransaction(), 'Apple');
+    if (!record) return log('Beta code', 'no install record (before iOS 16)');
     if ('error' in record) return logWarn('Beta code', `no install record: ${record.error}`);
     log('Beta code', `installed from: ${record.environment}`);
     // Development builds are signed by Xcode, not Apple, so the server can't check them.
     if (record.environment === 'Xcode') return;
-    const res = await fetch(`${TRADE_SERVER}/v1/beta-code`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jws: record.jws }) });
+    const res = await timeout(fetch(`${TRADE_SERVER}/v1/beta-code`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jws: record.jws }) }), 'The server');
     if (!res.ok) return logWarn('Beta code', `server answered ${res.status}`);
     const reply = (await res.json()) as { status: string; code?: string };
     useBetaCode.setState({ checkedAt: Date.now(), code: reply.status === 'code' ? reply.code : undefined, done: reply.status === 'not-tester' || reply.status === 'closed' });
