@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="ArenaBox is a collection and deck tracker for the Union Arena trading card game, for iPhone and iPad. Scan cards, build decks, track TCGplayer prices, and trade in person.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111216" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<title>ArenaBox</title>
+<script>
+  // Set the theme before the page draws, so it never flashes the wrong one.
+  document.documentElement.dataset.theme = localStorage.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+</script>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<header class="bar">
+  <a class="home" href="./"><img src="img/icon.png" alt=""><span class="name">ArenaBox</span></a>
+  <nav>
+    <a href="#beta">Beta</a>
+    <a href="#support">Support</a>
+    <a href="privacy">Privacy</a>
+    <button class="theme" id="theme" aria-label="Switch to dark mode">
+      <svg id="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg>
+    </button>
+  </nav>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <img class="icon" src="img/icon.png" alt="ArenaBox app icon">
+    <h1>Your Union Arena collection, in your pocket.</h1>
+    <p>A collection and deck tracker for the Union Arena trading card game, for iPhone and iPad. Scan cards, build decks, track TCGplayer prices, and trade in person.</p>
+    <a class="pill" href="#beta">Get The Beta On TestFlight</a>
+    <div class="note muted">Coming soon to the App Store; in beta on TestFlight now.</div>
+  </div>
+  <div class="devices">
+    <img class="tab" src="img/t-06-deck.jpg" alt="A deck on iPad">
+    <img src="img/p-01-search.jpg" alt="Card search on iPhone">
+  </div>
+
+  <section class="feat">
+    <img src="img/p-04-binder.jpg" alt="A binder of cards">
+    <div><h2>Binders that match your real ones.</h2><p>Scan cards straight into a binder, see every printing you own, and the market value of each binder.</p></div>
+  </section>
+  <section class="feat rev">
+    <img src="img/p-06-deck.jpg" alt="A deck and the cards it still needs">
+    <div><h2>Decks that know what you're missing.</h2><p>Build a deck and see which cards you own, which you need, and switch printings in one tap.</p></div>
+  </section>
+  <section class="feat">
+    <img src="img/p-09-trade-code.jpg" alt="A trade code and QR code">
+    <div><h2>Trade in person with a code.</h2><p>Start a trade, the other player scans the QR code, and you each pick cards from binders you've opened for trades.</p></div>
+  </section>
+
+  <section class="beta" id="beta">
+    <div class="narrow">
+      <h2>Join the Beta</h2>
+      <p>The ArenaBox beta is limited to 100 people, and everyone in it gets a free code for ArenaBox Pro when the app launches on the App Store.</p>
+      <a class="pill" href="https://testflight.apple.com/join/VcuyNvYm">Get The Beta On TestFlight</a>
+      <br>
+      <ol>
+        <li>Open the link on your iPhone or iPad.</li>
+        <li>Get Apple's free TestFlight app if you don't have it.</li>
+        <li>Tap Accept, then Install.</li>
+      </ol>
+
+      <div class="card">
+        <h3>Your free Pro code</h3>
+        <p>There's nothing to sign up for. When you open the beta version of ArenaBox, it checks with Apple that it was installed from TestFlight, and you're added to the beta tester list. No name or email is needed.</p>
+        <p>When ArenaBox launches, your code will show up in the app under Settings → ArenaBox Pro. Tap Redeem Code to use it. Each tester gets one code, which works once on your Apple Account.</p>
+        <p>To make sure you get yours:</p>
+        <ul>
+          <li>Open ArenaBox at least once from TestFlight, on the latest beta.</li>
+          <li>Keep the beta installed until launch, and open it again after launch to get your code.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="about">
+    <div class="narrow">
+      <h2>About</h2>
+      <p>I play Union Arena and wanted a better way to keep track of my cards, so I built ArenaBox. I'm a software developer, and I made it with help from Claude, an AI assistant. Card images, card data, and prices come from TCGplayer.</p>
+    </div>
+  </section>
+
+  <section id="support">
+    <div class="narrow">
+      <h2>Support</h2>
+      <p>Questions, problems, or ideas: email <a href="mailto:arenabox@michaelkomnick.me">arenabox@michaelkomnick.me</a>. To report a bug from the app, use Settings → Report A Bug, which attaches the app's log.</p>
+      <ul class="links">
+        <li><a href="privacy">Privacy Policy</a></li>
+        <li><a href="https://github.com/MichaelKomnick/arena-box">Source code on GitHub</a></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">ArenaBox is an unofficial fan app, not affiliated with or endorsed by Bandai or TCGplayer.</div>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>

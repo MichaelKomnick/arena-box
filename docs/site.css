@@ -1,0 +1,79 @@
+:root {
+  --bg: #ffffff; --bg2: #f5f5f7; --text: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7;
+  --accent: #ff5a36; --accent-text: #fff; --shot-shadow: 0 10px 30px rgba(0,0,0,.18);
+}
+[data-theme="dark"] {
+  --bg: #111216; --bg2: #1b1d23; --text: #f5f5f7; --muted: #a1a1a6; --line: #2c2e36;
+  --shot-shadow: 0 10px 30px rgba(0,0,0,.5);
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+body { margin: 0; font: 17px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; background: var(--bg); color: var(--text); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* Top bar */
+.bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 10px 20px; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid var(--line); }
+.bar img { width: 28px; height: 28px; border-radius: 7px; }
+.bar .name { font-weight: 600; color: var(--text); }
+.bar nav { margin-left: auto; display: flex; gap: 18px; align-items: center; font-size: 15px; }
+.bar nav a { color: var(--text); }
+.theme { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg2); color: var(--text); cursor: pointer; display: grid; place-items: center; padding: 0; }
+.theme svg { width: 18px; height: 18px; }
+
+.wrap { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+.narrow { max-width: 720px; margin: 0 auto; }
+.pill { display: inline-block; background: var(--accent); color: var(--accent-text); font-weight: 600; border-radius: 999px; padding: 11px 28px; font-size: 18px; }
+.pill:hover { text-decoration: none; filter: brightness(1.06); }
+.muted { color: var(--muted); }
+section { padding: 44px 0; border-top: 1px solid var(--line); }
+h2 { font-size: 32px; line-height: 1.2; margin: 0 0 14px; }
+h3 { font-size: 21px; margin: 28px 0 8px; }
+
+/* Hero */
+.hero { text-align: center; padding: 56px 0 8px; }
+.hero .icon { width: 120px; height: 120px; border-radius: 27px; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
+.hero h1 { font-size: 48px; margin: 16px 0 8px; line-height: 1.1; letter-spacing: -.01em; }
+.hero p { font-size: 21px; color: var(--muted); max-width: 640px; margin: 0 auto 22px; }
+.hero .note { font-size: 14px; margin-top: 10px; }
+.devices { display: flex; justify-content: center; align-items: flex-end; gap: 20px; padding: 32px 0 48px; }
+.devices img { height: 460px; border-radius: 18px; border: 1px solid var(--line); box-shadow: var(--shot-shadow); }
+
+/* Features */
+.feat { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+.feat img { width: 100%; max-width: 300px; border-radius: 18px; border: 1px solid var(--line); box-shadow: var(--shot-shadow); justify-self: center; }
+.feat.rev img { order: 2; }
+.feat h2 { font-size: 30px; }
+.feat p { color: var(--muted); margin: 0; }
+
+/* Beta */
+.beta { text-align: center; }
+.beta ol { text-align: left; display: inline-block; margin: 22px auto 0; padding-left: 22px; }
+.beta ol li { margin: 4px 0; }
+.card { background: var(--bg2); border-radius: 16px; padding: 22px 26px; margin-top: 32px; text-align: left; }
+.card h3 { margin-top: 0; }
+.card ul { margin: 8px 0 0; padding-left: 22px; }
+
+.links { list-style: none; padding: 0; margin: 14px 0 0; display: flex; gap: 22px; flex-wrap: wrap; }
+footer { padding: 28px 0 48px; font-size: 14px; color: var(--muted); border-top: 1px solid var(--line); text-align: center; }
+
+@media (max-width: 700px) {
+  .hero h1 { font-size: 36px; }
+  .hero p { font-size: 19px; }
+  .devices .tab { display: none; }
+  .devices img { height: 420px; }
+  .feat { grid-template-columns: 1fr; gap: 24px; text-align: center; }
+  .feat.rev img { order: 0; }
+  .bar nav a { display: none; }
+  h2, .feat h2 { font-size: 26px; }
+}
+.bar .home { display: flex; align-items: center; gap: 10px; }
+.bar .home:hover { text-decoration: none; }
+
+/* Privacy Policy and other text pages */
+.doc { max-width: 720px; margin: 0 auto; padding: 40px 0 24px; }
+.doc h1 { font-size: 40px; line-height: 1.15; margin: 0 0 6px; }
+.doc h2 { font-size: 24px; margin: 36px 0 10px; }
+.doc ul { padding-left: 22px; }
+.doc li { margin: 4px 0; }
+@media (max-width: 700px) { .doc h1 { font-size: 32px; } }
