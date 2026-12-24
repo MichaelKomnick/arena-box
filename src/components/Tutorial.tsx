@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, Linking, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { SITE_URL } from '../site';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from '../store/useStore';
 import { colors } from '../theme';
@@ -28,7 +29,9 @@ const PAGES: Page[] = [
       'Your Union Arena collection, decks and card prices, all on your phone.',
       'Every card is saved on the phone, so search and scanning work even offline. Card data and prices update once a day.',
       'Swipe to see what you can do, or tap Skip. You can open this again from Settings.',
+      'Find more information, including help and the privacy policy, at arenabox.michaelkomnick.me.',
     ],
+    extra: <Button title="Open The Website" kind="ghost" onPress={() => Linking.openURL(SITE_URL)} />,
   },
   {
     icon: 'scan-outline',

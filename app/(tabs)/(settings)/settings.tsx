@@ -3,6 +3,7 @@ import { nav } from '../../../src/nav';
 import * as FileSystem from 'expo-file-system';
 import React from 'react';
 import { ActivityIndicator, Linking, Platform, ScrollView, Text, View } from 'react-native';
+import { SITE_URL } from '../../../src/site';
 import { catalogProgress, parseSourceTime, syncCatalog } from '../../../src/catalog/sync';
 import { cloudAvailable, deviceName } from '../../../src/cloud/icloud';
 import { showMenu } from '../../../src/components/AppMenu';
@@ -112,6 +113,13 @@ export default function SettingsScreen() {
       <Text style={[styles.h2, { marginTop: 16 }]}>Help</Text>
       <Button title="Show Tutorial" kind="ghost" onPress={openTutorial} />
       <Button title="Report A Bug" kind="ghost" onPress={() => nav.push('/bug-report')} />
+      <Text style={[styles.muted, { marginTop: 4 }]}>
+        Find more information, including help and the privacy policy, at arenabox.michaelkomnick.me.
+      </Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button title="Open The Website" kind="ghost" onPress={() => Linking.openURL(SITE_URL)} style={{ flex: 1 }} />
+        <Button title="Privacy Policy" kind="ghost" onPress={() => Linking.openURL(`${SITE_URL}/privacy`)} style={{ flex: 1 }} />
+      </View>
 
       <Text style={[styles.muted, { marginTop: 24, fontSize: 11 }]}>
         Card data and prices from TCGplayer, made available by{' '}
