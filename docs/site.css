@@ -63,7 +63,8 @@ footer { padding: 28px 0 48px; font-size: 14px; color: var(--muted); border-top:
   .hero h1 { font-size: 36px; }
   .hero p { font-size: 19px; }
   .devices .tab { display: none; }
-  .devices img { height: 420px; }
+  /* Same size as the feature screenshots below it (they're one column on a phone). */
+  .devices img { height: auto; width: 100%; max-width: 300px; }
   .feat { grid-template-columns: 1fr; gap: 24px; text-align: center; }
   .feat.rev img { order: 0; }
   .bar nav a { display: none; }
