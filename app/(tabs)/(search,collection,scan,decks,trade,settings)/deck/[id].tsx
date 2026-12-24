@@ -11,13 +11,14 @@ import { openCard } from '../../../../src/cardSequence';
 import { showMenu } from '../../../../src/components/AppMenu';
 import { useDeckSettings } from '../../../../src/components/ItemSettings';
 import { ListControls, useFilteredRows } from '../../../../src/components/ListFilter';
+import { CopiesAction, CopiesSheet } from '../../../../src/components/CopiesSheet';
 import { ChangePrintingSheet } from '../../../../src/components/ChangePrintingSheet';
 import { DeckStats } from '../../../../src/components/DeckStats';
 import { MarkOwnedSheet } from '../../../../src/components/MarkOwnedSheet';
 import { TriggerChips } from '../../../../src/components/TriggerCounter';
-import { BarList, Button, CardRow, CardRowGroup, cardRows, ColorDots, HistoryButton, Input, SettingsButton, Stepper, styles, useCardColumns } from '../../../../src/components/ui';
+import { BarList, Button, CardRow, CardRowGroup, cardRows, ColorDots, HistoryButton, Input, LineUp, SettingsButton, Stepper, styles, useCardColumns } from '../../../../src/components/ui';
 import { isActionPoint, seriesList } from '../../../../src/deck/catalog';
-import { DeckSummary, deckSlots, deckSummary, leftoverSlots, PrintingChoice, slotStatus, switchPlan } from '../../../../src/deck/copies';
+import { DeckSummary, deckSummary, leftoverSlots, PrintingChoice, slotStatus, switchPlan } from '../../../../src/deck/copies';
 import { ACTION_POINTS_PER_DECK, DECK_SIZE } from '../../../../src/deck/rules';
 import { analyzeDeck } from '../../../../src/deck/validate';
 import { exportMenu, sharedItem } from '../../../../src/share/transfer';
@@ -56,6 +57,8 @@ export default function DeckDetail() {
   const { pullToDeck, markOwnedInDeck, swapInExact } = useStore();
   /** The deck card whose Mark As Owned sheet is open. */
   const [marking, setMarking] = useState<string | null>(null);
+  /** The deck card whose Copies sheet is open. */
+  const [copiesOf, setCopiesOf] = useState<string | null>(null);
   /** The card whose Change Printing sheet is open. */
   const [changing, setChanging] = useState<string | null>(null);
   /** The Deck Stats sheet is open. */
@@ -84,8 +87,9 @@ export default function DeckDetail() {
 
   const summary = deckSummary(deck, cardCache, collection);
   const apSummary = deckSummary(deck, cardCache, collection, 'ap');
-  // Pull All covers the cards and the Action Points.
-  const canPullAll = summary.canPull + apSummary.canPull;
+  // Pull All covers the 50 deck cards only: Action Points are pulled from their own rows (any Action
+  // Point you own could stand in, so pulling them all at once would only ask which ones).
+  const canPullAll = summary.canPull;
   const pullMode = deck.pullMode ?? 'any';
 
   /** Pull any printing (others stand in until you get yours), or the deck's exact printings only. */
@@ -154,9 +158,28 @@ export default function DeckDetail() {
 
 
   /**
+   * A button in the Copies sheet: close it, then (once it's gone, as iOS shows one sheet at a
+   * time) open what the button asked for.
+   */
+  function copiesAction(slotId: string, a: CopiesAction) {
+    setCopiesOf(null);
+    const st = slotStatus(deck!, slotId, cardCache, collection);
+    if (!st) return;
+    const name = listName(st.slot.name);
+    const next = {
+      pull: () => pull(slotId),
+      markOwned: () => setMarking(slotId),
+      changePrinting: () => setChanging(slotId),
+      returnExtra: () => settings.askAboutExtra(deck!.id, slotId),
+      returnAll: () => settings.returnCopies(deck!, slotId, st.inDeck, `Return ${name} to your collection?`, `${st.inDeck} in this deck.`),
+    }[a];
+    setTimeout(next, 450);
+  }
+
+  /**
    * A deck card or Action Point: how many the deck needs (stepper), how many are in it (and
-   * stand-ins), what you own of each printing, and Pull / Swap In / Mark As Owned / Return To Collection.
-   * Same in List and Grid.
+   * stand-ins), and Copies, which opens everything else about its copies (what you own of each
+   * printing too; see CopiesSheet). Same in List and Grid.
    */
   function slotRow({ card, n: needed }: Row, ids: string[]) {
     const st = slotStatus(deck!, card.id, cardCache, collection);
@@ -171,7 +194,6 @@ export default function DeckDetail() {
           ? `✓ ${st.needed} of ${st.needed} in deck`
           : `${Math.min(st.inDeck, st.needed)} of ${st.needed} in deck${st.standIns ? ` (${plural(st.standIns, 'stand-in')})` : ''}${extra ? ` · ${extra} extra` : ''}`
       : '';
-    const owned = st?.printings.filter((p) => p.inBinders + p.inDecks > 0) ?? [];
     const canPull = st ? Math.min(st.needed - st.inDeck, st.availableExact + st.availableOther) : 0;
     const stepper = (
       <Stepper
@@ -188,17 +210,15 @@ export default function DeckDetail() {
         onPress={() => openCard(ids, ids.indexOf(card.id), deck!.id)}
         detail={
           st ? (
-            <View style={{ gap: 2, marginTop: 2 }}>
-              <Text style={[styles.muted, { color: extra ? colors.warn : complete ? colors.good : st.inDeck ? colors.warn : colors.muted, fontWeight: '600' }]}>{status}</Text>
-              <Text style={styles.muted}>Own: {owned.length ? owned.map((p) => `${printingName(p.card)} ×${p.inBinders + p.inDecks}`).join(' · ') : 'none'}</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4, marginTop: 2 }}>
-                {canPull > 0 ? <Action label={`Pull ${canPull}`} onPress={() => pull(card.id)} /> : null}
-                {st.standIns && st.availableExact ? <Action label={`Swap In 1 ${printingName(st.slot)}`} onPress={() => swapInExact(deck!.id, card.id)} /> : null}
-                {st.inDeck < st.needed ? <Action label="Mark As Owned" onPress={() => setMarking(card.id)} /> : null}
-                {st.needed > 0 && st.printings.length > 1 ? <Action label="Change Printing" onPress={() => setChanging(card.id)} /> : null}
-                {extra > 0 ? <Action label={`Return ${extra} Extra`} onPress={() => settings.askAboutExtra(deck!.id, card.id)} /> : null}
-                {st.inDeck > 0 && st.needed > 0 ? <Action label="Return To Collection" onPress={() => settings.returnCopies(deck!, card.id, st.inDeck, `Return ${name} to your collection?`, `${st.inDeck} in this deck.`)} /> : null}
-              </View>
+            // Each line is a LineUp part, so in Grid it starts at the same height as on the card beside it.
+            <View style={{ marginTop: 2 }}>
+              <LineUp part="status" style={{ marginBottom: 2 }}>
+                <Text style={[styles.muted, { color: !st.needed ? colors.muted : countColor(st.inDeck, st.needed, st.standIns + extra), fontWeight: '600' }]}>{status}</Text>
+              </LineUp>
+              {/* Big and on its own line, away from the stepper below, so it's easy to hit. */}
+              <LineUp part="copies">
+                <Button title={canPull > 0 ? `Copies · ${canPull} To Pull` : 'Copies'} kind="ghost" style={{ marginTop: 8 }} onPress={() => setCopiesOf(card.id)} />
+              </LineUp>
             </View>
           ) : null
         }
@@ -270,7 +290,7 @@ export default function DeckDetail() {
               <View style={[styles.box, { padding: 12, gap: 10 }]}>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
                   <Text style={[styles.text, { fontWeight: '700' }]}>Your Copies</Text>
-                  <Text style={{ color: isFull(summary) ? colors.good : colors.muted }}>{inDeckText(summary)}</Text>
+                  <Text style={{ color: countColor(summary.inDeck, summary.needed, summary.standIns) }}>{inDeckText(summary)}</Text>
                 </View>
                 <View style={{ height: 6, borderRadius: 3, backgroundColor: colors.surface2, overflow: 'hidden' }}>
                   <View style={{ height: 6, width: `${Math.min(100, (summary.inDeck / summary.needed) * 100)}%`, backgroundColor: isFull(summary) ? colors.good : colors.accent }} />
@@ -281,7 +301,7 @@ export default function DeckDetail() {
                     {summary.notOwned ? <Tag text={`${summary.notOwned} not owned`} /> : null}
                   </View>
                 ) : null}
-                {canPullAll ? <Button title={`Pull All Available (${canPullAll})`} kind="ghost" onPress={() => settings.pullWithChoice(deck, deckSlots(deck))} /> : null}
+                {canPullAll ? <Button title={`Pull All Available (${canPullAll})`} kind="ghost" onPress={() => settings.pullWithChoice(deck, Object.keys(deck.cards))} /> : null}
                 <Pressable
                   onPress={choosePullMode}
                   accessibilityRole="button"
@@ -326,7 +346,7 @@ export default function DeckDetail() {
               Action Points ({apTotal}/{ACTION_POINTS_PER_DECK})
             </Text>
             {apSummary.needed ? (
-              <Text style={[styles.muted, { color: isFull(apSummary) ? colors.good : colors.muted }]}>
+              <Text style={[styles.muted, { color: countColor(apSummary.inDeck, apSummary.needed, apSummary.standIns) }]}>
                 {inDeckText(apSummary)}
               </Text>
             ) : null}
@@ -345,6 +365,7 @@ export default function DeckDetail() {
           </View>
         }
       />
+      <CopiesSheet deck={deck} slotId={copiesOf} onClose={() => setCopiesOf(null)} onAction={(a) => copiesAction(copiesOf!, a)} />
       <ChangePrintingSheet deck={deck} cardId={changing} onClose={() => setChanging(null)} />
       <MarkOwnedSheet
         status={marking ? slotStatus(deck, marking, cardCache, collection) : null}
@@ -370,17 +391,14 @@ export default function DeckDetail() {
 
 /** "38 of 50 in deck · 2 stand-ins" */
 const inDeckText = (sum: DeckSummary) => `${sum.inDeck} of ${sum.needed} in deck${sum.standIns ? ` · ${plural(sum.standIns, 'stand-in')}` : ''}`;
+/**
+ * How a count of copies in the deck reads: red when copies are missing altogether, yellow when
+ * every copy is there but some are other printings standing in (or extras), green when every
+ * copy is the printing the deck asks for.
+ */
+const countColor = (inDeck: number, needed: number, offPrinting: number) => (inDeck < needed ? colors.bad : offPrinting ? colors.warn : colors.good);
 /** Every slot filled with its own printing. */
 const isFull = (sum: DeckSummary) => sum.inDeck >= sum.needed && !sum.standIns;
-
-/** A small text action under a deck card (Pull 2, Swap In, Mark As Owned, Return To Collection). */
-function Action({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} hitSlop={8} accessibilityRole="button">
-      <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 13 }}>{label}</Text>
-    </Pressable>
-  );
-}
 
 /** A number with a small label over it, at the top of a deck. */
 function StatTile({ label, value, color }: { label: string; value: string; color?: string }) {

@@ -9,7 +9,7 @@
 import { nav } from '../nav';
 import React, { useState } from 'react';
 import { addCardToDeck } from '../deck/addCard';
-import { deckSummary, defaultPull, deckSlots, movableToOtherPrintings, PullChoice, returnPlan, slotStatus } from '../deck/copies';
+import { deckSummary, defaultPull, movableToOtherPrintings, PullChoice, returnPlan, slotStatus } from '../deck/copies';
 import { listName, printingName } from '../scan/printings';
 import { exportMenu, sharedItem } from '../share/transfer';
 import { sumCounts } from '../store/collection';
@@ -251,15 +251,15 @@ export function useDeckSettings({ onDeleted }: Options = {}): DeckSettings {
 
   function open(deck: Deck, extra: MenuButton[] = []) {
     const { cardCache, collection, setDeckPullMode, setDeckInMissing } = st();
-    // Pull All covers the cards and the Action Points.
-    const canPullAll = deckSummary(deck, cardCache, collection).canPull + deckSummary(deck, cardCache, collection, 'ap').canPull;
+    // Pull All covers the 50 deck cards only; Action Points are pulled from their own rows.
+    const canPullAll = deckSummary(deck, cardCache, collection).canPull;
     const held = sumCounts(deck.pulled);
     const pullMode = deck.pullMode ?? 'any';
     showMenu(extra.length ? deck.name : '', undefined, [
       ...extra,
       { text: 'Change Name', onPress: () => setRenaming(deck) },
       { text: 'Change Set And Colors', onPress: () => setEditing(deck) },
-      ...(canPullAll ? [{ text: `Pull All Available (${canPullAll})`, onPress: () => pullWithChoice(deck, deckSlots(deck)) }] : []),
+      ...(canPullAll ? [{ text: `Pull All Available (${canPullAll})`, onPress: () => pullWithChoice(deck, Object.keys(deck.cards)) }] : []),
       ...(held > 0 ? [{ text: 'Return All To Collection', onPress: () => returnCopies(deck, null, null, 'Return every card in this deck to your collection?', 'They go back to the binders they came from, or wherever you choose.', () => {}) }] : []),
       { text: pullMode === 'any' ? 'Pull Exact Printings Only' : 'Pull Any Printing', onPress: () => setDeckPullMode(deck.id, pullMode === 'any' ? 'exact' : 'any') },
       // Missing Cards and Missing Alternate Printings count every deck unless it's left out.

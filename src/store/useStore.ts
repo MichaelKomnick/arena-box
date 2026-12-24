@@ -17,7 +17,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { persist, PersistStorage } from 'zustand/middleware';
-import { deckIdOf, deckLocation, inBinders, isDeckLocation, pulledKey, movableToOtherPrintings, PrintingChoice, pullOrder, resortCopies, returnOrder, switchPlan, slotStatus } from '../deck/copies';
+import { deckIdOf, deckLocation, inBinders, isDeckLocation, pulledEntries, pulledKey, movableToOtherPrintings, PrintingChoice, pullOrder, resortCopies, returnOrder, switchPlan, slotStatus } from '../deck/copies';
 import { isActionPoint } from '../deck/catalog';
 import { ACTION_POINTS_PER_DECK, allowedAdd } from '../deck/rules';
 import { CardFilter, listDefault } from '../filters';
@@ -371,6 +371,13 @@ interface State {
   returnFromDeck: (deckId: string, slotId: string | null, n: number | null, to?: { binderId?: string; remove?: boolean; standInsOnly?: boolean }) => number;
   /** Copies you have in hand but never added (card id -> copies): add them to the collection straight into the deck. */
   markOwnedInDeck: (deckId: string, slotId: string, counts: Record<string, number>) => void;
+  /**
+   * Change Owned Printing: n copies of one printing in a deck slot are really another printing of
+   * the card (e.g. marked as owned before TCGplayer listed the box topper). Your collection and
+   * the deck both change; the copies stay in the slot, and keep the binder they came from.
+   * Copies marked owned in the deck change first. Returns copies changed.
+   */
+  relabelInDeck: (deckId: string, slotId: string, fromCardId: string, toCardId: string, n: number) => number;
   /** Replace a stand-in with a copy of the slot's own printing from a binder (the stand-in goes home). */
   swapInExact: (deckId: string, slotId: string) => boolean;
   /**
@@ -479,6 +486,7 @@ const RECORDED: Record<string, { action: string; mergeKey?: (...args: any[]) => 
   pullToDeck: { action: 'deck' },
   returnFromDeck: { action: 'deck' },
   markOwnedInDeck: { action: 'deck' },
+  relabelInDeck: { action: 'deck' },
   swapInExact: { action: 'deck' },
   useAsStandIns: { action: 'deck' },
   setDeckInMissing: { action: 'deck' },
@@ -872,6 +880,35 @@ export const useStore = create<State>()(
           }
           return { collection, decks: changeDeck(s.decks, deckId, { pulled }) };
         }),
+
+      relabelInDeck: (deckId, slotId, fromCardId, toCardId, n) => {
+        let changed = 0;
+        set((s) => {
+          const deck = s.decks.find((d) => d.id === deckId);
+          if (!deck || fromCardId === toCardId || !s.cardCache[toCardId]) return {};
+          const loc = deckLocation(deckId);
+          const now = Date.now();
+          let collection = s.collection;
+          const pulled = { ...deck.pulled };
+          // Marked-owned copies ('' origin) first: they're the ones most likely entered as a guess.
+          const piles = pulledEntries(deck)
+            .filter((p) => p.slot === slotId && p.cardId === fromCardId)
+            .sort((a, b) => Number(!!a.from) - Number(!!b.from));
+          for (const p of piles) {
+            const k = Math.min(n - changed, p.n);
+            if (k <= 0) break;
+            const r = moveCopies(collection, fromCardId, loc, null, k, now);
+            if (!r.moved) continue;
+            collection = moveCopies(r.collection, toCardId, null, loc, r.moved, now).collection;
+            pulled[pulledKey(slotId, fromCardId, p.from)] -= r.moved;
+            const to = pulledKey(slotId, toCardId, p.from);
+            pulled[to] = (pulled[to] ?? 0) + r.moved;
+            changed += r.moved;
+          }
+          return changed ? { collection, decks: changeDeck(s.decks, deckId, { pulled }) } : {};
+        });
+        return changed;
+      },
 
       setPrintings: (deckId, counts) =>
         set((s) => {

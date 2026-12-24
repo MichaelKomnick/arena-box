@@ -6,7 +6,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useNavigation } from 'expo-router';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, DimensionValue, FlatList, FlatListProps, ListRenderItem, Platform, Pressable, StyleSheet, Switch, Text, TextInput, TextInputProps, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { COLOR_SWATCH } from '../deck/catalog';
 import { holoLook, listName, numberAndRarity } from '../scan/printings';
@@ -275,7 +275,8 @@ export function CardImage({ card, width, large }: { card?: Card; width: number |
   const holo = holoLook(card);
   if (!holo) return image;
   return (
-    <View style={{ width: size.width, borderRadius: 6, overflow: 'hidden' }}>
+    // The picture's own size, so a list row (which stretches its children) can't make the foil frame taller than the card.
+    <View style={{ ...size, alignSelf: 'flex-start', borderRadius: 6, overflow: 'hidden' }}>
       {image}
       <Image source={HOLO[holo]} style={StyleSheet.absoluteFill} contentFit="fill" pointerEvents="none" />
       <HoloShine />
@@ -460,15 +461,61 @@ export function cardRows<T>(items: T[], columns: number): T[][] {
   return rows;
 }
 
+/**
+ * Lining up cards side by side in Grid: each card's parts (name, number, price, the list's own
+ * lines) report their natural height, and every card in the row gives that part the tallest
+ * one's height, so the same part starts at the same height across the row however the text
+ * wraps. Nothing is cut off: shorter parts just get blank space under them.
+ */
+interface RowLineUp {
+  /** The tallest height of a part in the row (0 until measured). */
+  height: (part: string) => number;
+  report: (cell: number, part: string, h: number) => void;
+}
+const RowLineUpContext = React.createContext<{ lineUp: RowLineUp; cell: number } | null>(null);
+
+function useRowLineUp(): RowLineUp {
+  const [heights, setHeights] = useState<Record<string, Record<number, number>>>({});
+  return useMemo(
+    () => ({
+      height: (part) => Math.max(0, ...Object.values(heights[part] ?? {})),
+      report: (cell, part, h) =>
+        setHeights((prev) => {
+          const r = Math.ceil(h);
+          if (prev[part]?.[cell] === r) return prev;
+          return { ...prev, [part]: { ...prev[part], [cell]: r } };
+        }),
+    }),
+    [heights]
+  );
+}
+
+/**
+ * One part of a card that lines up with the same part of the cards beside it in Grid (see
+ * RowLineUp). Render it on every card in a list even when it's empty, so the parts stay in step.
+ * Outside a Grid row it's a plain View.
+ */
+export function LineUp({ part, children, style }: { part: string; children?: React.ReactNode; style?: ViewStyle }) {
+  const ctx = React.useContext(RowLineUpContext);
+  if (!ctx) return <View style={style}>{children}</View>;
+  return (
+    <View style={[style, { minHeight: ctx.lineUp.height(part) }]}>
+      {/* The natural height is measured inside, so the min height above can grow and shrink. */}
+      <View onLayout={(e) => ctx.lineUp.report(ctx.cell, part, e.nativeEvent.layout.height)}>{children}</View>
+    </View>
+  );
+}
+
 /** One row from cardRows: the card itself in List, cards side by side in Grid (a last row that isn't full keeps their size). */
 export function CardRowGroup<T>({ items, columns, render }: { items: T[]; columns: number; render: (item: T) => React.ReactNode }) {
   const layout = useCardLayout();
+  const lineUp = useRowLineUp();
   if (layout === 'list') return <>{items.map((x, i) => <React.Fragment key={i}>{render(x)}</React.Fragment>)}</>;
   return (
     <View style={{ flexDirection: 'row', gap: GRID_GAP, paddingHorizontal: GRID_PAD, paddingVertical: GRID_GAP / 2 }}>
       {items.map((x, i) => (
         <View key={i} style={{ flex: 1 }}>
-          {render(x)}
+          <RowLineUpContext.Provider value={{ lineUp, cell: i }}>{render(x)}</RowLineUpContext.Provider>
         </View>
       ))}
       {Array.from({ length: columns - items.length }, (_, i) => (
@@ -533,10 +580,20 @@ export function CardRow({
           ) : null}
         </View>
         {/* Everything List shows except the Effect and Trigger text. */}
+        {/* Each part lines up with the cards beside it, however its text wraps (see LineUp). */}
         <View style={{ marginTop: 6 }}>
-          <Text style={styles.name}>{listName(card.name)}</Text>
-          <Text style={styles.muted}>{idAndPrice(card)}</Text>
-          <AltPrintingsNote count={altPrintings} />
+          <LineUp part="name">
+            <Text style={styles.name}>{listName(card.name)}</Text>
+          </LineUp>
+          <LineUp part="number">
+            <Text style={styles.muted}>{numberAndRarity(card)}</Text>
+          </LineUp>
+          <LineUp part="price">
+            <Text style={styles.muted}>{formatPrice(card.marketPrice)}</Text>
+          </LineUp>
+          <LineUp part="alt">
+            <AltPrintingsNote count={altPrintings} />
+          </LineUp>
           {detail}
         </View>
         {/* Controls centered under the card in Grid (List keeps them at the right). */}
