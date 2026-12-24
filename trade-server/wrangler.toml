@@ -5,8 +5,8 @@ compatibility_date = "2025-10-01"
 
 # The app's address. Cloudflare creates the DNS record for it on deploy.
 routes = [{ pattern = "arenabox-trade.michaelkomnick.dev", custom_domain = true }]
-# The old address, for installs from before the custom domain. Turn off (false) at 1.0.
-workers_dev = true
+# The old workers.dev address is off: every build in use (21 and up) uses the custom domain.
+workers_dev = false
 
 [[durable_objects.bindings]]
 name = "ROOMS"

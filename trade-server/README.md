@@ -11,7 +11,7 @@ see. The messages are in `../src/trade/protocol.ts` (shared with the app).
 - Over the free plan's limits, Cloudflare answers 429 or 5xx until the daily reset (midnight
   UTC). The app tells people trading is busy and to try again later, instead of blaming their
   internet (`busy` in `src/trade/room.ts`). Moving to the paid plan raises the limits.
-- Live at https://arenabox-trade.michaelkomnick.dev (`TRADE_SERVER` in `src/trade/room.ts`). The old address, https://arenabox-trade.komnick.workers.dev, stays on for installs from before the custom domain until 1.0.
+- Live at https://arenabox-trade.michaelkomnick.dev (`TRADE_SERVER` in `src/trade/room.ts`). The old workers.dev address is turned off (`workers_dev = false`).
 
 ## Work on it
 
