@@ -1,6 +1,6 @@
 /**
  * Deck Stats: how a deck's 50 cards spread over energy cost (the curve), energy made, BP, AP cost,
- * trigger and type, as bar charts: upright bars for the curves (cost, energy made), bars across for
+ * trigger and type, as bar charts, then the odds of drawing cards (DeckOdds): upright bars for the curves (cost, energy made), bars across for
  * the rest, whose names need room. Opened by the Stats button on a deck's page.
  */
 import React from 'react';
@@ -11,6 +11,7 @@ import { useStore } from '../store/useStore';
 import { plural } from '../textFormat';
 import { colors } from '../theme';
 import type { Deck } from '../types';
+import { DeckOdds, StatSection as Section } from './DeckOdds';
 import { Modal } from './Modal';
 import { SheetHeader, styles } from './ui';
 
@@ -62,19 +63,6 @@ function RowChart({ bars }: { bars: Bar[] }) {
   );
 }
 
-/** A titled chart with a line under the title. */
-function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
-  return (
-    <View style={[styles.box, { padding: 14, gap: 10 }]}>
-      <View style={{ gap: 2 }}>
-        <Text style={styles.h2}>{title}</Text>
-        {note ? <Text style={styles.muted}>{note}</Text> : null}
-      </View>
-      {children}
-    </View>
-  );
-}
-
 export function DeckStats({ deck, onClose }: { deck: Deck | null; onClose: () => void }) {
   const cardCache = useStore((s) => s.cardCache);
   const st = deck ? deckStats(deck.cards, cardCache) : null;
@@ -109,6 +97,7 @@ export function DeckStats({ deck, onClose }: { deck: Deck | null; onClose: () =>
             <Section title="Card Types">
               <RowChart bars={st.types} />
             </Section>
+            {deck ? <DeckOdds cards={deck.cards} cardCache={cardCache} total={st.total} /> : null}
           </ScrollView>
         ) : null}
       </SafeAreaView>
