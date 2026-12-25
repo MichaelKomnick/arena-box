@@ -110,7 +110,7 @@ unofficial. So these drafts keep "Union Arena" out of the name, subtitle, and ke
 > Make binders that match your real binders and boxes, track how many copies you have, and see what your collection is worth. Make lists for wants and trades, and keep everything in folders in the order you like.
 >
 > DECKS LINKED TO YOUR COLLECTION
-> Build a deck and ArenaBox shows which cards you already own and which you're missing. Pull the copies you own out of your binders and into the deck, so you always know where every card is, and they go back to the right binder when you take them out. Short on an alternate printing? Use another printing of the same card as a stand-in. ArenaBox checks deck size, copy limits, and series as you go, and Stats show your deck's energy curve, energy made, BP, triggers, Action Point costs, and card types.
+> Build a deck and ArenaBox shows which cards you already own and which you're missing. Pull the copies you own out of your binders and into the deck, so you always know where every card is, and they go back to the right binder when you take them out. Short on an alternate printing? Use another printing of the same card as a stand-in. ArenaBox checks deck size, copy limits, and series as you go, and Stats show your deck's energy curve, energy made, BP, triggers, Action Point costs, and card types, plus your odds of drawing each card and what your life cards hold.
 >
 > TRADE WITH FRIENDS
 > Start a trade and share the 6-digit code or QR code, so a friend can join from anywhere. Pick cards from each other's trade binders with prices side by side. When you both accept, both collections update.
@@ -128,7 +128,7 @@ unofficial. So these drafts keep "Union Arena" out of the name, subtitle, and ke
 > No sign-up, no ads, no tracking. Your collection stays on your device.
 >
 > ARENABOX PRO
-> The free version lets you make 5 binders, decks, and lists in total, combined (for example, 3 binders and 2 decks). Your Unsorted cards and the automatic Missing lists don't count toward the limit. ArenaBox Pro is a one-time purchase, not a subscription. It removes the limit, so you can make as many binders, decks, and lists as you like, and adds extra color themes.
+> The free version lets you make 5 binders, decks, and lists in total, combined (for example, 3 binders and 2 decks). Your Unsorted cards and the automatic Missing lists don't count toward the limit. ArenaBox Pro is a one-time purchase, not a subscription. It removes the limit, so you can make as many binders, decks, and lists as you like, and adds extra color themes, accent colors, and matching app icons.
 >
 > ArenaBox is an unofficial fan app. It is not affiliated with, endorsed by, or sponsored by Bandai or TCGplayer. Union Arena and all card names and images are the property of their respective owners. Prices are TCGplayer market prices: a rough estimate from TCGplayer's own calculations, not necessarily what a card is really worth. Check current prices yourself before buying, selling, or trading.
 
