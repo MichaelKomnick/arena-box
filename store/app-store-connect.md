@@ -205,7 +205,38 @@ Price ($3.99) and product ID (com.arenabox.app.pro, non-consumable) are already 
 
 > ArenaBox Pro is a one-time, non-consumable purchase. Free users can make 5 binders, decks, and lists in total; Pro removes that limit and unlocks the Black, Ocean, Forest, and Sakura themes, every accent color, and matching app icons. To find it: Settings tab → ArenaBox Pro → Unlock. It's also offered when a free user tries to make a 6th binder, deck, or list, or picks a paid theme. Restore Purchases is in the same section.
 
-## Still to do for the listing
+## Part 5: Submit 1.0 (App Store Connect → ArenaBox → 1.0 Prepare for Submission)
 
-- **Screenshots:** iPhone 6.9" (1320 × 2868) and iPad 13" (2064 × 2752), 3 to 10 each.
-- **App Review notes:** reuse the Beta App Review notes in `testflight-beta.md`.
+Screenshots, text, privacy, and age rating are done. Last steps on the 1.0 page:
+
+1. **Build:** tap **Add Build** and choose **1.0.0 (23)**. It shows up about 15–30 minutes after upload, once Apple finishes processing it.
+2. **In-App Purchases and Subscriptions:** tap **+** and select **ArenaBox Pro**. The first in-app purchase has to be submitted together with an app version. Before that, open ArenaBox Pro (Part 4) and upload the review screenshot `store/screenshots/review/pro-unlock.png`. Its status should say **Ready to Submit**.
+3. **App Review Information:**
+   - **Sign-in required:** No.
+   - **Contact:** your name, phone, and email (only Apple sees these).
+   - **Notes:**
+
+> ArenaBox is an unofficial collection and deck tracker for the Union Arena trading card game. No account or sign-in is needed: open the app and it downloads the card list (a few seconds on first launch).
+>
+> To try the main features:
+> - Search tab: type a card name (for example "Ichigo") and tap a card to add copies to your collection.
+> - Collection tab: binders and lists of your cards. Decks tab: tap New Deck to build a deck, then Stats for its charts and draw odds.
+> - Scan tab: point the camera at a Union Arena card. Without a card, you can use the other tabs instead.
+> - Trade tab: needs two devices running ArenaBox. One taps Start A Trade, the other joins with the 6-digit code or QR code.
+>
+> ArenaBox Pro is a one-time, non-consumable in-app purchase: Settings → ArenaBox Pro → Unlock. It removes the limit of 5 binders, decks, and lists, and unlocks extra themes, accent colors, and app icons. Restore Purchases is in the same section.
+>
+> People who tested the TestFlight beta receive a free one-time offer code for ArenaBox Pro. For them only, Settings → ArenaBox Pro shows the code and a Redeem Code button, which opens Apple's offer code sheet. Other users never see this.
+>
+> Settings → Help links to the app's website and to the ArenaBox Discord, where users report bugs and request features.
+>
+> Card data and prices come from TCGplayer through the public TCGCSV service. The app is not affiliated with Bandai or TCGplayer, and says so in Settings (at the bottom).
+
+4. **Version Release:** choose **Manually release this version**. After approval, the version waits as **Pending Developer Release** until you tap **Release This Version**.
+5. Tap **Add for Review**, then **Submit to App Review**. Review usually takes 1–2 days.
+
+## After approval, before you release
+
+1. Create the beta testers' Pro offer codes (Monetization → In-App Purchases → ArenaBox Pro → Offer Codes), download the CSV, and give Claude its path. Don't commit it.
+2. On release day, close the public TestFlight link (TestFlight → External Testing → your group → Public Link → Disable).
+3. Tap **Release This Version**.

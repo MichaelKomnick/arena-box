@@ -3,7 +3,7 @@
     "name": "ArenaBox",
     "slug": "arena-box",
     "scheme": "arenabox",
-    "version": "0.1.2",
+    "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
@@ -60,7 +60,7 @@
           }
         ]
       },
-      "buildNumber": "22"
+      "buildNumber": "23"
     },
     "android": {
       "package": "com.arenabox.app",
