@@ -99,6 +99,15 @@ eas device:create                                          # register your iPhon
 eas build --profile development --platform ios            # install via the link/QR code it prints
 ```
 
+### iOS Simulator on an Apple Silicon Mac
+Google ML Kit, which the scanner uses, has simulator code only for Intel Macs, so on an Apple Silicon Mac Xcode won't build ArenaBox for any simulator ("doesn't match ArenaBox.app's supported platforms"). To build for the simulator, leave ML Kit out first. Everything works except the Scan tab:
+```bash
+scripts/simulator-mlkit.sh on       # leave ML Kit out, then build for the simulator
+scripts/simulator-mlkit.sh off      # put ML Kit back before any device, TestFlight, or App Store build
+scripts/simulator-mlkit.sh status   # check which state the pods are in
+```
+It's off by default. It only takes effect when `ARENABOX_SIM_NO_MLKIT=1` is set during `pod install` (see `react-native.config.js`). An archive built while it's on would ship without the scanner, so always turn it off when you're done.
+
 ## Notes
 - Card data comes from the companion `arena-box-data` repo: a daily job builds static JSON from [TCGCSV](https://tcgcsv.com) (TCGplayer data) and publishes it to Cloudflare Pages. The app checks a small manifest and downloads only the sets that changed, plus that day's prices.
 - Unofficial fan project, not affiliated with Bandai or TCGplayer.
