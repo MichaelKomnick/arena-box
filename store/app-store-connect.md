@@ -118,7 +118,7 @@ unofficial. So these drafts keep "Union Arena" out of the name, subtitle, and ke
 >
 > SHARE AND BACK UP: Share any binder, deck, or list as an ArenaBox file with other players, or export a spreadsheet (CSV) with prices. iCloud Backup keeps your iPhone and iPad in sync.
 >
-> NO ACCOUNT NEEDED: No sign-up, no ads, no tracking. Your collection stays on your device.
+> NO ACCOUNT NEEDED: No sign-up, no ads, no tracking. Your collection stays on your devices and in your own iCloud.
 >
 > ARENABOX PRO: The free version lets you make 5 binders, decks, and lists total (for example, 3 binders and 2 decks). Your Unsorted cards and the automatic Missing lists don't count toward the limit. ArenaBox Pro is a one-time purchase, not a subscription. It removes the limit, so you can make as many binders, decks, and lists as you like, and adds extra color themes, accent colors, and matching app icons.
 >
